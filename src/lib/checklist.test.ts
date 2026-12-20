@@ -74,7 +74,8 @@ describe("buildChecklist", () => {
 
   it("an OutOfScope-only online_ordering does not activate the children", () => {
     const s = states([item("online_ordering", "OutOfScope", "no online orders")]);
-    expect(s).toMatchObject({ online_ordering: "Unclear", payment: "Dormant" });
+    // A plain "no" to online ordering is a complete answer (B6): Settled, Not wanted.
+    expect(s).toMatchObject({ online_ordering: "Settled", payment: "Dormant" });
   });
 
   it("pickup in the ordering item settles fulfilment internally, as a note on online_ordering", () => {

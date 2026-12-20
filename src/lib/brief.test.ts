@@ -627,3 +627,30 @@ describe("B5: how orders arrive settles order handling", () => {
     expect(b.items[0].decision).toBe("online_ordering");
   });
 });
+
+describe("B6: one exclusion, human titles", () => {
+  it("a restated exclusion is one Out-of-scope item that records the restatement", () => {
+    const b = brief("We don't want online ordering. Customers should call us. We still don't want online ordering.", [
+      ["Online ordering", "online_ordering", "excluded", "S1", "We don't want online ordering"],
+      ["Online ordering", "online_ordering", "excluded", "S3", "We still don't want online ordering"],
+    ]);
+    const out = b.items.filter((i) => i.status === "OutOfScope");
+    expect(out).toHaveLength(1);
+    expect(out[0].reasons).toContain("restated in S3");
+    expect(stateOf(b, "online_ordering")).toBe("Settled");
+    expect(b.checklist.find((r) => r.decision === "online_ordering")?.note).toBe("Not wanted");
+    expect(b.notUsed.map((n) => n.sentenceId)).toEqual(["S2"]);
+  });
+
+  it.each([["online_ordering"], ["online ordering"], ["payment"], ["domain and hosting"]])(
+    "a label like %j is a code, never a title",
+    (label) => {
+      const decision = label.includes("payment") ? "payment" : label.includes("domain") ? "domain_hosting" : "online_ordering";
+      const b = brief("Customers can order cakes online. Pay by card. We have a domain.", [
+        [label, decision as Decision, "required", decision === "payment" ? "S2" : decision === "online_ordering" ? "S1" : "S3",
+          decision === "payment" ? "Pay by card" : decision === "online_ordering" ? "Customers can order cakes online" : "We have a domain"],
+      ]);
+      expect(b.items[0].label).toBe({ online_ordering: "Online ordering", payment: "Payment", domain_hosting: "Domain and hosting" }[decision]);
+    },
+  );
+});

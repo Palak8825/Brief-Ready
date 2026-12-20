@@ -34,7 +34,14 @@ export function isHumanLabel(label: string | null | undefined): label is string 
   const t = label?.trim() ?? "";
   if (!t || t.endsWith("?")) return false;
   if (/^[a-z0-9]+(?:_[a-z0-9]+)+$/i.test(t)) return false;
-  return !(t in DECISION_NAMES);
+  if (t in DECISION_NAMES) return false;
+  // A lowercase decision name ("online ordering", "domain and hosting") is a code, not a title.
+  return !(t === t.toLowerCase() && Object.values(DECISION_NAMES).some((n) => n.toLowerCase() === t));
+}
+
+/** The title to show for an item: its own label when it reads as one, else the decision's name. */
+export function titleFor(decision: Decision, label: string | null | undefined): string {
+  return isHumanLabel(label) ? label.trim() : decision === "other" ? "Something else" : DECISION_NAMES[decision];
 }
 
 export function decisionName(decision: Decision, itemLabel?: string | null): string {
@@ -98,6 +105,7 @@ const REASON_RULES: ReasonRule[] = [
   { match: "quote not in sentence", label: "Quoted words not found in the message" },
   { match: "sentence not found", label: "Cited sentence not found in the message" },
   { match: "milestone condition", label: "Starts at a project milestone" },
+  { match: /^restated in ([SR]\d+(?:, [SR]\d+)*)$/, label: (m) => `Restated in ${m[1]}` },
   { match: /^order channel: (.+)$/, label: (m) => `Orders come in by ${m[1]}` },
   { match: "order channel", label: "How orders come in" },
   { match: "explicit exclusion", label: "Ruled out by the client" },

@@ -807,3 +807,18 @@ describe("questions ticked by default", () => {
     expect(ticked(afterTop)).toHaveLength(5);
   });
 });
+
+describe("B6: a restated exclusion in a reply", () => {
+  it("confirms the existing Out-of-scope item and never adds a second one", async () => {
+    const a = analysisOf("We need a cake shop site. Customers order online. We don't want online payments.", [
+      ["Cake shop site", "project", "required", "S1", "We need a cake shop site"],
+      ["Online ordering", "online_ordering", "required", "S2", "Customers order online"],
+      ["Online payments", "payment", "excluded", "S3", "We don't want online payments"],
+    ]);
+    const pay = questionId(a, "payment");
+    const { state } = await run(a, "Still no online payments.", [m(pay, "R1", "no online payments", { modality: "excluded" })]);
+    expect(state.proposals[0]).toMatchObject({ state: "confirms" });
+    const after = withReplies(a, state);
+    expect(after.items.filter((i) => i.status === "OutOfScope")).toHaveLength(1);
+  });
+});

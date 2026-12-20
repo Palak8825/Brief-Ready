@@ -209,6 +209,10 @@ export function addMatchResult(
       if (agrees.length === 0) continue;
       proposal.state = "confirms";
       proposal.agreesWith = agrees.map((i) => ({ sentenceId: i.sentenceId, quote: i.quote }));
+    } else if (conflicts.length === 0 && restatesOnly(proposal, analysis.items)) {
+      // "We still don't want online ordering": the brief already says this. Never a second item.
+      proposal.state = "confirms";
+      proposal.agreesWith = agrees.map((i) => ({ sentenceId: i.sentenceId, quote: i.quote }));
     }
     proposal.label = delegationLabel(p) ?? replyLabel(p, [...conflicts, ...agrees, ...analysis.items]);
     proposals.push(proposal);
@@ -630,6 +634,27 @@ export function findAgreements(p: Proposal, items: readonly BriefItem[]): BriefI
       return sameThing(earlier, answer);
     });
   });
+}
+
+/** A Clear answer whose every item says what an existing item already says. */
+export function restatesOnly(p: Proposal, items: readonly BriefItem[]): boolean {
+  if (p.status !== "Clear") return false;
+  return proposalItems(p).every((answer) => findAgreements({ ...p, passages: undefined, ...asProposalOf(answer) }, items).length > 0);
+}
+
+/** One answer item as a single-passage proposal (for the agreement check). */
+function asProposalOf(i: BriefItem): Partial<Proposal> {
+  return {
+    sentenceId: i.sentenceId,
+    quote: i.quote,
+    clause: i.clause ?? i.quote,
+    offsets: i.offsets ?? { start: 0, end: 0 },
+    clauseOffsets: i.clauseOffsets ?? { start: 0, end: 0 },
+    itemStatus: i.status === "OutOfScope" ? "OutOfScope" : "Confirmed",
+    reasons: i.reasons,
+    status: "Clear",
+    ...(i.parsedDate ? { parsedDate: i.parsedDate } : { parsedDate: undefined }),
+  };
 }
 
 export type ReplyAction =

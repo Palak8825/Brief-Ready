@@ -11,6 +11,7 @@ import {
   TENTATIVE_REASON,
   UNKNOWN_REASON,
 } from "./clause";
+import { titleFor } from "./copy";
 import type { Decision, Modality, VagueTerm } from "./schema";
 import type { Sentence } from "./sentences";
 import type { RejectedCandidate, VerifiedCandidate } from "./verifyQuote";
@@ -412,6 +413,29 @@ function fileOrderChannels(items: BriefItem[]): void {
   }
 }
 
+/**
+ * "We don't want online ordering. … We still don't want online ordering."
+ * One exclusion, not two: the restatement is dropped and the first item
+ * records where it was restated, so its sentence is still accounted for.
+ */
+function dropRestatedExclusions(items: BriefItem[]): void {
+  const kept: BriefItem[] = [];
+  for (const later of items) {
+    const earlier =
+      later.status === "OutOfScope"
+        ? kept.find((e) => e.status === "OutOfScope" && e.decision === later.decision && asksForSameThing(e, later) && asksForSameThing(later, e))
+        : undefined;
+    if (!earlier) {
+      kept.push(later);
+      continue;
+    }
+    const note = earlier.reasons.findIndex((r) => r.startsWith("restated in "));
+    if (note === -1) earlier.reasons.push(`restated in ${later.sentenceId}`);
+    else earlier.reasons[note] = `${earlier.reasons[note]}, ${later.sentenceId}`;
+  }
+  items.splice(0, items.length, ...kept);
+}
+
 export const STANDALONE_FULFILMENT_REASON = "fulfilment without online ordering, filed as other";
 
 /** Fulfilment only attaches to online ordering when an ordering item exists. */
@@ -483,7 +507,7 @@ export function assignStatuses(input: StatusInput): StatusResult {
       c.decision === "online_ordering" || c.decision === "fulfilment" ? fulfilmentModes(clause) : [];
     items.push({
       id,
-      label: c.label,
+      label: titleFor(c.decision, c.label),
       decision: c.decision,
       modality: c.modality,
       ...result,
@@ -518,6 +542,7 @@ export function assignStatuses(input: StatusInput): StatusResult {
   fileOrderChannels(items);
   fileStandaloneFulfilment(items);
   applyCorrections(items, sentences);
+  dropRestatedExclusions(items);
   markConflicts(items);
   return { project, items };
 }
