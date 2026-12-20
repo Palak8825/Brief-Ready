@@ -203,13 +203,27 @@ function asksForSameThing(excluded: BriefItem, positive: BriefItem): boolean {
   return shared * 2 >= excludedWords.size;
 }
 
+const POSITIVE_MODALITIES = new Set<Modality>(["required", "preferred", "conditional"]);
+const NEGATIVE_REASONS = new Set(["negation in clause", "weak negative, not an exclusion"]);
+
+/**
+ * Asks for something: the model said required/preferred/conditional and the
+ * wording has no negation. Weak negatives lean against, like exclusions, so
+ * they never conflict with one.
+ */
+function isPositiveRequest(item: BriefItem): boolean {
+  return (
+    (item.status === "Confirmed" || item.status === "Unclear") &&
+    item.modality !== null &&
+    POSITIVE_MODALITIES.has(item.modality) &&
+    !item.reasons.some((r) => NEGATIVE_REASONS.has(r))
+  );
+}
+
 function markConflicts(items: BriefItem[]): void {
   for (const excluded of items.filter((i) => i.status === "OutOfScope")) {
     const positives = items.filter(
-      (i) =>
-        i.decision === excluded.decision &&
-        (i.status === "Confirmed" || i.status === "Unclear") &&
-        asksForSameThing(excluded, i),
+      (i) => i.decision === excluded.decision && isPositiveRequest(i) && asksForSameThing(excluded, i),
     );
     for (const positive of positives) {
       positive.status = "Unclear";

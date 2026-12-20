@@ -322,3 +322,42 @@ describe("F2: vague terms attach only to the item whose quote contains them", ()
     expect(out.items[0]).toMatchObject({ status: "Confirmed" });
   });
 });
+
+describe("F3: conflicts need a positive item against an OutOfScope item", () => {
+  const b = brief(YOGA, [...YOGA_LIVE, YOGA_S2], YOGA_VAGUE);
+  const byQuote = (q: string) => b.items.find((i) => i.quote === q)!;
+
+  it('"Add online payments" (S2) is Unclear, conflicting with S3, linked both ways', () => {
+    const add = byQuote("Add online payments");
+    const no = byQuote("no online payments please");
+    expect(add).toMatchObject({ status: "Unclear", conflictsWith: [no.id] });
+    expect(add.reasons).toContain("conflicting statements");
+    expect(no.conflictsWith).toEqual([add.id]);
+  });
+
+  it('"Payments are not a priority" is Unclear weak negative with no conflict link', () => {
+    const weak = byQuote("Payments are not a priority anyway");
+    expect(weak).toMatchObject({ status: "Unclear", reasons: ["weak negative, not an exclusion"] });
+    expect(weak.conflictsWith).toBeUndefined();
+  });
+
+  it("without S2 there is no conflict at all (the live failure case)", () => {
+    expect(brief(YOGA, YOGA_LIVE, YOGA_VAGUE).items.some((i) => i.conflictsWith)).toBe(false);
+  });
+
+  it("a negated item the model called required is not positive", () => {
+    const out = brief("We don't want a blog. No blog.", [
+      ["Blog", "blog", "required", "S1", "We don't want a blog"],
+      ["No blog", "blog", "excluded", "S2", "No blog"],
+    ]);
+    expect(out.items.some((i) => i.conflictsWith)).toBe(false);
+  });
+
+  it("a conditional request still conflicts with an exclusion", () => {
+    const out = brief("If budget allows, add a blog. We don't want a blog.", [
+      ["Blog", "blog", "conditional", "S1", "add a blog"],
+      ["No blog", "blog", "excluded", "S2", "We don't want a blog"],
+    ]);
+    expect(out.items[0].reasons).toEqual(["conditional", "conflicting statements"]);
+  });
+});
