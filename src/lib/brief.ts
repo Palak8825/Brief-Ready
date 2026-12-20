@@ -2,7 +2,7 @@ import { buildChecklist, type ChecklistRow, type Ratio } from "./checklist";
 import { buildQuestions, type Question } from "./questions";
 import type { ModelOutput, VagueTerm } from "./schema";
 import type { Sentence } from "./sentences";
-import { assignStatuses, type BriefItem, type ProjectOverview } from "./status";
+import { assignStatuses, type BriefItem, type ProjectOverview, type StatusResult } from "./status";
 import { normalise, verifyCandidates } from "./verifyQuote";
 
 /** Everything code decides from one model output. Pure: no model calls. */
@@ -47,18 +47,40 @@ export function verifyVagueTerms(terms: readonly VagueTerm[], sentences: readonl
   });
 }
 
+/** Step 1: verify quotes and assign statuses. The AI review runs between this and finishBrief. */
+export interface Assessed extends StatusResult {
+  vagueTerms: VagueTerm[];
+  usedSentenceIds: Set<string>;
+}
+
+export function assessItems(
+  request: string,
+  sentences: readonly Sentence[],
+  output: ModelOutput,
+  referenceDate: Date,
+): Assessed {
+  const { verified, rejected } = verifyCandidates(output.candidates, sentences, request);
+  const vagueTerms = verifyVagueTerms(output.vagueTerms, sentences);
+  const { project, items } = assignStatuses({ request, sentences, verified, rejected, vagueTerms, referenceDate });
+  const usedSentenceIds = new Set([...verified, ...vagueTerms].map((x) => x.sentenceId));
+  return { project, items, vagueTerms, usedSentenceIds };
+}
+
+/** Step 2: checklist, not-used sentences and questions from the (possibly reviewed) items. */
+export function finishBrief(assessed: Assessed, sentences: readonly Sentence[]): Brief {
+  const { project, items, vagueTerms } = assessed;
+  const { rows, coverage, resolution } = buildChecklist(items);
+  const notUsed = findNotUsed(sentences, assessed.usedSentenceIds);
+  const questions = buildQuestions(items, rows, notUsed, sentences);
+  return { project, items, checklist: rows, coverage, resolution, vagueTerms, notUsed, questions };
+}
+
+/** Both steps, without a review. */
 export function buildBrief(
   request: string,
   sentences: readonly Sentence[],
   output: ModelOutput,
   referenceDate: Date,
 ): Brief {
-  const { verified, rejected } = verifyCandidates(output.candidates, sentences, request);
-  const vagueTerms = verifyVagueTerms(output.vagueTerms, sentences);
-  const { project, items } = assignStatuses({ request, sentences, verified, rejected, vagueTerms, referenceDate });
-  const { rows, coverage, resolution } = buildChecklist(items);
-  const used = new Set([...verified, ...vagueTerms].map((x) => x.sentenceId));
-  const notUsed = findNotUsed(sentences, used);
-  const questions = buildQuestions(items, rows, notUsed, sentences);
-  return { project, items, checklist: rows, coverage, resolution, vagueTerms, notUsed, questions };
+  return finishBrief(assessItems(request, sentences, output, referenceDate), sentences);
 }

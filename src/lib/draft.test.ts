@@ -23,7 +23,7 @@ const ANALYSIS = {
   vagueTerms: [],
   notUsed: [],
   questions: [],
-  meta: { model: "m", ms: 1 },
+  meta: { model: "m", ms: 1, reviewMs: null, reviewStatus: "disabled" },
 } satisfies AnalyzeResponse;
 
 describe("draft autosave", () => {

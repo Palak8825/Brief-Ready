@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { analyzeRequest, toPublicError } from "@/lib/analyze";
 import { createGeminiCall, DEFAULT_GEMINI_MODEL } from "@/lib/gemini";
+import { geminiReviewSchema, REVIEW_INSTRUCTION } from "@/lib/review";
 import { MAX_REQUEST_CHARS, MIN_REQUEST_CHARS } from "@/lib/limits";
 import type { AnalyzeErrorResponse, AnalyzeResponse } from "@/lib/types";
 
-// Two model attempts of up to 25s each, plus overhead.
+// At most two model calls (extraction + review, or extraction + its retry) of up to 25s each.
 export const maxDuration = 60;
 
 const bodySchema = z.object({
@@ -36,9 +37,13 @@ export async function POST(request: Request): Promise<Response> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return errorResponse(500, "Server not configured");
   const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+  const reviewEnabled = process.env.REVIEW_ENABLED?.trim().toLowerCase() !== "false";
+  const review = reviewEnabled
+    ? createGeminiCall(apiKey, model, { systemInstruction: REVIEW_INSTRUCTION, responseSchema: geminiReviewSchema })
+    : null;
 
   try {
-    const result = await analyzeRequest(parsed.data.text, createGeminiCall(apiKey, model), model);
+    const result = await analyzeRequest(parsed.data.text, createGeminiCall(apiKey, model), model, new Date(), review);
     return Response.json(result satisfies AnalyzeResponse);
   } catch (error) {
     const publicError = toPublicError(error);

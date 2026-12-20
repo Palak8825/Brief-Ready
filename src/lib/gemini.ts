@@ -1,4 +1,4 @@
-import { ApiError, GoogleGenAI } from "@google/genai";
+import { ApiError, GoogleGenAI, type Schema } from "@google/genai";
 import { geminiResponseSchema } from "./schema";
 import { SYSTEM_INSTRUCTION } from "./prompt";
 
@@ -22,23 +22,34 @@ export class ModelCallError extends Error {
   }
 }
 
-/** Sends the numbered sentences to Gemini and returns the raw JSON text. */
-export type ModelCall = (numberedSentences: string) => Promise<string>;
+/** Sends the prompt (numbered sentences, plus items for the review) and returns the raw JSON text. */
+export type ModelCall = (prompt: string) => Promise<string>;
 
-export function createGeminiCall(apiKey: string, model: string): ModelCall {
+export interface CallSpec {
+  systemInstruction: string;
+  responseSchema: Schema;
+}
+
+export const EXTRACTION_SPEC: CallSpec = {
+  systemInstruction: SYSTEM_INSTRUCTION,
+  responseSchema: geminiResponseSchema,
+};
+
+/** One structured-output call, temperature 0, with its own 25s timeout. */
+export function createGeminiCall(apiKey: string, model: string, spec: CallSpec = EXTRACTION_SPEC): ModelCall {
   const ai = new GoogleGenAI({ apiKey });
 
-  return async (numberedSentences) => {
+  return async (prompt) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
     try {
       const response = await ai.models.generateContent({
         model,
-        contents: numberedSentences,
+        contents: prompt,
         config: {
-          systemInstruction: SYSTEM_INSTRUCTION,
+          systemInstruction: spec.systemInstruction,
           responseMimeType: "application/json",
-          responseSchema: geminiResponseSchema,
+          responseSchema: spec.responseSchema,
           temperature: 0,
           abortSignal: controller.signal,
         },

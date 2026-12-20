@@ -161,6 +161,12 @@ export default function BriefApp() {
         </div>
       )}
 
+      {result && (result.meta.reviewStatus === "failed" || result.meta.reviewStatus === "skipped_retry") && (
+        <p role="status" className="rounded border border-amber-400 p-2 text-amber-800">
+          AI review didn&apos;t run; confirmed items are marked Unclear until you check them.
+        </p>
+      )}
+
       {result && doc && (
         <>
           <BriefEditor doc={doc} dispatch={dispatch} />

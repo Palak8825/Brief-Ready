@@ -124,7 +124,8 @@ export function AnalysisResults({ result }: { result: AnalyzeResponse }) {
       </section>
 
       <p className="text-sm text-gray-500">
-        Model: {result.meta.model} · {result.meta.ms} ms
+        Model: {result.meta.model} · {result.meta.ms} ms · AI review: {result.meta.reviewStatus}
+        {result.meta.reviewMs !== null && ` (${result.meta.reviewMs} ms)`}
       </p>
     </div>
   );
