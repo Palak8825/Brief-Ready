@@ -78,7 +78,7 @@ The model sees the whole brief, not only the open questions:
 - every other decision in the catalogue (dormant or not in the brief yet)
 - a NEW entry for requirements the brief doesn't cover
 
-Related reply sentences are grouped per item before anything is proposed. For example, R10 "We already bought sweetcrumbs.in, but I don't know anything about hosting" and R11 "You can suggest what would be best" make one hosting proposal. Each group becomes one proposal of one kind:
+Related reply sentences are grouped per item before anything is proposed. For example, R10 "We already bought sweetcrumbs.in, but I don't know anything about hosting" and R11 "You can suggest what would be best" make one hosting proposal. Each group becomes one proposal of one of seven kinds:
 
 | Kind | What it does | Who decides |
 |---|---|---|
@@ -87,9 +87,10 @@ Related reply sentences are grouped per item before anything is proposed. For ex
 | changes | contradicts an existing decision; shows the conflict card with both quotes, and you choose | code finds the contradiction, never the model |
 | refines | a new requirement on top of an existing item ("Category filters on Projects page"); added as a separate item, the existing one untouched | model suggests, code keeps it apart from agreement |
 | later | "not in the first version", "later once it's running": the version-1 status stays, and the item gains "Possible later (R…)". It is never a Confirmed deliverable and never removes an Out-of-scope entry | model or code (deferral wording) |
+| reopens | a settled or ruled-out decision the client is reconsidering ("maybe", "might", "not sure", a new constraint, "let's discuss"). The card shows Earlier decision · Reconsidering · Constraint · Client wants to discuss. Never Clear. Accept makes the decision Unclear (it is not reversed), keeps the constraint and adds a follow-up; Reject changes nothing | model or code (tentative or "let's discuss" wording) |
 | none | context or small talk; not a proposal and not listed as unmatched | model, only for verified sentences |
 
-Within a group, a contradiction between passages shows a choice. Otherwise the weakest status wins (Clear + Partial → Partial). A group can settle one part and leave the other open: "Domain: already bought (R1) · Hosting: recommendation requested (R2)". Accepting settles only the settled part, and the follow-up asks for the rest. A real condition stays visible ("Condition: … · Fallback: …") and is never Clear.
+A group is read as a whole, in order: it is "confirms" only when no later passage qualifies or reconsiders the decision. Within a group, a contradiction between passages shows a choice. Otherwise the weakest status wins (Clear + Partial → Partial). A group can settle one part and leave the other open: "Domain: already bought (R1) · Hosting: recommendation requested (R2)". Accepting settles only the settled part, and the follow-up asks for the rest. A real condition stays visible ("Condition: … · Fallback: …") and is never Clear.
 
 **Nothing in the brief changes until you press Accept** (or "Use the reply" / "Keep the original" on a conflict). Rejecting changes nothing. Accepted reply items cite only the reply (`R…`). When they replace something the client said in the request, a muted "replaces S4" appears, on screen and in the copied or downloaded brief.
 

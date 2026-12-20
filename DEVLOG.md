@@ -20,6 +20,7 @@
 - **D4.** "Actually … too/also" adds an option; "instead" still corrects.
 - **D5.** Reservations, appointments and registration are never online ordering (prompt and code).
 - **D6.** Accepted reply items cite only R… sources, plus a muted "replaces S4".
+- **D7 (amendment).** New kind "reopens": a reply that reconsiders a settled or ruled-out decision is one proposal (Earlier decision · Reconsidering · Constraint · Client wants to discuss), never Clear. Accept makes the decision Unclear without reversing it, keeps the constraint and adds a follow-up. A restatement followed by a qualification is no longer a confirms card. F11 is a fixture test.
 - **E.** [src/lib/fixtures.test.ts](src/lib/fixtures.test.ts) runs F1–F10 and the bakery sample reply end to end with scripted model output.
 
 **Decisions made during implementation**
@@ -28,7 +29,10 @@
 - A domain/hosting answer is lowered for a missing part only when another part is settled. "Not sure about hosting" alone is just Partial.
 - Praise of the existing design ("It's nice") is not a vague requirement word. "It would be nice if they could …" is a wish, not a hedge or a condition.
 - A bare "Yes" only agrees with the clause next to it.
-- PROMPT_VERSION went 2f-4 → 2f-7: the match prompt gained targets, then kinds, and the extraction prompt gained D5.
+- PROMPT_VERSION went 2f-4 → 2f-8: the match prompt gained targets, then kinds, then "reopens", and the extraction prompt gained D5.
+- D7 changed one earlier behaviour: "Maybe we'll take cash." on settled payment used to be dropped as unmatched; it now reopens the decision (pending until Accept).
+- The F11 follow-up wording is specific to customer accounts reconsidered for order tracking. Other reopened decisions get "Earlier you said “…”, and now “…”. Should we keep it as it was, or change it?"
+- The constraint "I don't want the checkout process to become complicated" is rewritten as "checkout must stay simple" by one narrow rule; other constraints keep the client's words.
 
 **Fixtures that do not fully match the spec**
 - F5: the optional follow-up "What should the reservation form ask for (date, time, party size, phone)?" is not generated. Code does not invent form fields.
@@ -37,7 +41,7 @@
 - All fixtures use scripted model output. Whether Gemini returns the expected kinds, labels and groups is not tested here; it needs the live run.
 
 **Checks**
-- 489 tests in 27 files; lint and build clean.
+- 494 tests in 27 files; lint and build clean.
 
 ## 2026-12-20: Milestone 2F-UX, a self-explaining site for first-time visitors
 
