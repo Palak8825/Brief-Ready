@@ -19,6 +19,8 @@
 **Decisions made during implementation**
 - A Clear accepted answer marks the earlier Unclear statements on that decision as "clarified by the client in R…". Without this, "No blog please" could not settle a decision that also had "Maybe a blog later". Those statements keep their quote and S id and stay in the trace.
 - Reply sentences that match no open question are listed. In a live run, "Actually we do want online payments" was not offered as a proposal because payment was already settled, so it would otherwise have vanished.
+- Settled decisions are sent too (as `D:<decision>`, marked SETTLED, with their evidence). An answer about one is checked in code: if it disagrees with the earlier evidence it becomes a conflict card (Use the reply / Keep the original); if it restates it, a "Confirms existing decision" card with no action; otherwise it is dropped and its sentence listed as not matched. Nothing is applied until the freelancer chooses.
+- "after all" is masked like "no later than", so "We do want online payments after all" is no longer read as a condition.
 - The minimum reply length is 2 characters, not 20, because "15 January." is a complete answer. The maximum (4000) and the error mapping are the same as for /api/analyze.
 
 **Findings (local dev server, live gemini-3.5-flash-lite, bakery questions)**
@@ -33,10 +35,9 @@
 
 **Limitations**
 - User-added questions and "Could you clarify" questions about unused sentences have no decision, so they are not matched.
-- An answer about a decision that is already settled is never proposed. It is listed as not matched, for the freelancer to handle by editing the brief.
+- A settled decision that also has an open question is matched only through that question.
 - Accept and reject are final; there is no undo.
 - Earlier replies' proposals are under a collapsed "Earlier replies" list. There is no reply timeline yet.
-- The existing conditional detector reads "after all" as a condition ("after"), so such answers become Partial. The extraction rules were deliberately left unchanged.
 - The UI was checked with render tests only. It has not been clicked through in a browser.
 
 ## 2026-12-20: Milestone 2D, approved UI design
