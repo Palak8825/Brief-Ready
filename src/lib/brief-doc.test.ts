@@ -226,11 +226,13 @@ describe("source spans", () => {
   });
 });
 
-describe("source spans for sentences not used", () => {
-  it("a 'not used' question highlights its whole sentence", async () => {
+describe("sentences not used", () => {
+  it("are listed under 'Sentences with no requirement', never turned into a question", async () => {
     const partial = { ...MODEL_OUTPUT, candidates: MODEL_OUTPUT.candidates.filter((c) => c.sentenceId !== "S3") };
     const a = await analyzeRequest(BAKERY, async () => JSON.stringify(partial), "m", new Date(2026, 11, 20));
-    const q = buildBriefDoc(a, EMPTY_EDITS).questions.find((x) => x.text.startsWith("Could you clarify"))!;
-    expect(q.spans.map((s) => BAKERY.slice(s.start, s.end))).toEqual(["Maybe a blog later."]);
+    const doc = buildBriefDoc(a, EMPTY_EDITS);
+    expect(doc.notUsed.map((n) => n.text)).toEqual(["Maybe a blog later."]);
+    expect(doc.questions.some((x) => x.text.startsWith("Could you clarify"))).toBe(false);
+    expect(briefToMarkdown(doc)).toContain("## Sentences with no requirement");
   });
 });

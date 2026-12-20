@@ -777,3 +777,12 @@ describe("live-test fixes: timing is not a condition", () => {
     expect(paymentMethodQuestion("They pay later")).toBe("Should customers pay by cash, card/UPI, or both?");
   });
 });
+
+describe("live-test fixes: filler in a reply", () => {
+  it("'Hi!' and 'Thanks!' are not listed as 'Not matched to an open question'", async () => {
+    const { state } = await run(BAKERY, "Hi! Launch on 15 January. Something unrelated here. Thanks so much!", [
+      m(LAUNCH, "R2", "Launch on 15 January"),
+    ]);
+    expect(state.last?.unused).toEqual(["R3"]);
+  });
+});

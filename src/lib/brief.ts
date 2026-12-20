@@ -1,6 +1,7 @@
 import { buildChecklist, type ChecklistRow, type Ratio } from "./checklist";
 import { buildQuestions, type Question } from "./questions";
 import type { ModelOutput, VagueTerm } from "./schema";
+import { isFiller } from "./filler";
 import type { Sentence } from "./sentences";
 import { assignStatuses, type BriefItem, type ProjectOverview, type StatusResult } from "./status";
 import { normalise, verifyCandidates } from "./verifyQuote";
@@ -27,13 +28,16 @@ export interface NotUsedSentence {
 
 export const NOT_USED_NOTE = "No requirement was extracted from this sentence — check it manually";
 
-/** Nothing from the request may silently disappear. */
+/**
+ * Nothing from the request may silently disappear, except conversational
+ * filler ("Hi!", "Thanks so much"), which carries no requirement.
+ */
 export function findNotUsed(
   sentences: readonly Sentence[],
   usedSentenceIds: ReadonlySet<string>,
 ): NotUsedSentence[] {
   return sentences
-    .filter((s) => !usedSentenceIds.has(s.id))
+    .filter((s) => !usedSentenceIds.has(s.id) && !isFiller(s.text))
     .map((s) => ({ sentenceId: s.id, text: s.text, note: NOT_USED_NOTE }));
 }
 
@@ -71,7 +75,7 @@ export function finishBrief(assessed: Assessed, sentences: readonly Sentence[]):
   const { project, items, vagueTerms } = assessed;
   const { rows, coverage, resolution } = buildChecklist(items);
   const notUsed = findNotUsed(sentences, assessed.usedSentenceIds);
-  const questions = buildQuestions(items, rows, notUsed, sentences);
+  const questions = buildQuestions(items, rows, sentences);
   return { project, items, checklist: rows, coverage, resolution, vagueTerms, notUsed, questions };
 }
 

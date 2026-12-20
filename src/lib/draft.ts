@@ -60,11 +60,20 @@ function looksLikeReplies(v: unknown): v is ReplyState {
   );
 }
 
+/**
+ * Drafts saved before questions stopped being built from unused sentences
+ * still hold "Could you clarify: …" questions with no decision: dropped.
+ */
+function withoutNotUsedQuestions(analysis: AnalyzeResponse): AnalyzeResponse {
+  const questions = analysis.questions.filter((q) => q.kind !== "not_used");
+  return questions.length === analysis.questions.length ? analysis : { ...analysis, questions };
+}
+
 function parse(raw: string | null | undefined, version: 2 | 3): Draft | null {
   if (!raw) return null;
   const v: unknown = JSON.parse(raw);
   if (!isObject(v) || v.version !== version || typeof v.request !== "string") return null;
-  const analysis = looksLikeAnalysis(v.analysis) ? v.analysis : null;
+  const analysis = looksLikeAnalysis(v.analysis) ? withoutNotUsedQuestions(v.analysis) : null;
   const edits = analysis && looksLikeEdits(v.edits) ? v.edits : EMPTY_EDITS;
   const replies = version === 3 && analysis && looksLikeReplies(v.replies) ? v.replies : EMPTY_REPLIES;
   return { version: 3, request: v.request, analysis, edits, replies };

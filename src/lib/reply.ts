@@ -1,6 +1,7 @@
 import { buildChecklist, type ChecklistDecision, type ChecklistRow } from "./checklist";
 import { isDelegatedReason, isTentativeReason, isUnknownReason, type Span } from "./clause";
 import { decisionName, isHumanLabel } from "./copy";
+import { isFiller } from "./filler";
 import type { Priority, Question } from "./questions";
 import type { Modality } from "./schema";
 import type { Sentence } from "./sentences";
@@ -220,7 +221,11 @@ export function addMatchResult(
       round,
       unanswered: result.unanswered,
       unverified: result.unverified,
-      unused: result.sentences.map((s) => s.id).filter((id) => !proposals.some((p) => passagesOf(p).some((x) => x.sentenceId === id))),
+      // "Hi!" or "Thanks so much" is not an unmatched answer.
+      unused: result.sentences
+        .filter((s) => !isFiller(s.text))
+        .map((s) => s.id)
+        .filter((id) => !proposals.some((p) => passagesOf(p).some((x) => x.sentenceId === id))),
     },
     logLength: state.logLength + gap + reply.length,
     nextProposal: state.nextProposal + proposals.length,

@@ -1,4 +1,3 @@
-import type { NotUsedSentence } from "./brief";
 import type { ChecklistDecision, ChecklistRow } from "./checklist";
 import type { Sentence } from "./sentences";
 import { isDelegatedReason, isTentativeReason, isUnknownReason } from "./clause";
@@ -7,7 +6,8 @@ import type { BriefItem } from "./status";
 
 /**
  * Client questions from deterministic templates: at most one per unresolved
- * decision, plus one per sentence that was not used in the brief.
+ * checklist decision (Missing, Unclear or in conflict). Never from sentences
+ * with no requirement: those are listed for the freelancer, not asked about.
  */
 
 export type Priority = "High" | "Medium" | "Low";
@@ -31,6 +31,7 @@ export type QuestionKind =
   | "clarify_item"
   | "tentative"
   | "conditional"
+  /** No longer built (questions never come from unused sentences); kept so older saved drafts type-check. */
   | "not_used";
 
 export interface Question {
@@ -273,25 +274,14 @@ function questionFor(
 export function buildQuestions(
   items: readonly BriefItem[],
   rows: readonly ChecklistRow[],
-  notUsed: readonly NotUsedSentence[],
   sentences: readonly Sentence[],
 ): Question[] {
   const byId = new Map(items.map((i) => [i.id, i]));
-  // Drafts are pushed in checklist order (then not-used sentences), and sort is stable.
+  // Drafts are pushed in checklist order, and sort is stable.
   const drafts: Draft[] = [];
   for (const row of rows) {
     const q = questionFor(row, items, byId, sentences);
     if (q) drafts.push(q);
-  }
-  for (const n of notUsed) {
-    drafts.push({
-      kind: "not_used",
-      priority: "Low",
-      text: `Could you clarify: "${n.text}"?`,
-      decision: null,
-      itemIds: [],
-      sentenceId: n.sentenceId,
-    });
   }
 
   drafts.sort(

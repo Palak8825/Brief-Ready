@@ -489,16 +489,12 @@ describe("client questions", () => {
     ]);
   });
 
-  it("yoga as returned live (S2 dropped): payment question plus a Low clarify for S2", () => {
-    const qs = brief(YOGA, YOGA_LIVE, YOGA_VAGUE).questions;
-    expect(qs.find((q) => q.decision === "payment")).toMatchObject({ priority: "High", text: "How should customers pay?" });
-    expect(qs.at(-1)).toMatchObject({
-      priority: "Low",
-      kind: "not_used",
-      decision: null,
-      sentenceId: "S2",
-      text: 'Could you clarify: "Add online payments."?',
-    });
+  it("yoga as returned live (S2 dropped): payment question; S2 is listed as unused but never asked about", () => {
+    const b = brief(YOGA, YOGA_LIVE, YOGA_VAGUE);
+    expect(b.questions.find((q) => q.decision === "payment")).toMatchObject({ priority: "High", text: "How should customers pay?" });
+    expect(b.notUsed.map((n) => n.sentenceId)).toEqual(["S2"]);
+    expect(b.questions.every((q) => q.decision !== null)).toBe(true);
+    expect(b.questions.map((q) => q.text).join(" ")).not.toContain("Could you clarify");
   });
 
   it("launch date missing, fulfilment not stated, weak negative", () => {
