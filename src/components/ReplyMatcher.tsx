@@ -395,7 +395,7 @@ export function ReplyMatcher({
         </div>
       )}
       <span className="sr-only" aria-live="polite">
-        {pending > 0 ? `${pending} proposed updates waiting` : ""}
+        {pending > 0 ? `${pending} proposed ${pending === 1 ? "update" : "updates"} waiting` : ""}
       </span>
     </section>
   );

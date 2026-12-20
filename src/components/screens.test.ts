@@ -321,6 +321,22 @@ describe("client reply (2E)", () => {
     expect(text).not.toMatch(/\bAccept\b/);
   });
 
+  it("counts waiting updates in the singular and the plural", async () => {
+    const one = await matched("15 January works for us.", [{ questionId: "launch_date", sentenceId: "R1", quote: "15 January works for us" }]);
+    const oneText = review(one.a, one.state);
+    expect(oneText).toContain("1 proposed update waiting");
+    expect(oneText).toContain("1 update waiting for you");
+    expect(oneText).not.toMatch(/\b1 (proposed )?updates\b/);
+
+    const two = await matched("15 January works for us. Orders come by email to Anna.", [
+      { questionId: "launch_date", sentenceId: "R1", quote: "15 January works for us" },
+      { questionId: "order_handling", sentenceId: "R2", quote: "Orders come by email to Anna" },
+    ]);
+    const twoText = review(two.a, two.state);
+    expect(twoText).toContain("2 proposed updates waiting");
+    expect(twoText).toContain("2 updates waiting for you");
+  });
+
   it("answers whose model label is a decision id get a human title, on the Review and Brief screens", async () => {
     const reply = "We'd like to launch on 15 January. Actually we do want online payments.";
     const { a, state } = await matched(reply, [
