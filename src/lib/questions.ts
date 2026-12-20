@@ -78,7 +78,7 @@ const OPTIONAL_DECISIONS = new Set<ChecklistDecision>(["blog", "analytics", "oth
 
 const MISSING_TEMPLATES: Partial<Record<ChecklistDecision, [QuestionKind, Priority, string]>> = {
   launch_date: ["launch_missing", "High", "When do you need the site to go live?"],
-  order_handling: ["order_handling", "High", "How should new orders reach you, and who will handle them?"],
+  order_handling: ["order_handling", "High", "Should the site take orders, or just send customers to call/WhatsApp you?"],
   pages: ["pages", "High", "Which pages should the site have?"],
   payment: ["payment", "High", "How should customers pay?"],
   visual_style: ["visual_missing", "Medium", "Do you have a look or reference sites in mind?"],
@@ -89,6 +89,21 @@ const MISSING_TEMPLATES: Partial<Record<ChecklistDecision, [QuestionKind, Priori
 };
 
 type Draft = Omit<Question, "id">;
+
+const ORDER_NOTIFY = "When someone places an order, how should you be notified: email, WhatsApp, or an admin page?";
+
+/**
+ * Order handling asks how the client hears about orders once online ordering
+ * is confirmed, and otherwise whether the site takes orders at all. Never who
+ * handles them (staffing), never payment or delivery.
+ */
+function orderHandlingQuestion(rows: readonly ChecklistRow[], items: readonly BriefItem[]): string {
+  const ordering = rows.find((r) => r.decision === "online_ordering");
+  const confirmed =
+    ordering?.state === "Settled" &&
+    items.some((i) => ordering.itemIds.includes(i.id) && i.status === "Confirmed");
+  return confirmed ? ORDER_NOTIFY : MISSING_TEMPLATES.order_handling![2];
+}
 
 /** The question for a decision nothing settles yet ("Which pages should the site have?"), or null. */
 export function templateQuestion(decision: ChecklistDecision): string | null {
@@ -200,6 +215,7 @@ function conditionOf(item: BriefItem, sentences: readonly Sentence[]): string | 
 /** The first applicable template for one decision, or null when it needs no question. */
 function questionFor(
   row: ChecklistRow,
+  rows: readonly ChecklistRow[],
   items: readonly BriefItem[],
   byId: ReadonlyMap<string, BriefItem>,
   sentences: readonly Sentence[],
@@ -247,7 +263,7 @@ function questionFor(
     const template = MISSING_TEMPLATES[decision];
     if (!template) return null;
     const [kind, priority, text] = template;
-    return { ...base, kind, priority, text };
+    return { ...base, kind, priority, text: decision === "order_handling" ? orderHandlingQuestion(rows, items) : text };
   }
 
   // Unclear.
@@ -332,6 +348,9 @@ function questionFor(
     };
   }
 
+  if (decision === "order_handling") {
+    return { ...base, kind: "order_handling", priority: "High", text: orderHandlingQuestion(rows, items) };
+  }
   // Any other Unclear reason (negation the model missed, an exclusion with no alternative, …).
   const first = own[0];
   return first
@@ -348,7 +367,7 @@ export function buildQuestions(
   // Drafts are pushed in checklist order, and sort is stable.
   const drafts: Draft[] = [];
   for (const row of rows) {
-    const q = questionFor(row, items, byId, sentences);
+    const q = questionFor(row, rows, items, byId, sentences);
     if (q) drafts.push(q);
   }
 

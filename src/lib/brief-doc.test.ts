@@ -170,7 +170,7 @@ describe("question cap", () => {
     expect(doc.questions).toHaveLength(7);
     expect(doc.questions.filter((q) => q.included).map((q) => q.text)).toEqual([
       'What date does "ASAP" mean for you?',
-      "How should new orders reach you, and who will handle them?",
+      "When someone places an order, how should you be notified: email, WhatsApp, or an admin page?",
       "Which pages should the site have?",
       'What does "modern" mean to you? Are there sites you like?',
       "Who will provide the photos, text and prices?",

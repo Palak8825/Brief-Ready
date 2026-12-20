@@ -458,7 +458,7 @@ describe("client questions", () => {
   it("bakery: the actual ranked list (7 questions, no done-criteria question)", () => {
     expect(list(bakery())).toEqual([
       ["High", 'What date does "ASAP" mean for you?'],
-      ["High", "How should new orders reach you, and who will handle them?"],
+      ["High", "When someone places an order, how should you be notified: email, WhatsApp, or an admin page?"],
       ["High", "Which pages should the site have?"],
       ["Medium", 'What does "modern" mean to you? Are there sites you like?'],
       ["Medium", "Who will provide the photos, text and prices?"],
@@ -653,4 +653,28 @@ describe("B6: one exclusion, human titles", () => {
       expect(b.items[0].label).toBe({ online_ordering: "Online ordering", payment: "Payment", domain_hosting: "Domain and hosting" }[decision]);
     },
   );
+});
+
+describe("C4: order-handling question wording", () => {
+  const orderQ = (b: ReturnType<typeof brief>) => b.questions.find((q) => q.decision === "order_handling")?.text;
+
+  it("online ordering confirmed: asks how the client is notified", () => {
+    expect(orderQ(bakery())).toBe("When someone places an order, how should you be notified: email, WhatsApp, or an admin page?");
+  });
+
+  it("ordering not confirmed: asks whether the site takes orders at all", () => {
+    const text = "We need a website for our bakery. Maybe customers could order cakes.";
+    const b = brief(text, [
+      ["Website for bakery", "project", "required", "S1", "We need a website for our bakery"],
+      ["Cake orders", "online_ordering", "tentative", "S2", "Maybe customers could order cakes"],
+    ]);
+    expect(orderQ(b)).toBe("Should the site take orders, or just send customers to call/WhatsApp you?");
+  });
+
+  it("never asks about staffing, payment or delivery, and never assumes an admin dashboard", () => {
+    for (const b of [bakery()]) {
+      const q = orderQ(b)!;
+      expect(q).not.toMatch(/who will handle|staff|pay|deliver|dashboard/i);
+    }
+  });
 });
