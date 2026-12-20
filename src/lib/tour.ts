@@ -62,17 +62,26 @@ export interface TourStep {
 
 export const tourSelector = (anchor: string) => `[data-tour="${anchor}"]`;
 
-/** The six steps. The chip step names the real sentence; the reply step invites the sample on the example. */
+/**
+ * The six Review steps, top down. The card step highlights the whole first
+ * Confirmed card (the popover sits beside it, never over the quote) and names
+ * its real sentence; the reply step invites the sample on the example.
+ */
 export function tourSteps({ isExample, confirmedSentenceId }: { isExample: boolean; confirmedSentenceId?: string }): TourStep[] {
   const chip = confirmedSentenceId ?? "S2";
   return [
     {
-      anchor: "source",
-      title: "The client’s message",
-      description: "The client’s message, split into sentences S1, S2… Every item below points back to one of them.",
+      anchor: "scores",
+      title: "Addressed and Settled",
+      description: "Addressed = decisions the client mentioned. Settled = decisions clear enough to build.",
     },
     {
-      anchor: "confirmed-source",
+      anchor: "source",
+      title: "The client’s message",
+      description: "The client’s message, split into sentences S1, S2… Every item points back to one of them.",
+    },
+    {
+      anchor: "confirmed-card",
       title: "Exact words",
       description: `Each item quotes the client’s exact words. Click ${chip} to see where it came from.`,
     },
@@ -83,14 +92,9 @@ export function tourSteps({ isExample, confirmedSentenceId }: { isExample: boole
         "Confirmed = said clearly. Unclear = vague or hedged. Missing = needed but never mentioned. Out of scope = ruled out.",
     },
     {
-      anchor: "scores",
-      title: "Addressed and Settled",
-      description: "How much of the project the client has actually decided.",
-    },
-    {
       anchor: "questions",
       title: "Client questions",
-      description: "Questions drafted for every gap. Tick the ones you want, then copy the message.",
+      description: "Questions drafted for every gap. Tick the ones you want, then press Copy client message.",
     },
     {
       anchor: "reply",

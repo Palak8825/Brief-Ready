@@ -55,10 +55,11 @@ function Group({ title, note, children }: { title: string; note?: string; childr
 }
 
 /** Outlined (2px teal) while a source button or question points at it. */
-function Card({ ids, className, children }: { ids: string[]; className: string; children: ReactNode }) {
+function Card({ ids, className, tour, children }: { ids: string[]; className: string; tour?: string; children: ReactNode }) {
   const active = useIsTarget(...ids);
   return (
     <li
+      data-tour={tour}
       className={`flex min-w-0 flex-col gap-1.5 rounded-xl ${className} ${
         active ? "outline-2 outline-offset-0 outline-teal" : ""
       }`}
@@ -68,7 +69,7 @@ function Card({ ids, className, children }: { ids: string[]; className: string; 
   );
 }
 
-function Quote({ item, struck = false, tour }: { item: BriefItem; struck?: boolean; tour?: string }) {
+function Quote({ item, struck = false }: { item: BriefItem; struck?: boolean }) {
   return (
     <p className="flex flex-wrap items-center gap-x-1 text-[15px] text-missing-fg">
       <span className={struck ? "line-through decoration-rust" : undefined}>“{item.quote}”</span>
@@ -78,7 +79,6 @@ function Quote({ item, struck = false, tour }: { item: BriefItem; struck?: boole
         targets={[item.id]}
         label={item.offsets ? item.sentenceId : "No source"}
         describe={item.label}
-        tour={tour}
       />
     </p>
   );
@@ -147,6 +147,8 @@ function Trace({ result }: { result: AnalyzeResponse }) {
   const of = (status: BriefItem["status"]) => result.items.filter((i) => i.status === status);
   const rows = (state: ChecklistRow["state"]) => result.checklist.filter((r) => r.state === state);
   const confirmed = of("Confirmed");
+  // The tour's "Exact words" step: the first Confirmed card with a source chip.
+  const firstSourced = confirmed.findIndex((i) => i.offsets);
   const unclear = of("Unclear");
   const out = of("OutOfScope");
   const corrected = of("Superseded");
@@ -172,13 +174,18 @@ function Trace({ result }: { result: AnalyzeResponse }) {
         <Group title="Confirmed">
           <ul className="flex flex-col gap-3">
             {confirmed.map((item, index) => (
-              <Card key={item.id} ids={[item.id]} className="border border-line bg-white px-5 py-4">
+              <Card
+                key={item.id}
+                ids={[item.id]}
+                tour={index === firstSourced ? "confirmed-card" : undefined}
+                className="border border-line bg-white px-5 py-4"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[17px] font-semibold text-ink">{item.label}</span>
                   <Pill tone="confirmed">Confirmed</Pill>
                 </div>
                 {item.fromReply && <ReplyTag item={item} />}
-                <Quote item={item} tour={index === 0 && item.offsets ? "confirmed-source" : undefined} />
+                <Quote item={item} />
                 <p className="text-[13px] text-muted">{checksLine(item, result.meta.reviewStatus)}</p>
               </Card>
             ))}

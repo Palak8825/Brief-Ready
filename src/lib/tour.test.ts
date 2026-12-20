@@ -38,15 +38,15 @@ describe("tour offer", () => {
 });
 
 describe("tour steps", () => {
-  it("six steps anchored to data-tour attributes, in order, with the agreed wording", () => {
+  it("six steps top down: scores, source, first Confirmed card, legend, questions, reply, with the agreed wording", () => {
     const steps = tourSteps({ isExample: false, confirmedSentenceId: "S2" });
-    expect(steps.map((s) => s.anchor)).toEqual(["source", "confirmed-source", "legend", "scores", "questions", "reply"]);
+    expect(steps.map((s) => s.anchor)).toEqual(["scores", "source", "confirmed-card", "legend", "questions", "reply"]);
     expect(steps.map((s) => s.description)).toEqual([
-      "The client’s message, split into sentences S1, S2… Every item below points back to one of them.",
+      "Addressed = decisions the client mentioned. Settled = decisions clear enough to build.",
+      "The client’s message, split into sentences S1, S2… Every item points back to one of them.",
       "Each item quotes the client’s exact words. Click S2 to see where it came from.",
       "Confirmed = said clearly. Unclear = vague or hedged. Missing = needed but never mentioned. Out of scope = ruled out.",
-      "How much of the project the client has actually decided.",
-      "Questions drafted for every gap. Tick the ones you want, then copy the message.",
+      "Questions drafted for every gap. Tick the ones you want, then press Copy client message.",
       "When the client answers, paste it here. BriefReady proposes updates; nothing changes until you accept.",
     ]);
     expect(tourSelector("legend")).toBe('[data-tour="legend"]');
@@ -54,14 +54,14 @@ describe("tour steps", () => {
 
   it("names the real sentence of the first Confirmed item, and invites the sample reply on the example", () => {
     const steps = tourSteps({ isExample: true, confirmedSentenceId: "S4" });
-    expect(steps[1].description).toContain("Click S4 to see where it came from.");
+    expect(steps[2].description).toContain("Click S4 to see where it came from.");
     expect(steps[5].description).toMatch(/nothing changes until you accept\. Try the sample reply now\.$/);
   });
 
   it("a step whose anchor is missing is skipped silently (e.g. no Confirmed items)", () => {
     const onPage = new Set(['[data-tour="source"]', '[data-tour="legend"]', '[data-tour="scores"]', '[data-tour="questions"]', '[data-tour="reply"]']);
     const steps = presentSteps(tourSteps({ isExample: false }), (sel) => onPage.has(sel));
-    expect(steps.map((s) => s.anchor)).toEqual(["source", "legend", "scores", "questions", "reply"]);
+    expect(steps.map((s) => s.anchor)).toEqual(["scores", "source", "legend", "questions", "reply"]);
   });
 });
 

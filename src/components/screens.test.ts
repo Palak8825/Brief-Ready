@@ -196,16 +196,21 @@ describe("guided tour", () => {
     expect(header()).not.toContain("How it works");
   });
 
-  it("every step's anchor is on the Review screen (the chip only on the first Confirmed item)", async () => {
+  it("every step's anchor is on the Review screen (the whole first Confirmed card, its quote inside)", async () => {
     const result = analysis();
     const html = renderToStaticMarkup(createElement(ReviewScreen, {
       result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {},
       reply: { replies: EMPTY_REPLIES, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
     }));
-    for (const anchor of ["source", "confirmed-source", "legend", "scores", "questions", "reply"]) {
+    for (const anchor of ["source", "confirmed-card", "legend", "scores", "questions", "reply"]) {
       expect(html.match(new RegExp(`data-tour="${anchor}"`, "g")), anchor).toHaveLength(1);
     }
-    expect(html).toMatch(/data-tour="confirmed-source"[^>]*>S2</);
+    // The highlighted card holds the label, the quote and its S2 chip.
+    const card = html.slice(html.indexOf('data-tour="confirmed-card"'));
+    expect(textOf(card.slice(0, card.indexOf("</li>")))).toMatch(/Online cake ordering for pickup.*“Customers should be able to order cakes online for pickup”.*S2/);
+    // The questions step covers Copy client message.
+    const questions = html.slice(html.indexOf('data-tour="questions"'), html.indexOf("</section>", html.indexOf('data-tour="questions"')));
+    expect(textOf(questions)).toContain("Copy client message");
   });
 
   it("hint anchors: the Accept button after a match, the Brief tab's header line", async () => {

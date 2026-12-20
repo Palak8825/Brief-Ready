@@ -68,7 +68,6 @@ export function SourceButton({
   label,
   targets = [],
   describe,
-  tour,
 }: {
   sourceKey: string;
   spans: Span[];
@@ -76,8 +75,6 @@ export function SourceButton({
   targets?: string[];
   /** What the button points at, for screen readers. */
   describe?: string;
-  /** data-tour anchor for the guided tour. */
-  tour?: string;
 }) {
   const { active, toggle } = useHighlight();
   const pressed = active?.key === sourceKey;
@@ -86,7 +83,6 @@ export function SourceButton({
     <button
       type="button"
       data-source-trigger
-      data-tour={tour}
       aria-pressed={pressed}
       aria-label={spans.length ? `Show the client's words${what} (${label})` : `No client sentence${what}`}
       className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-2 font-mono text-[13px] font-medium ${
