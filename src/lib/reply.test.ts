@@ -1031,3 +1031,23 @@ describe("D4: an added option in a reply is not a correction", () => {
     expect(state.proposals[0]?.kind).toBe("changes");
   });
 });
+
+describe("D5: a reservation matched to online ordering is a new feature, not a conflict", () => {
+  it("F5-style: reservations against an Out-of-scope online ordering become NEW, never a conflict card", async () => {
+    const RESTAURANT = analysisOf(
+      "We need a restaurant website. We don't want online ordering. Customers should call us to place orders.",
+      [
+        ["Restaurant website", "project", "required", "S1", "We need a restaurant website"],
+        ["Online ordering", "online_ordering", "excluded", "S2", "We don't want online ordering"],
+        ["Phone orders", "order_handling", "required", "S3", "Customers should call us to place orders"],
+      ],
+    );
+    const { state } = await run(RESTAURANT, "But it would be nice if they could reserve tables online.", [
+      m("D:online_ordering", "R1", "it would be nice if they could reserve tables online", { label: "Online table reservations" }),
+    ]);
+    const p = state.proposals[0];
+    expect(p).toMatchObject({ questionId: NEW_TARGET, decision: "other", state: "pending" });
+    expect(findContradictions(p, RESTAURANT.items)).toEqual([]);
+    expect(reasonLabels(p.reasons)).toContain("A separate feature (table reservations), not online ordering");
+  });
+});

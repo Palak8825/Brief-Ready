@@ -11,6 +11,7 @@ import {
   markLater,
   markMissingParts,
   MATCH_STATUS_RANK,
+  NEW_TARGET,
   REPLY_KINDS,
   summarise,
   type MatchQuestion,
@@ -22,7 +23,15 @@ import {
 } from "./reply";
 import { MODALITIES, type Decision, type Modality } from "./schema";
 import { splitSentences, type Sentence } from "./sentences";
-import { evaluate, fulfilmentModes, PROJECT_VAGUE_DECISIONS, type Evaluated, shiftSpans } from "./status";
+import {
+  DISTINCT_FEATURE_REASON,
+  distinctFeature,
+  evaluate,
+  fulfilmentModes,
+  PROJECT_VAGUE_DECISIONS,
+  type Evaluated,
+  shiftSpans,
+} from "./status";
 import { verifyQuote } from "./verifyQuote";
 
 /**
@@ -272,27 +281,30 @@ export function verifyMatches(
   const seen = new Set<string>();
 
   for (const m of output.matches) {
-    const question = byId.get(m.questionId);
-    if (!question) {
+    const asked = byId.get(m.questionId);
+    if (!asked) {
       unverified.push({ questionId: m.questionId, question: null, sentenceId: m.sentenceId, quote: m.quote, reason: "unknown_question" });
       continue;
     }
     const check = verifyQuote(
-      { label: m.label, decision: question.decision, modality: m.modality, sentenceId: m.sentenceId, quote: m.quote },
+      { label: m.label, decision: asked.decision, modality: m.modality, sentenceId: m.sentenceId, quote: m.quote },
       sentences,
       reply,
     );
     if (!check.ok) {
-      unverified.push({ questionId: m.questionId, question: question.text, sentenceId: m.sentenceId, quote: m.quote, reason: check.candidate.reason });
+      unverified.push({ questionId: m.questionId, question: asked.text, sentenceId: m.sentenceId, quote: m.quote, reason: check.candidate.reason });
       continue;
     }
     const c = check.candidate;
+    // Reservations or registration matched to online ordering are a feature of their own (D5).
+    const feature = asked.decision === "online_ordering" ? distinctFeature(c.matchedText) : null;
+    const question = feature ? newTarget(questions) : asked;
     // Context or small talk: verified, never a proposal, and not listed as unmatched.
     if (m.kind === "none") {
       none.add(c.sentenceId);
       continue;
     }
-    const key = `${m.questionId}|${c.start}|${c.end}`;
+    const key = `${question.id}|${c.start}|${c.end}`;
     if (seen.has(key)) continue;
     seen.add(key);
 
@@ -314,6 +326,7 @@ export function verifyMatches(
     const whole = summarise(passages);
     const multiple = passages.length > 1 || passages.some((x) => x.part);
 
+    if (feature) for (const x of passages) x.reasons = [...x.reasons, `${DISTINCT_FEATURE_REASON}: ${feature}`];
     proposals.push({
       questionId: question.id,
       decision: question.decision,
@@ -323,6 +336,7 @@ export function verifyMatches(
       answer: m.answer.trim(),
       modality: m.modality,
       ...whole,
+      ...(feature && { reasons: [...whole.reasons, `${DISTINCT_FEATURE_REASON}: ${feature}`] }),
       modelStatus,
       sentenceId: c.sentenceId,
       quote: c.matchedText,
@@ -345,6 +359,20 @@ export function verifyMatches(
   // A sentence some proposal quotes is not context, whatever else the model said about it.
   const quoted = new Set(proposals.flatMap((p) => (p.passages ?? [p]).map((x) => x.sentenceId)));
   return { proposals, unverified, unanswered, none: [...none].filter((id) => !quoted.has(id)) };
+}
+
+/** The NEW entry as sent, or one like it when the caller sent none. */
+function newTarget(questions: readonly MatchQuestion[]): MatchQuestion {
+  return (
+    questions.find((q) => q.isNew) ?? {
+      id: NEW_TARGET,
+      decision: "other",
+      text: "Something new the brief doesn't cover yet",
+      state: "Missing",
+      evidence: [],
+      isNew: true,
+    }
+  );
 }
 
 /** The match call, retry included: the route's maxDuration is 30s. */

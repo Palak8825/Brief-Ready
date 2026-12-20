@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { buildBrief } from "./brief";
 import type { Candidate, Decision, Modality, VagueTerm } from "./schema";
 import { splitSentences } from "./sentences";
+import { reasonLabels } from "./copy";
+import { distinctFeature } from "./status";
 
 /** Scenario tests: fixture model outputs through the whole code pipeline. No Gemini calls. */
 
@@ -697,5 +699,30 @@ describe("D4: 'Actually … too' adds an option, it doesn't correct", () => {
       ["Delivery", "online_ordering", "required", "S2", "Actually, delivery instead"],
     ]);
     expect(c.items.find((i) => i.label === "Online ordering for pickup")?.status).toBe("Superseded");
+  });
+});
+
+describe("D5: distinct features stay distinct", () => {
+  it("reservations and registration filed as online ordering become their own features, with the reason shown", () => {
+    const text = "We need a restaurant website. Customers should be able to reserve tables online. Students can register online.";
+    const b = brief(text, [
+      ["Restaurant website", "project", "required", "S1", "We need a restaurant website"],
+      ["Online table reservations", "online_ordering", "required", "S2", "Customers should be able to reserve tables online"],
+      ["Online registration", "online_ordering", "required", "S3", "Students can register online"],
+    ]);
+    expect(b.items.map((i) => [i.label, i.decision])).toEqual([
+      ["Online table reservations", "other"],
+      ["Online registration", "other"],
+    ]);
+    expect(reasonLabels(b.items[0].reasons)).toContain("A separate feature (table reservations), not online ordering");
+    expect(b.checklist.map((r) => r.decision)).not.toContain("online_ordering");
+    expect(b.questions.map((q) => q.decision)).not.toContain("order_handling");
+  });
+
+  it("ordering stays ordering, even next to a booking word", () => {
+    expect(distinctFeature("Customers can order cakes online for pickup")).toBeNull();
+    expect(distinctFeature("Customers can buy tickets and reserve seats")).toBeNull();
+    expect(distinctFeature("We have already registered the domain")).toBeNull();
+    expect(distinctFeature("it would be nice if they could reserve tables online")).toBe("table reservations");
   });
 });

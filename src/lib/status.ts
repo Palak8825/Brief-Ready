@@ -449,6 +449,38 @@ function dropRestatedExclusions(items: BriefItem[]): void {
   items.splice(0, items.length, ...kept);
 }
 
+/** "reserve tables online", "register for a course": features of their own, never online ordering. */
+const DISTINCT_FEATURES: [RegExp, string][] = [
+  [/\breserv(?:e|es|ed|ing|ation|ations)\b|\btable\s+bookings?\b|\bbook(?:ing)?\s+(?:a\s+)?tables?\b/i, "table reservations"],
+  [/\bregist(?:er|ers|ration|rations)\b|\benrol(?:l|ls|led|ling|ment|ments|s)?\b|\bsign[\s-]?ups?\b/i, "registration"],
+  [/\bappointments?\b|\bbook(?:ing)?\s+(?:a\s+|an\s+)?(?:session|slot|class|consultation|appointment)s?\b/i, "appointments"],
+];
+const ORDERING_WORD = /\b(?:orders?|ordering|buy|buying|purchas\w*|shop|checkout|cart)\b/i;
+
+/** The feature a clause is about when it is not ordering ("table reservations"), or null. */
+export function distinctFeature(clause: string): string | null {
+  if (ORDERING_WORD.test(clause)) return null;
+  return DISTINCT_FEATURES.find(([re]) => re.test(clause))?.[1] ?? null;
+}
+
+export const DISTINCT_FEATURE_REASON = "not online ordering";
+
+/**
+ * Online ordering, table reservations and online registration stay distinct:
+ * an item the model filed as online ordering that is about another feature
+ * is filed as other, with the reason recorded.
+ */
+function fileDistinctFeatures(items: BriefItem[]): void {
+  for (const item of items) {
+    if (item.decision !== "online_ordering" || item.status === "Rejected" || item.derivedFrom) continue;
+    const feature = distinctFeature(item.clause ?? item.quote);
+    if (!feature) continue;
+    item.decision = "other";
+    delete item.fulfilment;
+    item.reasons.push(`${DISTINCT_FEATURE_REASON}: ${feature}`);
+  }
+}
+
 export const STANDALONE_FULFILMENT_REASON = "fulfilment without online ordering, filed as other";
 
 /** Fulfilment only attaches to online ordering when an ordering item exists. */
@@ -553,6 +585,7 @@ export function assignStatuses(input: StatusInput): StatusResult {
   for (const d of derived) items.push({ ...d, id: newId() });
 
   fileOrderChannels(items);
+  fileDistinctFeatures(items);
   fileStandaloneFulfilment(items);
   applyCorrections(items, sentences);
   dropRestatedExclusions(items);

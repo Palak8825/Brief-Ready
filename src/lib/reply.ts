@@ -699,7 +699,7 @@ export function proposalItem(p: Proposal): BriefItem {
 }
 
 const NOT_LOWERING = new Set(["explicit exclusion", "milestone condition"]);
-const lowersStatus = (r: string) => !r.startsWith("stated as ") && !NOT_LOWERING.has(r);
+const lowersStatus = (r: string) => !r.startsWith("stated as ") && !r.startsWith("not online ordering: ") && !NOT_LOWERING.has(r);
 
 /** Reason on a Partial answer that no wording check explains. */
 export const PARTIAL_REASON = "partial answer in reply";

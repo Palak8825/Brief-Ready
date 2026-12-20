@@ -113,6 +113,8 @@ const REASON_RULES: ReasonRule[] = [
   { match: /^restated in ([SR]\d+(?:, [SR]\d+)*)$/, label: (m) => `Restated in ${m[1]}` },
   { match: /^order channel: (.+)$/, label: (m) => `Orders come in by ${m[1]}` },
   { match: "order channel", label: "How orders come in" },
+  { match: /^not online ordering: (.+)$/, label: (m) => `A separate feature (${m[1]}), not online ordering` },
+  { match: "not online ordering", label: "A separate feature, not online ordering" },
   { match: "explicit exclusion", label: "Ruled out by the client" },
   { match: "Not wanted", label: "Not wanted" },
   { match: /^Activates if (.+)$/, label: (m) => `Activates if ${m[1]}` },

@@ -10,7 +10,7 @@ Rules:
 - "sentenceId" is the id of the sentence the quote comes from.
 - "decision" is the website decision the candidate belongs to:
   project: the whole-project statement itself (e.g. "We need a website for our bakery"). Not a feature.
-  online_ordering: customers ordering online. When the same phrase says how orders are fulfilled ("order cakes online for pickup"), keep it as ONE online_ordering candidate; do not split out the fulfilment.
+  online_ordering: customers ordering products online. Table reservations, bookings, appointments and registration or enrolment are other features (decision other), never online_ordering. When the same phrase says how orders are fulfilled ("order cakes online for pickup"), keep it as ONE online_ordering candidate; do not split out the fulfilment.
   order_handling: how orders reach the business or are handled: "Customers should call us to place orders" (by phone), "orders on WhatsApp", notifications. This is not online_ordering.
   payment: how customers pay (online payments, card, cash).
   fulfilment: pickup or delivery of customer orders, when stated on its own. "Delivery" of the website or project itself is launch_date, not fulfilment.
