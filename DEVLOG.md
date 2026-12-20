@@ -1,5 +1,19 @@
 # DEVLOG
 
+## 2026-12-20: Milestone 2B, live-test fixes, client questions, editable brief
+
+**Fixes from the live yoga-studio test** (each has a regression test using the live model output as a fixture)
+- F1: sentences with no verified item and no vague term are listed as "Not used in the brief", each with a Low "Could you clarify" question. The prompt now asks for every statement, including contradicted ones. On the same input, S2 "Add online payments." was dropped live before the change and extracted in 2 of 2 runs after it.
+- F2: a vague term lowers an item only when it is inside that item's quote. Vague words in the project statement (modern, simple, clean, professional → visual_style; ASAP, soon, quickly → launch_date) that no other item quotes become their own Unclear items. Yoga: launch_date is now Confirmed (2027-01-15), and visual_style is Unclear ("simple").
+- F3: conflicts need a positive request (required, preferred or conditional, with no negation) against an OutOfScope item. Weak negatives no longer conflict.
+- F4: a fulfilment item with no online_ordering item is filed as "other". The prompt says delivery of the website itself is launch_date.
+
+**Added**
+- `questions.ts`: template questions, at most one per unresolved decision. They are ranked by priority, then template order, then checklist order. Bakery: 8 questions.
+- `brief-doc.ts`: the brief is rebuilt from (analysis, edits). Edit, toggle, hide/restore, add, delete; questions can be edited, removed and added. Copy produces markdown, and a client message.
+- `draft.ts`: versioned localStorage autosave (`briefready:draft:v1`), every call in try/catch.
+- UI: the brief, then client questions, then "How this was decided". The app renders only in the browser via `use(browser())` inside `<Suspense>`, as the Next 16 docs recommend for localStorage, so restoring is a lazy `useState` initializer and not a setState in an effect.
+
 ## 2026-12-20: Milestone 2A, Evidence Lock statuses and decision checklist
 
 **Done**
