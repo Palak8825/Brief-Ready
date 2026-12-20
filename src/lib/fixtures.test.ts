@@ -478,3 +478,29 @@ describe("F11 (D7): customer accounts reconsidered", () => {
     expect(withReplies(SHOP, applyReplyAction(state, SHOP, { type: "reject", id: "P1" }))).toEqual(SHOP);
   });
 });
+
+describe("new-requirement titles (F5 live)", () => {
+  const RESTAURANT = analysisOf(
+    "We need a restaurant website. We don't want online ordering. Customers should call us to place orders. We'd like a newsletter signup.",
+    [
+      ["Restaurant website", "project", "required", "S1", "We need a restaurant website"],
+      ["Online ordering", "online_ordering", "excluded", "S2", "We don't want online ordering"],
+      ["Phone orders", "order_handling", "required", "S3", "Customers should call us to place orders"],
+      ["Newsletter signup", "other", "preferred", "S4", "We'd like a newsletter signup"],
+    ],
+  );
+  const REPLY = "But it would be nice if they could reserve tables online.";
+  const QUOTE = "it would be nice if they could reserve tables online";
+
+  it("uses the model's readable label", async () => {
+    const { state } = await run(RESTAURANT, REPLY, [m(NEW_TARGET, "R1", QUOTE, { label: "Online table reservations" })]);
+    expect(state.proposals[0].label).toBe("Online table reservations");
+  });
+
+  it("never 'Something else' or another feature's title: falls back to the quote's first phrase", async () => {
+    for (const label of ["other", "Something else", "", "other_feature"]) {
+      const { state } = await run(RESTAURANT, REPLY, [m(NEW_TARGET, "R1", QUOTE, { label })]);
+      expect(state.proposals[0].label).toBe("Reserve tables online");
+    }
+  });
+});

@@ -1,6 +1,6 @@
 import { buildChecklist, CHECKLIST_DECISIONS, type ChecklistDecision, type ChecklistRow } from "./checklist";
 import { conditionAndFallback, isDelegatedReason, isUnknownReason, type Span } from "./clause";
-import { decisionName, isHumanLabel } from "./copy";
+import { decisionName, featureTitle, isHumanLabel } from "./copy";
 import { isFiller } from "./filler";
 import { buildQuestions, followUpForItems, followUpQuestion, paymentMethodQuestion, type Priority, type Question } from "./questions";
 
@@ -317,7 +317,9 @@ export function delegationLabel(p: ProposalDraft): string | null {
  * id like "payment". Items code derived from a vague word ('Launch date:
  * "ASAP"') are not titles for an answer.
  */
-export function replyLabel(p: Pick<ProposalDraft, "label" | "decision">, items: readonly BriefItem[]): string {
+export function replyLabel(p: Pick<ProposalDraft, "label" | "decision"> & { quote?: string }, items: readonly BriefItem[]): string {
+  // A new feature is named from its own words, never after another "other" item or as "Something else".
+  if (p.decision === "other") return featureTitle(p.label, p.quote ?? "");
   if (isHumanLabel(p.label)) return p.label.trim();
   const own = items.find(
     (i) => inRow(i, p.decision) && i.status !== "Rejected" && !i.derivedFrom && !i.fromReply && isHumanLabel(i.label),
@@ -497,8 +499,8 @@ export function reopenSummary(reasons: readonly string[]): string | null {
 }
 
 /** "Blog: not in version 1; possible after launch". */
-export function laterLabel(p: Pick<ProposalDraft, "decision" | "label" | "questionId">): string {
-  const topic = p.questionId === NEW_TARGET ? p.label : decisionName(p.decision, p.label);
+export function laterLabel(p: Pick<ProposalDraft, "decision" | "label" | "questionId" | "quote">): string {
+  const topic = p.decision === "other" ? featureTitle(p.label, p.quote) : decisionName(p.decision, p.label);
   return `${topic}: not in version 1; possible after launch`;
 }
 

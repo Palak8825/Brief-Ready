@@ -44,6 +44,31 @@ export function titleFor(decision: Decision, label: string | null | undefined): 
   return isHumanLabel(label) ? label.trim() : decision === "other" ? "Something else" : DECISION_NAMES[decision];
 }
 
+/** Words that open a request rather than name the thing ("it would be nice if they could …"). */
+const LEAD_WORDS = new Set(
+  ("a an the it its this that these those we we'd we'll i i'd i'm you they them our their your customers people users students clients " +
+    "would could should can will may might must shall do does is are be been being have has had like want wants need needs " +
+    "nice great good lovely helpful useful ideal if so and but also actually please maybe just really to able").split(" "),
+);
+/** Where a noun phrase stops: a verb, a preposition or a clause word after the first content word. */
+const PHRASE_END = /^(?:is|are|was|were|should|would|could|can|will|so|that|which|who|because|but|and|in|on|at|for|with|by|from|of|to|when|if)$/i;
+
+/**
+ * A new requirement's title: the model's label when it reads as one (never
+ * "Other" or "Something else"), else the first noun phrase of the client's
+ * quote ("…if they could reserve tables online" → "Reserve tables online").
+ */
+export function featureTitle(label: string | null | undefined, quote: string): string {
+  if (isHumanLabel(label) && !/^(?:other|something\s+else)$/i.test(label.trim())) return label.trim();
+  const words = quote.replace(/[.!?]+$/, "").split(/\s+/).filter(Boolean);
+  let i = 0;
+  while (i < words.length - 1 && LEAD_WORDS.has(words[i].toLowerCase().replace(/[’]/g, "'").replace(/[^a-z']/g, ""))) i++;
+  const phrase = [words[i]];
+  for (let j = i + 1; j < words.length && phrase.length < 5 && !PHRASE_END.test(words[j]); j++) phrase.push(words[j]);
+  const text = phrase.join(" ").replace(/[,;:]+$/, "");
+  return text ? text[0].toUpperCase() + text.slice(1) : "New requirement";
+}
+
 export function decisionName(decision: Decision, itemLabel?: string | null): string {
   if (decision === "other") return itemLabel?.trim() || "Something else";
   return DECISION_NAMES[decision];
