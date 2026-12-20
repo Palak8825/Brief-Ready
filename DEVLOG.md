@@ -1,5 +1,44 @@
 # DEVLOG
 
+## 2026-12-20: Milestone 2E, client-reply matching v1
+
+**Done**
+- Polish: each question's Edit and Remove sit inline as "Edit · Remove". The Confirmed checks line says "Fulfilment: pickup", via `fulfilmentLabel` in copy.ts.
+- **Matching.** `POST /api/match-reply` makes one Gemini call with structured output and Zod validation, and no retry. The reply is split into R1…Rn.
+  - The model sees every open question that has a decision, including unticked and removed ones. Each question goes with the client's earlier words, and with the wording the client saw if the freelancer edited it.
+  - Code verifies each quote with the existing `verifyQuote`, then runs the existing `evaluate`/`detectSignals` on its clause. The model's Clear/Partial/Ambiguous can only be lowered: vague wording or negation → Ambiguous; tentative, conditional, weak negative or no concrete date → Partial.
+- **State and application.** `ReplyState` is saved in draft v3; v2 drafts migrate on load.
+  - `withReplies` layers accepted answers on top of the unchanged analysis, as `BriefItem`s with `fromReply`. It recomputes the checklist and ratios with `buildChecklist`.
+  - Question ids are kept, and answered questions get `answeredIn`. A Partial answer appends a follow-up question with `defaultIncluded`. So existing edits and the ticked questions stay as they were.
+  - Contradictions are detected in code, reusing `disagree` from 2C. "Use the reply" reuses the Superseded shape.
+- **UI.**
+  - Review has a "Client reply" panel with proposal cards (Before → After), conflict choices, and lists for "Not answered", "Not matched to an open question" and "Couldn't verify".
+  - Source has a "Client reply" block. Reply offsets sit after the request's, so the two highlights never collide.
+  - Questions has an Answered list. The Brief marks clarified lines, and the copied brief adds "(clarified in reply)" while keeping the original S sources.
+
+**Decisions made during implementation**
+- A Clear accepted answer marks the earlier Unclear statements on that decision as "clarified by the client in R…". Without this, "No blog please" could not settle a decision that also had "Maybe a blog later". Those statements keep their quote and S id and stay in the trace.
+- Reply sentences that match no open question are listed. In a live run, "Actually we do want online payments" was not offered as a proposal because payment was already settled, so it would otherwise have vanished.
+- The minimum reply length is 2 characters, not 20, because "15 January." is a complete answer. The maximum (4000) and the error mapping are the same as for /api/analyze.
+
+**Findings (local dev server, live gemini-3.5-flash-lite, bakery questions)**
+- "We'd like to launch on 15 January. Orders should come to our email and Maria will handle them. Our cat is called Biscuit. For the look, something modern I guess.", 2 runs:
+  - Launch date: Clear, 2027-01-15.
+  - Order handling: Clear.
+  - Visual style: Ambiguous, because of "modern". The model said Partial in one run, and code lowered it.
+  - The cat sentence was not matched.
+  - Calls took 1.2–1.5s.
+- Pages and content owner were both Clear (1 run; the other run got a Gemini 503, shown as "AI service is busy").
+- "Actually we do want online payments … No blog please.": "No blog please" → Blog, Clear. The model flagged a contradiction, but code found no Confirmed or Out-of-scope blog item, so the card shows only the AI note.
+
+**Limitations**
+- User-added questions and "Could you clarify" questions about unused sentences have no decision, so they are not matched.
+- An answer about a decision that is already settled is never proposed. It is listed as not matched, for the freelancer to handle by editing the brief.
+- Accept and reject are final; there is no undo.
+- Earlier replies' proposals are under a collapsed "Earlier replies" list. There is no reply timeline yet.
+- The existing conditional detector reads "after all" as a condition ("after"), so such answers become Partial. The extraction rules were deliberately left unchanged.
+- The UI was checked with render tests only. It has not been clicked through in a browser.
+
 ## 2026-12-20: Milestone 2D, approved UI design
 
 **Done**

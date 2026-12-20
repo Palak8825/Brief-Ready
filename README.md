@@ -18,8 +18,19 @@ Built for the CodeUnited India 2026 hackathon (Round 2).
 8. The editable brief ([src/lib/brief-doc.ts](src/lib/brief-doc.ts)) is rebuilt from the analysis plus your edits, so every line keeps its source. Edited client lines are tagged "edited", and your own lines "Added by you". Your own lines never count as Confirmed. The draft autosaves to localStorage ([src/lib/draft.ts](src/lib/draft.ts)).
 9. Corrections ("actually", "instead", "scratch that", …): a later item that disagrees with an earlier one on the same decision marks the earlier one Superseded. Superseded items are not counted.
 10. AI review ([src/lib/review.ts](src/lib/review.ts)): a second Gemini call checks each Confirmed item against the client's words. It can only lower a status: "doubtful" → Unclear. If extraction needed its retry, or the review fails, Confirmed items become Unclear "not reviewed". There are never more than 2 model calls per analysis.
+11. Client-reply matching ([src/lib/reply.ts](src/lib/reply.ts), [src/lib/reply-match.ts](src/lib/reply-match.ts)): paste the client's answer and one Gemini call proposes which open questions it answers, with an exact quote from the reply. Code then decides what can be offered:
+    - The reply is split into sentences `R1`, `R2`, … The numbering continues across replies.
+    - Every quote must be an exact substring of the reply sentence it cites, with the same normalisation as the request. A paraphrased, missing, empty or misplaced quote, or a match to a question that isn't open, is listed under "Couldn't verify" and can't be accepted.
+    - The quote goes through the same Evidence Lock checks as the request: negation, tentative, conditional and vague wording, and concrete dates. The model's Clear / Partial / Ambiguous can only be lowered. For example, "maybe next month" becomes Partial, "ASAP again" becomes Ambiguous, and "15 January" stays Clear with its date parsed.
+    - Nothing is applied until you act on each proposal.
+      - Accept on a Clear answer settles the decision. Its evidence is tagged "From client reply · R2", and the earlier unclear statements stay in the trace, marked clarified.
+      - Accept on a Partial answer keeps the decision Unclear, adds the reply as evidence, and adds a narrower follow-up question.
+      - An Ambiguous answer can only "Keep question open".
+      - Reject changes nothing, and a rejected proposal can never be applied later.
+    - If the decision already has a Confirmed or Out-of-scope item that the answer disagrees with (wanted vs ruled out, a different date, pickup vs delivery), code shows both quotes. You must choose "Use the reply", which supersedes the earlier item the same way corrections do, or "Keep the original".
+    - Answered questions move to an Answered list and leave the client message. Questions the reply doesn't address stay open, unchanged. Reply sentences that match no open question are listed, so nothing is dropped. Coverage and resolution are recomputed.
 
-Status (Milestone 2C): paste a request and click Analyze. You get an editable brief and ranked client questions; the top 5 questions are included in "Copy client message" by default. Below that, "How this was decided" shows the evidence and the checklist. A Source panel beside them highlights the exact client words behind any line, question or item. Your work autosaves; "Start over" clears it. Visual design comes in a later milestone.
+Status (Milestone 2E): paste a request and click Analyze. The Review tab shows the source, the requirement trace and the ranked client questions; the top 5 go into "Copy client message" by default. The Brief tab is the editable document. "Match client reply" on the Review tab (or from the Brief tab) matches the client's answer as described above. Your work, including matched replies and your decisions on them, autosaves in this browser; "New request" clears it.
 
 ## Run locally
 
@@ -37,7 +48,7 @@ npm run build                # production build
 
 | Name | Required | Description |
 | --- | --- | --- |
-| `GEMINI_API_KEY` | yes | Google AI Studio API key. Used only on the server, in [src/app/api/analyze/route.ts](src/app/api/analyze/route.ts). |
+| `GEMINI_API_KEY` | yes | Google AI Studio API key. Used only on the server, in [src/app/api/analyze/route.ts](src/app/api/analyze/route.ts) and [src/app/api/match-reply/route.ts](src/app/api/match-reply/route.ts). |
 | `GEMINI_MODEL` | no | Gemini model id. Defaults to `gemini-3.5-flash-lite`. |
 | `REVIEW_ENABLED` | no | `false` switches off the AI review call. Defaults to on. When off, statuses come from code alone. |
 
@@ -49,9 +60,18 @@ npm run build                # production build
 
 The response is `{ sentences, project[], items[], checklist[], coverage: { num, den }, resolution: { num, den }, vagueTerms[], notUsed[], questions[], meta: { model, ms, reviewMs, reviewStatus } }`. `reviewStatus` is one of `done`, `skipped_no_items`, `skipped_retry`, `failed` or `disabled`. Each question is `{ id, kind, priority, text, decision, itemIds[], sentenceId? }`. Each item is `{ id, label, decision, modality, status, reasons[], sentenceId, quote, clause, offsets, clauseOffsets, parsedDate?, conflictsWith?, derivedFrom?, fulfilment?, supersededBy?, correctionMarker?, supersedes? }`, with offsets into the original request. Fulfilment (pickup or delivery) is an attribute of online ordering items, not a checklist row. Errors return `{ "error": "..." }` with status 400, 429, 500, 502, 503 or 504.
 
+`POST /api/match-reply` takes the body `{ "reply": "...", "questions": [{ id, decision, text, state, evidence: [{ sentenceId, quote, status }] }], "firstSentence": 1 }`.
+- `reply`: 2–4000 characters.
+- `questions`: 1–60 open questions, built by the browser with `matchContext`.
+- `firstSentence`: the number of the reply's first sentence, so ids continue across replies.
+
+It makes one model call, with no retry.
+
+The response is `{ sentences, proposals[], unverified[], unanswered[], meta: { model, ms } }`. Offsets are into the reply. Errors use the same mapping as `/api/analyze`.
+
 ## Privacy
 
-Request text is sent to Google Gemini (free tier), and Google may use it to improve its products. Don't paste confidential details.
+Request and reply text is sent to Google Gemini (free tier), and Google may use it to improve its products. Don't paste confidential details.
 
 ## AI assistance disclosure
 
