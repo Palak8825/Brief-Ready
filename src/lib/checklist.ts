@@ -57,6 +57,14 @@ const OPTIONAL = new Set<ChecklistDecision>(["blog", "analytics", "other"]);
 
 const isPositive = (i: BriefItem) => i.status === "Confirmed" || i.status === "Unclear";
 
+const MONEY =
+  /\b(?:fees?|deposits?|pay|pays|paying|paid|payments?|purchas\w*|buy|buying|checkout|subscriptions?|tickets?|donations?|book(?:ing|ings)?\s+(?:fee|deposit|payment)s?)\b/i;
+
+/** The item asks for something that takes money from customers. */
+function takesMoney(i: BriefItem): boolean {
+  return MONEY.test(`${i.label} ${i.clause ?? i.quote}`);
+}
+
 /**
  * A decision answered in parts (domain and hosting): a part with only Unclear
  * evidence keeps the decision open, even when another part is Confirmed.
@@ -98,6 +106,8 @@ export function buildChecklist(items: readonly BriefItem[]): Checklist {
   };
 
   const orderingLive = evidence.some((i) => i.decision === "online_ordering" && isPositive(i));
+  // Payment also applies to any money taken online: registration or course fees, bookings, deposits, purchases.
+  const moneyTaken = evidence.some((i) => isPositive(i) && i.decision !== "payment" && takesMoney(i));
   // The parent of the conditional decisions: ordering mentioned at all (wanted, unclear or ruled out).
   const orderingMentioned = evidence.some((i) => i.decision === "online_ordering" || i.decision === "fulfilment");
   const positiveOrdering = byDecision("online_ordering").filter(isPositive);
@@ -115,7 +125,7 @@ export function buildChecklist(items: readonly BriefItem[]): Checklist {
     if (ALWAYS_ACTIVE.has(decision)) {
       active = true;
     } else if (ORDERING_CHILDREN.has(decision)) {
-      active = orderingLive || mentioned;
+      active = orderingLive || mentioned || (decision === "payment" && moneyTaken);
       dormantNote = "Activates if online ordering is added.";
     } else if (decision === "delivery_area") {
       active = deliveryMentioned || mentioned;

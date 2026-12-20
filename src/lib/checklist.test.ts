@@ -57,6 +57,21 @@ describe("buildChecklist", () => {
     expect(states([item("online_ordering", "Confirmed", "order cakes online for pickup")])).toMatchObject({ delivery_area: "Dormant" });
   });
 
+  it.each([
+    ["other", "Online registration with fee payment", "students pay the registration fee through UPI"],
+    ["other", "Table booking deposit", "guests pay a deposit to book a table"],
+    ["pages", "Shop", "customers can purchase prints"],
+  ])("payment is triggered by money taken online (%s: %s), without order handling or delivery", (decision, label, clause) => {
+    const s = states([{ ...item(decision as BriefItem["decision"], "Confirmed", clause), label }]);
+    expect(s).toMatchObject({ payment: "Missing" });
+    expect(s).not.toHaveProperty("order_handling");
+    expect(s).not.toHaveProperty("delivery_area");
+  });
+
+  it("a site that takes no money has no payment row", () => {
+    expect(states([item("pages", "Confirmed", "gallery, about page and an enquiry form")])).not.toHaveProperty("payment");
+  });
+
   it("an OutOfScope-only online_ordering does not activate the children", () => {
     const s = states([item("online_ordering", "OutOfScope", "no online orders")]);
     expect(s).toMatchObject({ online_ordering: "Unclear", payment: "Dormant" });
