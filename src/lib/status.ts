@@ -185,6 +185,11 @@ export function shiftSpans(spans: readonly Span[], by: number): Span[] {
   return spans.map((s) => ({ start: s.start + by, end: s.end + by }));
 }
 
+/** How customers pay: cash, card, UPI, online, … */
+const PAYMENT_METHOD =
+  /\b(?:cash|cards?|credit|debit|upi|online|net\s*banking|bank\s+transfer|paypal|stripe|razorpay|gpay|google\s+pay|apple\s+pay|paytm|phonepe|wallets?|cheques?|checks?|cod|invoice)\b/i;
+export const PAYMENT_METHOD_MISSING = "payment method not stated";
+
 /** Rules b–h, in order. Also run on quotes from client replies. */
 export function evaluate(
   decision: Decision,
@@ -218,6 +223,9 @@ export function evaluate(
   } else if (signals.conditional) {
     if (signals.milestoneTrigger) reasons.push("milestone condition");
     else lower("conditional");
+  } else if (signals.milestoneTrigger) {
+    // "Add analytics once the site launches": timing at a project milestone, not a condition.
+    reasons.push("milestone condition");
   } else if (modality === "required" || modality === "preferred") {
     reasons.push(`stated as ${modality}`);
   } else {
@@ -237,6 +245,9 @@ export function evaluate(
       lower(`vague: "${term}"`);
     }
   }
+
+  // "Customers can pay when they collect": when they pay, not how. The method is still open.
+  if (decision === "payment" && !unclear && !PAYMENT_METHOD.test(clause)) lower(PAYMENT_METHOD_MISSING);
 
   let parsedDate: string | undefined;
   if (decision === "launch_date") {

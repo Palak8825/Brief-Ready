@@ -4,7 +4,7 @@ import { decisionName, isHumanLabel } from "./copy";
 import type { Priority, Question } from "./questions";
 import type { Modality } from "./schema";
 import type { Sentence } from "./sentences";
-import { disagree, type BriefItem, type DecisionPart, type FulfilmentMode } from "./status";
+import { disagree, PAYMENT_METHOD_MISSING, type BriefItem, type DecisionPart, type FulfilmentMode } from "./status";
 import type { AnalyzeResponse } from "./types";
 
 /**
@@ -679,6 +679,16 @@ function replace(state: ReplyState, p: Proposal): ReplyState {
   return { ...state, proposals: state.proposals.map((x) => (x.id === p.id ? p : x)) };
 }
 
+/** Payment timing given, method missing: ask for the method, keeping the timing they gave. */
+export function paymentMethodQuestion(quote: string): string {
+  const delivery = /\b(?:on|upon|at)\s+delivery\b|\bwhen\s+(?:it'?s\s+|they'?re\s+|orders?\s+(?:are|is)\s+)?deliver/i.test(quote);
+  const collection = /\b(?:on|upon|at)\s+(?:collection|pick[\s-]?up)\b|\b(?:when|once|after)\s+(?:they\s+|customers\s+)?(?:collect|pick)/i.test(quote);
+  const when = delivery ? "on delivery" : collection ? "on collection" : null;
+  return when
+    ? `For payment ${when}, should customers pay by cash, card/UPI, or both?`
+    : "Should customers pay by cash, card/UPI, or both?";
+}
+
 const words = (text: string, n: number) => text.trim().split(/\s+/).slice(0, n).join(" ");
 
 /** The narrower question a Partial answer leaves behind. With a part, it asks about that part only. */
@@ -688,6 +698,7 @@ export function followUpText(p: Pick<Proposal, "quote" | "reasons" | "decision" 
   if (p.reasons.some(isDelegatedReason)) return `For ${topic}, I'd recommend ___. Shall I go ahead and set it up?`;
   if (p.reasons.some(isUnknownReason)) return `${said} Shall I recommend an option for ${topic} and set it up?`;
   if (p.reasons.includes("no concrete date")) return `${said} Which exact date should we plan for?`;
+  if (p.reasons.includes(PAYMENT_METHOD_MISSING)) return paymentMethodQuestion(p.quote);
   if (p.reasons.some(isTentativeReason)) return `${said} Is that a firm yes for this project?`;
   if (p.reasons.includes("conditional")) return `${said} What does that depend on?`;
   if (p.reasons.includes("weak negative, not an exclusion")) return `${said} Should we include it, or leave it out?`;

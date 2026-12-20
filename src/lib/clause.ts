@@ -129,8 +129,16 @@ function blank(text: string, re: RegExp): string {
 
 /** A clause that is nothing but a hedge ("…, I guess.") hedges the clause next to it. */
 const BARE_HEDGE = /^(?:i\s+(?:guess|think|suppose)|probably|maybe|perhaps|not\s+sure)\W*$/i;
-const CONDITIONAL = /\b(if|once|after|when|unless)\b/i;
-const CONDITIONAL_START = /^(if|once|after|when|unless)\b/i;
+/**
+ * A real condition: "if", "unless", "only when/once/after", "depends on",
+ * "provided (that)", "as long as", "in case". A bare "when", "once" or
+ * "after" only says when something happens ("pay when they collect").
+ */
+const CONDITIONAL =
+  /\b(?:if|unless|only\s+(?:when|once|after|if)|depend(?:s|ing)?\s+on|provided|as\s+long\s+as|in\s+case)\b/i;
+const CONDITIONAL_START = /^(?:if|unless|only\s+(?:when|once|after|if)|depending\s+on|provided|as\s+long\s+as|in\s+case)\b/i;
+/** "Once the site launches, …": timing, not a condition; folded into its neighbour and checked for milestones. */
+const TIMING_START = /^(?:once|after|when|whenever|before)\b/i;
 const MILESTONE = /\b(once|after|when)\b.*\b(launch|launches|goes\s+live|site\s+is\s+live)\b/i;
 
 /** "For hosting,", "As for the domain,": a topic lead-in, not a statement. */
@@ -142,7 +150,13 @@ const TOPIC_LEAD = /^(?:for|as\s+for|about|regarding|re|on)\s+(?:the\s+|our\s+)?
  */
 export function isModifierClause(text: string): boolean {
   const masked = maskIdioms(text).trim();
-  return !/[a-z0-9]/i.test(masked) || BARE_HEDGE.test(masked) || CONDITIONAL_START.test(masked) || TOPIC_LEAD.test(masked);
+  return (
+    !/[a-z0-9]/i.test(masked) ||
+    BARE_HEDGE.test(masked) ||
+    CONDITIONAL_START.test(masked) ||
+    TIMING_START.test(masked) ||
+    TOPIC_LEAD.test(masked)
+  );
 }
 
 export interface ClauseSignals {
@@ -187,7 +201,9 @@ export function detectSignals(sentence: string, clause: ClauseMatch): ClauseSign
   const spans = clauseSpans(sentence);
   const neighbours = clause.first === -1 ? [] : [spans[clause.first - 1], spans[clause.last + 1]];
   const present = neighbours.filter((s): s is Span => s !== undefined);
-  const attached = present.map((s) => masked.slice(s.start, s.end)).filter((text) => CONDITIONAL_START.test(text));
+  const neighbourText = present.map((s) => masked.slice(s.start, s.end));
+  const attached = neighbourText.filter((text) => CONDITIONAL_START.test(text));
+  const timing = neighbourText.filter((text) => TIMING_START.test(text));
   const tentative = new RegExp(TENTATIVE.source, "gi");
   const hedgesIn = (s: Span): Hedge[] =>
     [...masked.slice(s.start, s.end).matchAll(tentative)].map((m) => {
@@ -200,7 +216,7 @@ export function detectSignals(sentence: string, clause: ClauseMatch): ClauseSign
     ...present.filter((s) => BARE_HEDGE.test(masked.slice(s.start, s.end))).flatMap(hedgesIn),
   ];
 
-  const conditionText = [own, ...attached].join(" ");
+  const conditionText = [own, ...attached, ...timing].join(" ");
   return {
     strongNegative: STRONG_NEGATIVE.some((re) => re.test(own)),
     weakNegative: WEAK_NEGATIVE.test(own),

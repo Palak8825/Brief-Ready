@@ -87,6 +87,7 @@ const REASON_RULES: ReasonRule[] = [
   { match: "conditional", label: "Only if a condition is met" },
   { match: /^vague: "(.+)"$/, label: (m) => `Vague: “${m[1]}”` },
   { match: "no concrete date", label: "No concrete date" },
+  { match: "payment method not stated", label: "Payment method not stated" },
   { match: /^AI review: (.*)$/, label: (m) => `AI check: ${m[1]}` },
   { match: "not reviewed", label: "Not yet double-checked" },
   { match: "fulfilment without online ordering, filed as other", label: "Pickup or delivery mentioned without online ordering" },

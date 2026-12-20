@@ -28,7 +28,7 @@ Rules:
   Example: "We don't want online payments, we'll take cash at the counter" gives
   {label "Online payments", decision payment, modality excluded, quote "We don't want online payments"} and
   {label "Cash payment at the counter", decision payment, modality required, quote "we'll take cash at the counter"}.
-- modality: "maybe", "later", "might" -> tentative; "don't want", "no X" -> excluded; "not a priority" -> weak_negative; "if", "once", "after" -> conditional; "would like", "nice to have" -> preferred; otherwise required.
+- modality: "maybe", "later", "might" -> tentative; "don't want", "no X" -> excluded; "not a priority" -> weak_negative; "if", "unless", "only when", "depends on" -> conditional ("when", "once", "after" that only say when something happens, as in "pay when they collect", are not conditions); "would like", "nice to have" -> preferred; otherwise required.
 - List vague, unmeasurable words (e.g. "modern", "ASAP", "nice", "simple") in vagueTerms with their sentence id.
 - Never invent requirements that are not in the text. If there are none, return empty arrays.`;
 

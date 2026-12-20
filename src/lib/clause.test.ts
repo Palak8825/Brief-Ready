@@ -73,8 +73,9 @@ describe("detectSignals", () => {
     const s = signals("We do want online payments after all.", "We do want online payments after all");
     expect(s).toMatchObject({ conditional: false, milestoneTrigger: false, strongNegative: false, tentative: false });
     expect(maskIdioms("After all, add a blog.")).toBe("_________, add a blog.");
-    // A real condition with "after" is still one.
-    expect(signals("Add analytics after the launch.", "Add analytics after the launch").conditional).toBe(true);
+    // "after the launch" is timing at a milestone, not a condition (2E live-test fix); "if" still is.
+    expect(signals("Add analytics after the launch.", "Add analytics after the launch")).toMatchObject({ conditional: false, milestoneTrigger: true });
+    expect(signals("Add analytics if the launch goes well.", "Add analytics if the launch goes well").conditional).toBe(true);
   });
 
   it("finds weak negatives and tentative wording", () => {
@@ -142,10 +143,27 @@ describe("detectSignals", () => {
 
   it("recognises milestone triggers", () => {
     expect(signals("Once the site launches, add analytics.", "add analytics")).toMatchObject({
-      conditional: true,
+      conditional: false,
       milestoneTrigger: true,
     });
     expect(signals("Add analytics after the site goes live.", "analytics").milestoneTrigger).toBe(true);
+  });
+
+  it.each([
+    ["Customers can pay when they collect their orders.", "pay when they collect their orders"],
+    ["We launch once the photos are ready.", "We launch once the photos are ready"],
+    ["Send the invoice after delivery.", "Send the invoice after delivery"],
+  ])("bare when/once/after in %j is timing, not a condition", (sentence, quote) => {
+    expect(signals(sentence, quote).conditional).toBe(false);
+  });
+
+  it.each([
+    ["Pay by card if the order is large.", "Pay by card"],
+    ["Pay by card only when the order is large.", "Pay by card only when the order is large"],
+    ["Delivery depends on the area.", "Delivery depends on the area"],
+    ["Unless it's expensive, add delivery.", "add delivery"],
+  ])("%j is still a condition", (sentence, quote) => {
+    expect(signals(sentence, quote).conditional).toBe(true);
   });
 
   it("reports nothing for a plain requirement", () => {

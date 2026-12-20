@@ -12,6 +12,7 @@ import {
   matchContext,
   partSummary,
   passagesOf,
+  paymentMethodQuestion,
   replyBase,
   replyLabel,
   withReplies,
@@ -728,5 +729,51 @@ describe("live-test fixes: one proposal per question", () => {
     ]);
     expect(result.proposals.map((p) => p.questionId)).toEqual([DOMAIN, LAUNCH]);
     expect(new Set(result.proposals.map((p) => p.questionId)).size).toBe(result.proposals.length);
+  });
+});
+
+describe("live-test fixes: timing is not a condition", () => {
+  // An open payment question: online ordering, nothing about payment yet.
+  const SHOP = analysisOf("We need a cake shop website. Customers should be able to order cakes online.", [
+    ["Cake shop website", "project", "required", "S1", "We need a cake shop website"],
+    ["Online cake ordering", "online_ordering", "required", "S2", "Customers should be able to order cakes online"],
+  ]);
+  const PAY = questionId(SHOP, "payment");
+  const act = (state: ReplyState, action: ReplyAction) => applyReplyAction(state, SHOP, action);
+
+  it("'Customers can pay when they collect their orders.' is Partial (method missing), never 'What does that depend on?'", async () => {
+    const { result, state } = await run(SHOP, "Customers can pay when they collect their orders.", [
+      m(PAY, "R1", "Customers can pay when they collect their orders"),
+    ]);
+    const p = result.proposals[0];
+    expect(p.status).toBe("Partial");
+    expect(p.reasons).toEqual(["stated as required", "payment method not stated"]);
+    expect(p.reasons).not.toContain("conditional");
+    const after = withReplies(SHOP, act(state, { type: "accept", id: "P1" }));
+    const followUp = after.questions.find((q) => q.id === "FP1")!.text;
+    expect(followUp).toBe("For payment on collection, should customers pay by cash, card/UPI, or both?");
+    expect(followUp).not.toContain("depend");
+  });
+
+  it("with a method it is Clear: 'Customers pay cash when they collect.'", async () => {
+    const { result } = await run(SHOP, "Customers pay cash when they collect.", [m(PAY, "R1", "Customers pay cash when they collect")]);
+    expect(result.proposals[0]).toMatchObject({ status: "Clear", itemStatus: "Confirmed" });
+  });
+
+  it("'if', 'only when' and 'depends on' are still conditions", async () => {
+    for (const [reply, quote] of [
+      ["Card payments if the fees are low.", "Card payments if the fees are low"],
+      ["Card payments only when the order is large.", "Card payments only when the order is large"],
+      ["Card payments, depends on the fees.", "Card payments, depends on the fees"],
+    ]) {
+      const { result } = await run(SHOP, reply, [m(PAY, "R1", quote)]);
+      expect(result.proposals[0].status, reply).toBe("Partial");
+      expect(result.proposals[0].reasons, reply).toContain("conditional");
+    }
+  });
+
+  it("a payment method on delivery asks about delivery", () => {
+    expect(paymentMethodQuestion("They can pay on delivery")).toBe("For payment on delivery, should customers pay by cash, card/UPI, or both?");
+    expect(paymentMethodQuestion("They pay later")).toBe("Should customers pay by cash, card/UPI, or both?");
   });
 });

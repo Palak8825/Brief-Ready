@@ -35,7 +35,7 @@ Return one match for every open question that the reply answers:
 - quote: copied verbatim from that sentence: an exact substring, same spelling and case, within one clause. Do not paraphrase.
 - answer: what the client said, in a few plain words. Add nothing they did not say.
 - label: a short requirement name for the brief, from the client's words.
-- modality: "maybe", "later", "might" -> tentative; "don't want", "no X" -> excluded; "not a priority" -> weak_negative; "if", "once", "after" -> conditional; "would like" -> preferred; otherwise required.
+- modality: "maybe", "later", "might" -> tentative; "don't want", "no X" -> excluded; "not a priority" -> weak_negative; "if", "unless", "only when", "depends on" -> conditional ("when", "once", "after" that only say when something happens, as in "pay when they collect", are not conditions); "would like" -> preferred; otherwise required.
 - status: clear (answers the question directly and fully), partial (answers part of it, or leaves details open), ambiguous (unclear what they mean).
 - contradicts: true only if it disagrees with what the client said earlier for that question.
 - vagueTerms: vague, unmeasurable words inside the quote (e.g. "ASAP", "soon", "modern", "nice"); empty if none.
