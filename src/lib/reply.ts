@@ -1,5 +1,5 @@
 import { buildChecklist, type ChecklistDecision, type ChecklistRow } from "./checklist";
-import { isTentativeReason, isUnknownReason, type Span } from "./clause";
+import { isDelegatedReason, isTentativeReason, isUnknownReason, type Span } from "./clause";
 import { decisionName, isHumanLabel } from "./copy";
 import type { Priority, Question } from "./questions";
 import type { Modality } from "./schema";
@@ -204,7 +204,7 @@ export function addMatchResult(
       proposal.state = "confirms";
       proposal.agreesWith = agrees.map((i) => ({ sentenceId: i.sentenceId, quote: i.quote }));
     }
-    proposal.label = replyLabel(p, [...conflicts, ...agrees, ...analysis.items]);
+    proposal.label = delegationLabel(p) ?? replyLabel(p, [...conflicts, ...agrees, ...analysis.items]);
     proposals.push(proposal);
   }
   return {
@@ -220,6 +220,18 @@ export function addMatchResult(
     logLength: state.logLength + gap + reply.length,
     nextProposal: state.nextProposal + proposals.length,
   };
+}
+
+/**
+ * "You can suggest what would be best" asks for a recommendation: it never
+ * becomes a deliverable such as "Hosting setup". Its title says so.
+ */
+export function delegationLabel(p: ProposalDraft): string | null {
+  if (!p.reasons.some(isDelegatedReason)) return null;
+  const parts = partsOf(p);
+  const open = parts.filter((o) => o.passages.some((x) => x.reasons.some(isDelegatedReason)));
+  const topic = open.length === 1 ? PART_NAMES[open[0].part] : decisionName(p.decision, p.label);
+  return `${topic}: recommendation requested`;
 }
 
 /**
@@ -339,6 +351,7 @@ function partText(outcome: PartOutcome): string {
     if (owned) return /bought/i.test(owned[0]) ? "already bought" : "already has one";
     return `“${outcome.passages[0].quote}”`;
   }
+  if (reasons.some(isDelegatedReason)) return "recommendation requested";
   if (reasons.some(isUnknownReason)) return "client doesn’t know yet";
   return outcome.status === "Ambiguous" ? "unclear" : "still to be confirmed";
 }
@@ -534,6 +547,7 @@ const words = (text: string, n: number) => text.trim().split(/\s+/).slice(0, n).
 export function followUpText(p: Pick<Proposal, "quote" | "reasons" | "decision" | "label"> & { part?: DecisionPart }): string {
   const said = `You said “${p.quote}”.`;
   const topic = p.part ? PART_NAMES[p.part].toLowerCase() : decisionName(p.decision, p.label).toLowerCase();
+  if (p.reasons.some(isDelegatedReason)) return `For ${topic}, I'd recommend ___. Shall I go ahead and set it up?`;
   if (p.reasons.some(isUnknownReason)) return `${said} Shall I recommend an option for ${topic} and set it up?`;
   if (p.reasons.includes("no concrete date")) return `${said} Which exact date should we plan for?`;
   if (p.reasons.some(isTentativeReason)) return `${said} Is that a firm yes for this project?`;
@@ -550,9 +564,10 @@ export function followUpFor(p: Proposal): string | null {
   const items = proposalItems(p);
   const open = items.filter((i) => i.status === "Unclear");
   if (open.length === 0) return null;
-  if (items.length === 1) return followUpText(p);
-  // Prefer the passage that says what is missing ("I don't know…").
-  const pick = open.find((i) => i.reasons.some(isUnknownReason)) ?? open[0];
+  if (items.length === 1 && !items[0].part) return followUpText(p);
+  // Prefer the passage that says what is missing: a recommendation request, then "I don't know…".
+  const pick =
+    open.find((i) => i.reasons.some(isDelegatedReason)) ?? open.find((i) => i.reasons.some(isUnknownReason)) ?? open[0];
   return followUpText({ quote: pick.quote, reasons: pick.reasons, decision: p.decision, label: p.label, ...(pick.part && { part: pick.part }) });
 }
 

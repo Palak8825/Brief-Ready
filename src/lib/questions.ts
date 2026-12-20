@@ -1,7 +1,7 @@
 import type { NotUsedSentence } from "./brief";
 import type { ChecklistDecision, ChecklistRow } from "./checklist";
 import type { Sentence } from "./sentences";
-import { isTentativeReason, isUnknownReason } from "./clause";
+import { isDelegatedReason, isTentativeReason, isUnknownReason } from "./clause";
 import { decisionName } from "./copy";
 import type { BriefItem } from "./status";
 
@@ -219,6 +219,15 @@ function questionFor(
       kind: "weak_negative",
       priority: "Medium",
       text: `Should we include ${inSentence(weak.label)}, or leave it out for now?`,
+    };
+  }
+  // "You can suggest what's best": the client wants a recommendation, not a yes/no.
+  if (positive.some((i) => i.reasons.some(isDelegatedReason))) {
+    return {
+      ...base,
+      kind: "clarify_item",
+      priority: "Medium",
+      text: `For ${decisionName(decision).toLowerCase()}, I'd recommend ___. Shall I go ahead and set it up?`,
     };
   }
   // "I don't know about hosting": undecided. Optional features ask if they're wanted; core decisions offer a recommendation.

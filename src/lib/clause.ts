@@ -111,6 +111,17 @@ export const UNKNOWN =
 export const UNKNOWN_REASON = "unknown";
 export const isUnknownReason = (reason: string) => reason.startsWith(`${UNKNOWN_REASON}: `);
 
+/**
+ * Asking the freelancer to choose is not a decision: "You can suggest what
+ * would be best", "you decide", "up to you", "whatever you think is best",
+ * "recommend something". The client wants a recommendation first.
+ */
+export const DELEGATION =
+  /\byou\s+(?:can|could|may|should)\s+(?:suggest|recommend|decide|choose|pick)\b|\byou\s+(?:decide|choose|pick)\b|\bup\s+to\s+you\b|\byour\s+call\b|\bwhatever\s+you\s+(?:think|suggest|recommend|prefer)\b|\b(?:recommend|suggest)\s+(?:something|one|what|whatever)\b|\bwhat\s+do\s+you\s+(?:recommend|suggest)\b|\bleave\s+it\s+(?:to|with)\s+you\b/i;
+/** The reason code; as written: delegated: "you can suggest". */
+export const DELEGATED_REASON = "delegated";
+export const isDelegatedReason = (reason: string) => reason.startsWith(`${DELEGATED_REASON}: `);
+
 /** Same-length copy with every match of `re` replaced by underscores. */
 function blank(text: string, re: RegExp): string {
   return text.replace(new RegExp(re.source, "gi"), (m) => "_".repeat(m.length));
@@ -122,13 +133,16 @@ const CONDITIONAL = /\b(if|once|after|when|unless)\b/i;
 const CONDITIONAL_START = /^(if|once|after|when|unless)\b/i;
 const MILESTONE = /\b(once|after|when)\b.*\b(launch|launches|goes\s+live|site\s+is\s+live)\b/i;
 
+/** "For hosting,", "As for the domain,": a topic lead-in, not a statement. */
+const TOPIC_LEAD = /^(?:for|as\s+for|about|regarding|re|on)\s+(?:the\s+|our\s+)?[a-z.-]+(?:\s+[a-z.-]+)?\W*$/i;
+
 /**
  * A clause that only modifies its neighbour ("I guess", "If budget allows",
  * nothing but punctuation): checked together with it, never on its own.
  */
 export function isModifierClause(text: string): boolean {
   const masked = maskIdioms(text).trim();
-  return !/[a-z0-9]/i.test(masked) || BARE_HEDGE.test(masked) || CONDITIONAL_START.test(masked);
+  return !/[a-z0-9]/i.test(masked) || BARE_HEDGE.test(masked) || CONDITIONAL_START.test(masked) || TOPIC_LEAD.test(masked);
 }
 
 export interface ClauseSignals {
@@ -146,6 +160,8 @@ export interface ClauseSignals {
   hedges: Hedge[];
   /** "I don't know", "no idea", "not sure about…": the client hasn't decided (offsets into the sentence). */
   unknown: Hedge[];
+  /** "You can suggest…", "up to you": the client asks for a recommendation (offsets into the sentence). */
+  delegated: Hedge[];
 }
 
 export interface Hedge extends Span {
@@ -155,14 +171,16 @@ export interface Hedge extends Span {
 /** Runs the detectors on the item's clause (and an attached condition clause). */
 export function detectSignals(sentence: string, clause: ClauseMatch): ClauseSignals {
   const idiomsMasked = maskIdioms(sentence);
-  const unknownRe = new RegExp(UNKNOWN.source, "gi");
-  const unknown: Hedge[] = [...idiomsMasked.slice(clause.start, clause.end).matchAll(unknownRe)].map((m) => {
-    const start = clause.start + m.index;
-    const end = start + m[0].length;
-    return { start, end, text: sentence.slice(start, end) };
-  });
-  // "I don't know" is not "don't want"; "not sure about" is not a bare hedge.
-  const masked = blank(idiomsMasked, UNKNOWN);
+  const found = (re: RegExp): Hedge[] =>
+    [...idiomsMasked.slice(clause.start, clause.end).matchAll(new RegExp(re.source, "gi"))].map((m) => {
+      const start = clause.start + m.index;
+      const end = start + m[0].length;
+      return { start, end, text: sentence.slice(start, end) };
+    });
+  const unknown = found(UNKNOWN);
+  const delegated = found(DELEGATION);
+  // "I don't know" is not "don't want"; "not sure about" is not a bare hedge; "you could suggest" is not "could".
+  const masked = blank(blank(idiomsMasked, UNKNOWN), DELEGATION);
   const own = masked.slice(clause.start, clause.end);
 
   // "If budget allows, add a blog": the condition sits in the neighbouring clause.
@@ -191,5 +209,6 @@ export function detectSignals(sentence: string, clause: ClauseMatch): ClauseSign
     milestoneTrigger: MILESTONE.test(conditionText),
     hedges,
     unknown,
+    delegated,
   };
 }

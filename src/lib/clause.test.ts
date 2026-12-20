@@ -157,6 +157,7 @@ describe("detectSignals", () => {
       milestoneTrigger: false,
       hedges: [],
       unknown: [],
+      delegated: [],
     });
   });
 });

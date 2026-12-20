@@ -6,6 +6,8 @@ import {
   type Span,
   isTentativeReason,
   isUnknownReason,
+  isDelegatedReason,
+  DELEGATED_REASON,
   TENTATIVE_REASON,
   UNKNOWN_REASON,
 } from "./clause";
@@ -199,7 +201,10 @@ export function evaluate(
     reasons.push(reason);
   };
 
-  if (signals.unknown.length > 0) {
+  if (signals.delegated.length > 0) {
+    // "You can suggest what would be best": a request for a recommendation, not a go-ahead.
+    lower(`${DELEGATED_REASON}: "${hedgeWord(signals.delegated[0].text)}"`);
+  } else if (signals.unknown.length > 0) {
     // "I don't know about hosting": undecided, never a refusal.
     lower(`${UNKNOWN_REASON}: "${hedgeWord(signals.unknown[0].text)}"`);
   } else if (signals.strongNegative) {
@@ -242,6 +247,7 @@ export function evaluate(
   const hedges = [
     ...(reasons.some(isTentativeReason) ? signals.hedges : []),
     ...(reasons.some(isUnknownReason) ? signals.unknown : []),
+    ...(reasons.some(isDelegatedReason) ? signals.delegated : []),
   ].map(({ start, end }) => ({ start, end }));
   return {
     status: unclear ? "Unclear" : "Confirmed",

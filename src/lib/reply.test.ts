@@ -585,3 +585,53 @@ describe("live-test fixes: uncertainty is not refusal", () => {
     expect(result.proposals[0].reasons).toEqual(['tentative wording: "I guess"']);
   });
 });
+
+describe("live-test fixes: delegation is not authorisation", () => {
+  const DOMAIN = questionId(BAKERY, "domain_hosting");
+  const act = (state: ReplyState, action: ReplyAction) => applyReplyAction(state, BAKERY, action);
+
+  it.each([
+    ["You can suggest what would be best.", "You can suggest what would be best", "you can suggest"],
+    ["You decide.", "You decide", "you decide"],
+    ["Whatever you think is best.", "Whatever you think is best", "whatever you think"],
+    ["Please recommend something.", "Please recommend something", "recommend something"],
+    ["It's up to you.", "It's up to you", "up to you"],
+    ["You could choose the host.", "You could choose the host", "you could choose"],
+  ])("%j is Partial with a follow-up offering a recommendation, never Clear", async (reply, quote, words) => {
+    const { result, state } = await run(BAKERY, reply, [m(DOMAIN, "R1", quote, { status: "clear", label: "Hosting setup" })]);
+    const p = state.proposals[0];
+    expect(result.proposals[0].modelStatus).toBe("Clear");
+    expect(p.status).toBe("Partial");
+    expect(p.reasons).toEqual([`delegated: "${words}"`]);
+    expect(p.label).not.toBe("Hosting setup");
+    const after = withReplies(BAKERY, act(state, { type: "accept", id: "P1" }));
+    const added = after.items.filter((i) => i.fromReply);
+    expect(added.every((i) => i.status === "Unclear")).toBe(true);
+    expect(added.map((i) => i.label)).not.toContain("Hosting setup");
+    expect(after.checklist.find((r) => r.decision === "domain_hosting")?.state).toBe("Unclear");
+    expect(after.questions.find((q) => q.id === "FP1")?.text).toMatch(/I'd recommend ___\. Shall I go ahead and set it up\?$/);
+  });
+
+  it("R11 after the hosting question: 'Hosting: recommendation requested', no Confirmed deliverable", async () => {
+    const { state } = await run(BAKERY, "For hosting, you can suggest what would be best.", [
+      m(DOMAIN, "R1", "For hosting, you can suggest what would be best", { label: "Hosting setup" }),
+    ]);
+    const p = state.proposals[0];
+    expect(p.label).toBe("Hosting: recommendation requested");
+    expect(partSummary(p)).toBe("Hosting: recommendation requested (R1)");
+    const after = withReplies(BAKERY, act(state, { type: "accept", id: "P1" }));
+    expect(after.items.filter((i) => i.fromReply).map((i) => [i.label, i.status])).toEqual([["Hosting: recommendation requested", "Unclear"]]);
+    expect(after.questions.find((q) => q.id === "FP1")?.text).toBe("For hosting, I'd recommend ___. Shall I go ahead and set it up?");
+  });
+
+  it("a delegation in the request asks for a recommendation, not 'Could you clarify'", () => {
+    const a = analysisOf("We need a bakery website. You can suggest the hosting.", [
+      ["Bakery website", "project", "required", "S1", "We need a bakery website"],
+      ["Hosting", "domain_hosting", "required", "S2", "You can suggest the hosting"],
+    ]);
+    expect(a.items.find((i) => i.decision === "domain_hosting")).toMatchObject({ status: "Unclear", reasons: ['delegated: "you can suggest"'] });
+    expect(a.questions.find((q) => q.decision === "domain_hosting")?.text).toBe(
+      "For domain and hosting, I'd recommend ___. Shall I go ahead and set it up?",
+    );
+  });
+});
