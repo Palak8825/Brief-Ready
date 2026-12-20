@@ -218,6 +218,19 @@ describe("guided tour", () => {
     const doc = buildBriefDoc(result, EMPTY_EDITS);
     expect(renderToStaticMarkup(createElement(BriefScreen, { result, doc, dispatch: () => {} }))).toContain('data-tour="brief"');
   });
+
+  it("the Brief tour's anchors are on the Brief screen; the last one holds the client message and Copy brief", () => {
+    const result = analysis();
+    const html = renderToStaticMarkup(createElement(BriefScreen, { result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {} }));
+    for (const anchor of ["brief-deliverables", "brief-tbc", "brief-send"]) {
+      expect(html.match(new RegExp(`data-tour="${anchor}"`, "g")), anchor).toHaveLength(1);
+    }
+    const section = (anchor: string) => textOf(html.slice(html.indexOf(`data-tour="${anchor}"`)));
+    expect(section("brief-deliverables")).toMatch(/^[^<]*Confirmed deliverables/);
+    expect(section("brief-tbc")).toMatch(/^[^<]*To be confirmed/);
+    const send = section("brief-send");
+    expect(send).toMatch(/Client message · Ready to copy.*Copy client message.*Copy brief/);
+  });
 });
 
 describe("step bar", () => {

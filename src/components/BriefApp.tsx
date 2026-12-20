@@ -9,7 +9,7 @@ import { showHint, startTour } from "@/components/tour";
 import { TourOffer } from "@/components/TourOffer";
 import { ReviewScreen } from "@/components/ReviewScreen";
 import { activeStep, goToStep, type Step } from "@/lib/steps";
-import { HINT_TEXT, recordTourChoice, shouldOfferTour, takeHint, tourSelector, tourSteps, type Hint } from "@/lib/tour";
+import { HINT_TEXT, recordTourChoice, shouldOfferTour, takeHint, tourSelector, tourStepsFor, type Hint } from "@/lib/tour";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction } from "@/lib/brief-doc";
 import { browserStorage, clearDraft, loadDraft, saveDraft } from "@/lib/draft";
 import { EXAMPLE_REQUEST, isExampleRequest, SAMPLE_REPLY } from "@/lib/example";
@@ -82,17 +82,17 @@ export default function BriefApp() {
   const [offerTour, setOfferTour] = useState(false);
   const [tourRequested, setTourRequested] = useState(false);
 
+  /** "How it works" is tab-aware: the Brief tour on the Brief tab, the Review tour on Review. */
   function requestTour() {
     setOfferTour(false);
-    setView("review"); // the tour's anchors are on the Review tab
     setTourRequested(true);
   }
 
-  // Runs once the Review tab has rendered: steps whose anchors are missing are skipped.
+  // Runs once the tab has rendered: steps whose anchors are missing are skipped.
   useEffect(() => {
-    if (!tourRequested || view !== "review" || !result) return;
+    if (!tourRequested || !result) return;
     const confirmed = withReplies(result, replies).items.find((i) => i.status === "Confirmed" && i.offsets);
-    startTour(tourSteps({ isExample: isExampleRequest(text), confirmedSentenceId: confirmed?.sentenceId }));
+    startTour(tourStepsFor(view, { isExample: isExampleRequest(text), confirmedSentenceId: confirmed?.sentenceId }));
     // Starting the tour is the external effect; the request is then done.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setTourRequested(false);

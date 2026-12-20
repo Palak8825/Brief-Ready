@@ -106,6 +106,35 @@ export function tourSteps({ isExample, confirmedSentenceId }: { isExample: boole
   ];
 }
 
+/** The Brief tab's three steps: what's settled, what's open, how to send it. */
+export function briefTourSteps(): TourStep[] {
+  return [
+    {
+      anchor: "brief-deliverables",
+      title: "Confirmed deliverables",
+      description: "What the client clearly asked for, with sources; tick when delivered.",
+    },
+    {
+      anchor: "brief-tbc",
+      title: "To be confirmed",
+      description: "Still open; these become your questions.",
+    },
+    {
+      anchor: "brief-send",
+      title: "Client message and brief",
+      description: "Copy or download and send.",
+    },
+  ];
+}
+
+/** "How it works" is tab-aware: the Brief tour on the Brief tab, the Review tour on Review. */
+export function tourStepsFor(
+  view: "review" | "brief",
+  review: { isExample: boolean; confirmedSentenceId?: string },
+): TourStep[] {
+  return view === "brief" ? briefTourSteps() : tourSteps(review);
+}
+
 /** Steps whose anchor isn't on the page (e.g. no Confirmed items) are skipped silently. */
 export function presentSteps(steps: readonly TourStep[], has: (selector: string) => boolean): TourStep[] {
   return steps.filter((s) => has(tourSelector(s.anchor)));

@@ -37,9 +37,22 @@ export function copyText(doc: BriefDoc, result: AnalyzeResponse): string {
   return briefToMarkdown({ ...doc, lines }).replace(/^# Project brief/, `# ${projectName(doc)}`);
 }
 
-function Section({ title, colour, helper, children }: { title: string; colour: string; helper?: string; children: ReactNode }) {
+function Section({
+  title,
+  colour,
+  helper,
+  tour,
+  children,
+}: {
+  title: string;
+  colour: string;
+  helper?: string;
+  /** data-tour anchor for the Brief tour. */
+  tour?: string;
+  children: ReactNode;
+}) {
   return (
-    <section className="flex min-w-0 flex-col gap-2">
+    <section data-tour={tour} className="flex min-w-0 flex-col gap-2">
       <h2 className={`${monoLabel} ${colour}`}>{title}</h2>
       {helper && <p className="text-sm text-muted">{helper}</p>}
       {children}
@@ -164,18 +177,16 @@ export function BriefScreen({
                 {l.text} <Sources line={l} />
               </p>
             ))}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-[15px] text-body">
-                From the client’s message · Addressed {result.coverage.num}/{result.coverage.den} · Settled{" "}
-                {result.resolution.num}/{result.resolution.den}
-              </p>
-              <CopyButton label="Copy brief" getText={() => copyText(doc, result)} />
-            </div>
+            <p className="text-[15px] text-body">
+              From the client’s message · Addressed {result.coverage.num}/{result.coverage.den} · Settled{" "}
+              {result.resolution.num}/{result.resolution.den}
+            </p>
           </header>
 
           <Section
             title="Confirmed deliverables"
             colour="text-ok-fg"
+            tour="brief-deliverables"
             helper="Stated in the client’s message, not yet signed off. Tick each one when it’s delivered."
           >
             {deliverables.length === 0 ? (
@@ -204,7 +215,7 @@ export function BriefScreen({
             )}
           </Section>
 
-          <Section title="To be confirmed" colour="text-unclear-fg">
+          <Section title="To be confirmed" colour="text-unclear-fg" tour="brief-tbc">
             {tbc.length === 0 ? (
               <Empty>Nothing left to confirm.</Empty>
             ) : (
@@ -323,22 +334,31 @@ export function BriefScreen({
         </article>
 
         <aside className="flex min-w-0 flex-col gap-4 min-[1100px]:sticky min-[1100px]:top-4 min-[1100px]:w-[340px] min-[1100px]:shrink-0">
-          <section aria-labelledby="message-heading" className="flex flex-col gap-4 rounded-xl border border-line bg-white p-5">
-            <h2 id="message-heading" className={`${monoLabel} text-teal`}>
-              Client message · Ready to copy
-            </h2>
-            {included === 0 ? (
-              <p className="text-body">No questions are ticked. Tick some on the Review tab.</p>
-            ) : (
-              <p className="rounded-lg bg-field p-4 text-[15px] leading-relaxed whitespace-pre-wrap text-ink">{clientMessage(doc)}</p>
-            )}
-            {unticked > 0 && (
-              <p className="text-sm text-muted">
-                {unticked === 1 ? "1 more question is" : `${unticked} more questions are`} unticked on the Review tab.
-              </p>
-            )}
-            <CopyButton primary label="Copy client message" getText={() => clientMessage(doc)} onCopied={onMessageCopied} />
-          </section>
+          {/* The Brief tour's last step: both ways of sending, together. */}
+          <div data-tour="brief-send" className="flex flex-col gap-4">
+            <section aria-labelledby="message-heading" className="flex flex-col gap-4 rounded-xl border border-line bg-white p-5">
+              <h2 id="message-heading" className={`${monoLabel} text-teal`}>
+                Client message · Ready to copy
+              </h2>
+              {included === 0 ? (
+                <p className="text-body">No questions are ticked. Tick some on the Review tab.</p>
+              ) : (
+                <p className="rounded-lg bg-field p-4 text-[15px] leading-relaxed whitespace-pre-wrap text-ink">{clientMessage(doc)}</p>
+              )}
+              {unticked > 0 && (
+                <p className="text-sm text-muted">
+                  {unticked === 1 ? "1 more question is" : `${unticked} more questions are`} unticked on the Review tab.
+                </p>
+              )}
+              <CopyButton primary label="Copy client message" getText={() => clientMessage(doc)} onCopied={onMessageCopied} />
+            </section>
+            <section aria-labelledby="export-heading" className="flex flex-col gap-3 rounded-xl border border-line bg-white p-5">
+              <h2 id="export-heading" className={`${monoLabel} text-teal`}>
+                The brief
+              </h2>
+              <CopyButton label="Copy brief" getText={() => copyText(doc, result)} />
+            </section>
+          </div>
           {onMatchReply && (
             <section aria-labelledby="reply-card-heading" className="flex flex-col gap-2 rounded-xl border border-line bg-white px-5 py-4">
               <h2 id="reply-card-heading" className="font-display font-bold text-ink">

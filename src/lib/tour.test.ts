@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HINT_KEYS, presentSteps, recordTourChoice, shouldOfferTour, takeHint, TOUR_KEY, tourScrollTop, tourSelector, tourSteps, TOUR_BAR_GAP } from "./tour";
+import { HINT_KEYS, presentSteps, tourStepsFor, recordTourChoice, shouldOfferTour, takeHint, TOUR_KEY, tourScrollTop, tourSelector, tourSteps, TOUR_BAR_GAP } from "./tour";
 
 function memory(): Pick<Storage, "getItem" | "setItem"> & { data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -62,6 +62,22 @@ describe("tour steps", () => {
     const onPage = new Set(['[data-tour="source"]', '[data-tour="legend"]', '[data-tour="scores"]', '[data-tour="questions"]', '[data-tour="reply"]']);
     const steps = presentSteps(tourSteps({ isExample: false }), (sel) => onPage.has(sel));
     expect(steps.map((s) => s.anchor)).toEqual(["scores", "source", "legend", "questions", "reply"]);
+  });
+});
+
+describe("tab-aware tour", () => {
+  it("on the Brief tab: three Brief steps with the agreed wording", () => {
+    const steps = tourStepsFor("brief", { isExample: true });
+    expect(steps.map((s) => s.anchor)).toEqual(["brief-deliverables", "brief-tbc", "brief-send"]);
+    expect(steps.map((s) => [s.title, s.description])).toEqual([
+      ["Confirmed deliverables", "What the client clearly asked for, with sources; tick when delivered."],
+      ["To be confirmed", "Still open; these become your questions."],
+      ["Client message and brief", "Copy or download and send."],
+    ]);
+  });
+
+  it("on the Review tab: the Review tour", () => {
+    expect(tourStepsFor("review", { isExample: false })).toEqual(tourSteps({ isExample: false }));
   });
 });
 
