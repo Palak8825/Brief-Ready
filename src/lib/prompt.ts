@@ -23,6 +23,7 @@ Rules:
   done_criteria: what "finished" or accepted means.
   blog, analytics: as named.
   other: anything else.
+- Newsletters, email lists, social media, loyalty programs and app integrations are decision \`other\`, never \`pages\`. \`pages\` is only for site pages/sections (home, menu, about, contact, gallery…).
 - When a sentence excludes something AND states an alternative, extract both as separate candidates, each quoting only its own clause.
   Example: "We don't want online payments, we'll take cash at the counter" gives
   {label "Online payments", decision payment, modality excluded, quote "We don't want online payments"} and

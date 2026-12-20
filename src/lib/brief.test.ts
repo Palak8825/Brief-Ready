@@ -542,3 +542,16 @@ describe("corrections v1", () => {
     expect(b.items.map((i) => i.status)).toEqual(["Superseded", "Confirmed"]);
   });
 });
+
+describe("newsletter is other, not pages (2D)", () => {
+  it('"We don\'t want a newsletter." settles other as Not wanted and still asks about pages', () => {
+    const b = brief("We need a website for our yoga studio. We don't want a newsletter.", [
+      ["Yoga studio website", "project", "required", "S1", "We need a website for our yoga studio"],
+      ["Newsletter", "other", "excluded", "S2", "We don't want a newsletter"],
+    ]);
+    expect(b.items.find((i) => i.label === "Newsletter")).toMatchObject({ decision: "other", status: "OutOfScope" });
+    expect(b.checklist.find((r) => r.decision === "other")).toMatchObject({ state: "Settled", note: "Not wanted" });
+    expect(stateOf(b, "pages")).toBe("Missing");
+    expect(b.questions.some((q) => q.decision === "pages")).toBe(true);
+  });
+});

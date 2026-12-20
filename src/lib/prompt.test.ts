@@ -38,3 +38,11 @@ describe("system instruction (F4)", () => {
     expect(SYSTEM_INSTRUCTION).toContain('"Delivery" of the website or project itself is launch_date, not fulfilment.');
   });
 });
+
+describe("system instruction (2D)", () => {
+  it("files newsletters and similar under other, not pages", () => {
+    expect(SYSTEM_INSTRUCTION).toContain(
+      "Newsletters, email lists, social media, loyalty programs and app integrations are decision `other`, never `pages`.",
+    );
+  });
+});
