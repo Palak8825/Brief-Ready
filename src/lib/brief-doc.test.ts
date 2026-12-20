@@ -199,3 +199,38 @@ describe("question cap", () => {
     expect(briefToMarkdown(run().doc)).toContain("8. [Low] Should blog be part of this project, or later? [not in client message]");
   });
 });
+
+describe("source spans", () => {
+  const quoteAt = (s: { start: number; end: number }) => BAKERY.slice(s.start, s.end);
+
+  it("client lines carry their exact quote spans in the original request", () => {
+    const { doc } = run();
+    const byId = (id: string) => doc.lines.find((l) => l.id === id)!;
+    expect(byId("overview:I1").spans.map(quoteAt)).toEqual(["We need a modern website for our bakery"]);
+    expect(byId("item:I2").spans.map(quoteAt)).toEqual(["Customers should be able to order cakes online for pickup"]);
+    expect(byId("tbc:visual_style").spans.map(quoteAt)).toEqual(["modern"]);
+    expect(byId("item:I4").spans.map(quoteAt)).toEqual(["We don't want online payments"]);
+  });
+
+  it("Missing decisions and lines added by you have no spans", () => {
+    const { doc } = run({ type: "addLine", text: "Instagram feed" });
+    expect(doc.lines.find((l) => l.id === "tbc:pages")?.spans).toEqual([]);
+    expect(doc.lines.find((l) => l.id === "user:U1")?.spans).toEqual([]);
+  });
+
+  it("questions point at their items' quotes; Missing-decision questions at nothing", () => {
+    const { doc } = run({ type: "addQuestion", text: "Logo?" });
+    expect(doc.questions[0].spans.map(quoteAt)).toEqual(["ASAP"]);
+    expect(doc.questions.find((q) => q.text === "Which pages should the site have?")?.spans).toEqual([]);
+    expect(doc.questions.at(-1)?.spans).toEqual([]);
+  });
+});
+
+describe("source spans for sentences not used", () => {
+  it("a 'not used' question highlights its whole sentence", async () => {
+    const partial = { ...MODEL_OUTPUT, candidates: MODEL_OUTPUT.candidates.filter((c) => c.sentenceId !== "S3") };
+    const a = await analyzeRequest(BAKERY, async () => JSON.stringify(partial), "m", new Date(2026, 11, 20));
+    const q = buildBriefDoc(a, EMPTY_EDITS).questions.find((x) => x.text.startsWith("Could you clarify"))!;
+    expect(q.spans.map((s) => BAKERY.slice(s.start, s.end))).toEqual(["Maybe a blog later."]);
+  });
+});

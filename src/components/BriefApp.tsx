@@ -4,6 +4,7 @@ import { use, useEffect, useMemo, useState } from "react";
 import { browser } from "react-dom";
 import { AnalysisResults } from "@/components/AnalysisResults";
 import { BriefEditor } from "@/components/BriefEditor";
+import { SourcePanel, SourceProvider } from "@/components/SourceHighlight";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction } from "@/lib/brief-doc";
 import { browserStorage, clearDraft, loadDraft, saveDraft } from "@/lib/draft";
 import { MAX_REQUEST_CHARS, MIN_REQUEST_CHARS } from "@/lib/limits";
@@ -168,13 +169,18 @@ export default function BriefApp() {
       )}
 
       {result && doc && (
-        <>
-          <BriefEditor doc={doc} dispatch={dispatch} />
-          <section className="flex flex-col gap-4 border-t pt-4">
-            <h2 className="text-xl font-bold">How this was decided</h2>
-            <AnalysisResults result={result} />
-          </section>
-        </>
+        <SourceProvider>
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+            <div className="flex min-w-0 flex-col gap-6">
+              <BriefEditor doc={doc} dispatch={dispatch} />
+              <section className="flex flex-col gap-4 border-t pt-4">
+                <h2 className="text-xl font-bold">How this was decided</h2>
+                <AnalysisResults result={result} />
+              </section>
+            </div>
+            <SourcePanel sentences={result.sentences} />
+          </div>
+        </SourceProvider>
       )}
     </div>
   );

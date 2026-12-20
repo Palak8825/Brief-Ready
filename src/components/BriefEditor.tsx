@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { CopyButton } from "@/components/CopyButton";
+import { SourceButton } from "@/components/SourceHighlight";
 import {
   briefToMarkdown,
   clientMessage,
@@ -104,7 +105,11 @@ function Line({ line, dispatch }: { line: DocLine; dispatch: Dispatch }) {
         onSave={(text) => dispatch({ type: "editLine", id: line.id, text })}
       />
       {line.detail && <span className="text-gray-600">— {line.detail}</span>}
-      {line.sources.length > 0 && <span className="font-mono text-sm text-gray-500">{line.sources.join(", ")}</span>}
+      <SourceButton
+        sourceKey={`line:${line.id}`}
+        spans={line.spans}
+        label={line.spans.length ? line.sources.join(", ") : "No source"}
+      />
       {line.section === "tbc" && <Tag>To be confirmed</Tag>}
       {line.edited && <Tag>edited</Tag>}
       {line.userAdded && <Tag>Added by you</Tag>}
@@ -208,6 +213,7 @@ export function BriefEditor({ doc, dispatch }: { doc: BriefDoc; dispatch: Dispat
                   include in client message
                 </label>
                 {q.priority && <Tag>{q.priority}</Tag>}{" "}
+                <SourceButton sourceKey={`question:${q.id}`} spans={q.spans} label={q.spans.length ? "Source" : "No source"} />{" "}
                 <EditableText
                   value={q.text}
                   label={`Edit question "${q.text}"`}

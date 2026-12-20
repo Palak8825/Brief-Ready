@@ -1,3 +1,4 @@
+import { SourceButton } from "@/components/SourceHighlight";
 import type { BriefItem, ItemStatus } from "@/lib/status";
 import type { AnalyzeResponse } from "@/lib/types";
 
@@ -13,7 +14,12 @@ function ItemLine({ item, byId }: { item: BriefItem; byId: Map<string, BriefItem
   return (
     <li>
       {item.status === "Superseded" ? <s>{item.label}</s> : <strong>{item.label}</strong>} · {item.decision} ·{" "}
-      <span className="font-mono text-sm">{item.sentenceId}</span> ·{" "}
+      <SourceButton
+        sourceKey={`evidence:${item.id}`}
+        spans={item.offsets ? [item.offsets] : []}
+        label={item.offsets ? item.sentenceId : "No source"}
+      />{" "}
+      ·{" "}
       {item.status === "Superseded" ? <s>“{item.quote}”</s> : <>“{item.quote}”</>}
       {item.supersededBy && (
         <span>
@@ -109,18 +115,6 @@ export function AnalysisResults({ result }: { result: AnalyzeResponse }) {
             ))}
           </ul>
         )}
-      </section>
-
-      <section>
-        <h2 className="font-semibold">Request</h2>
-        <ol className="mt-2 flex flex-col gap-1">
-          {result.sentences.map((s) => (
-            <li key={s.id}>
-              <span className="mr-2 font-mono text-sm text-gray-500">{s.id}</span>
-              {s.text}
-            </li>
-          ))}
-        </ol>
       </section>
 
       <p className="text-sm text-gray-500">

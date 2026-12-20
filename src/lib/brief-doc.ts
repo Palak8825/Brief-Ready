@@ -1,4 +1,5 @@
 import type { NotUsedSentence } from "./brief";
+import type { Span } from "./clause";
 import type { ChecklistDecision } from "./checklist";
 import type { Priority } from "./questions";
 import type { AnalyzeResponse } from "./types";
@@ -21,6 +22,8 @@ export interface DocLine {
   detail?: string;
   /** Sentence ids, e.g. ["S2"]. Empty for user lines and Missing decisions. */
   sources: string[];
+  /** Quote spans in the original request, for the Source panel. Empty when nothing supports the line. */
+  spans: Span[];
   checkable: boolean;
   checked: boolean;
   edited: boolean;
@@ -34,6 +37,8 @@ export interface DocQuestion {
   originalText: string | null;
   /** Null for questions the user added. */
   priority: Priority | null;
+  /** Quote spans behind the question (a whole sentence for "not used" ones). */
+  spans: Span[];
   edited: boolean;
   userAdded: boolean;
   /** Sent in "Copy client message". */
@@ -109,12 +114,15 @@ function baseLines(analysis: AnalyzeResponse): Omit<DocLine, "edited" | "hidden"
   const line = (l: Omit<DocLine, "edited" | "hidden" | "checked" | "originalText" | "userAdded">) =>
     lines.push({ ...l, originalText: l.text, userAdded: false });
 
+  const spansOf = (items: readonly { offsets: Span | null }[]) =>
+    items.map((i) => i.offsets).filter((s): s is Span => s !== null);
+
   for (const p of analysis.project) {
-    line({ id: `overview:${p.id}`, section: "overview", text: p.label, detail: `"${p.quote}"`, sources: [p.sentenceId], checkable: false });
+    line({ id: `overview:${p.id}`, section: "overview", text: p.label, detail: `"${p.quote}"`, sources: [p.sentenceId], spans: [p.offsets], checkable: false });
   }
   for (const i of analysis.items.filter((i) => i.status === "Confirmed")) {
     const date = i.parsedDate ? ` (${i.parsedDate})` : "";
-    line({ id: `item:${i.id}`, section: "deliverables", text: `${i.label}${date}`, detail: `"${i.quote}"`, sources: [i.sentenceId], checkable: true });
+    line({ id: `item:${i.id}`, section: "deliverables", text: `${i.label}${date}`, detail: `"${i.quote}"`, sources: [i.sentenceId], spans: spansOf([i]), checkable: true });
   }
   const byId = new Map(analysis.items.map((i) => [i.id, i]));
   for (const row of analysis.checklist.filter((r) => r.state === "Unclear" || r.state === "Missing")) {
@@ -129,11 +137,12 @@ function baseLines(analysis: AnalyzeResponse): Omit<DocLine, "edited" | "hidden"
       text: DECISION_LABELS[row.decision],
       detail: reasons.join("; "),
       sources: [...new Set(items.map((i) => i.sentenceId))],
+      spans: spansOf(items),
       checkable: false,
     });
   }
   for (const i of analysis.items.filter((i) => i.status === "OutOfScope")) {
-    line({ id: `item:${i.id}`, section: "outOfScope", text: i.label, detail: `"${i.quote}"`, sources: [i.sentenceId], checkable: false });
+    line({ id: `item:${i.id}`, section: "outOfScope", text: i.label, detail: `"${i.quote}"`, sources: [i.sentenceId], spans: spansOf([i]), checkable: false });
   }
   return lines;
 }
@@ -157,6 +166,7 @@ export function buildBriefDoc(analysis: AnalyzeResponse, edits: BriefEdits): Bri
       text: a.text,
       originalText: null,
       sources: [],
+      spans: [],
       checkable: true,
       checked: a.checked,
       edited: false,
@@ -166,6 +176,12 @@ export function buildBriefDoc(analysis: AnalyzeResponse, edits: BriefEdits): Bri
   }
 
   const removed = new Set(edits.removedQuestions);
+  const itemsById = new Map(analysis.items.map((i) => [i.id, i]));
+  const questionSpans = (q: AnalyzeResponse["questions"][number]): Span[] => {
+    const fromItems = q.itemIds.map((id) => itemsById.get(id)?.offsets).filter((s): s is Span => !!s);
+    const sentence = q.sentenceId ? analysis.sentences.find((s) => s.id === q.sentenceId) : undefined;
+    return sentence ? [...fromItems, { start: sentence.start, end: sentence.end }] : fromItems;
+  };
   const questions: DocQuestion[] = analysis.questions
     .filter((q) => !removed.has(q.id))
     .map((q, rank) => {
@@ -175,6 +191,7 @@ export function buildBriefDoc(analysis: AnalyzeResponse, edits: BriefEdits): Bri
         text,
         originalText: q.text,
         priority: q.priority,
+        spans: questionSpans(q),
         edited: text !== q.text,
         userAdded: false,
         included: edits.included[q.id] ?? rank < QUESTION_CAP,
@@ -186,6 +203,7 @@ export function buildBriefDoc(analysis: AnalyzeResponse, edits: BriefEdits): Bri
       text: q.text,
       originalText: null,
       priority: null,
+      spans: [],
       edited: false,
       userAdded: true,
       included: edits.included[q.id] ?? true,
