@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { BriefScreen, copyText } from "@/components/BriefScreen";
 import { ReviewScreen } from "@/components/ReviewScreen";
 import { buildBrief } from "@/lib/brief";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits } from "@/lib/brief-doc";
@@ -91,5 +92,61 @@ describe("review screen", () => {
     const text = renderReview(edits);
     expect(text).toContain("When do you open?");
     expect(text).toContain("YOUR EDIT");
+  });
+});
+
+describe("brief screen", () => {
+  function renderBrief(result: AnalyzeResponse, edits: BriefEdits = EMPTY_EDITS) {
+    const doc = buildBriefDoc(result, edits);
+    return { doc, text: textOf(renderToStaticMarkup(createElement(BriefScreen, { result, doc, dispatch: () => {} }))) };
+  }
+
+  it("renders the document sections and the client message card", () => {
+    const { text } = renderBrief(analysis());
+    for (const s of ["Project brief · Draft 01 · Editable", "Website for bakery", "Confirmed deliverables", "To be confirmed", "Out of scope", "Added by you", "Client message · Ready to copy", "Saved in this browser"]) {
+      expect(text).toContain(s);
+    }
+    expect(text).toContain("Hi! A few quick questions before we start:");
+    expect(text).toMatch(/\d more questions are unticked on the Review tab\./);
+    for (const re of INTERNAL) expect(text).not.toMatch(re);
+  });
+
+  it("shows one reason per open decision", () => {
+    const { text } = renderBrief(analysis());
+    expect(text).toContain("Vague: “modern”");
+    expect(text).toContain("Never mentioned");
+    expect(text).not.toContain("Vague: “modern”; ");
+  });
+
+  it("marks edits with YOUR EDIT and the original wording, and lists hidden lines", () => {
+    const result = analysis();
+    const doc = buildBriefDoc(result, EMPTY_EDITS);
+    let edits = applyEdit(EMPTY_EDITS, doc, { type: "editLine", id: "tbc:order_handling", text: "Order handling via WhatsApp" });
+    edits = applyEdit(edits, buildBriefDoc(result, edits), { type: "hideLine", id: "tbc:done_criteria" });
+    edits = applyEdit(edits, buildBriefDoc(result, edits), { type: "addLine", text: "Mobile-friendly layout" });
+    const { text } = renderBrief(result, edits);
+    expect(text).toContain("YOUR EDIT");
+    expect(text).toContain("Was “Order handling”.");
+    expect(text).toContain("Hidden by you");
+    expect(text).toContain("Mobile-friendly layout");
+  });
+
+  it("names an open 'other' decision after the item, on screen and in the copied brief", () => {
+    const text = "We need a website for our yoga studio. Maybe a newsletter.";
+    const sentences = splitSentences(text);
+    const candidates: Candidate[] = [
+      { label: "Yoga studio website", decision: "project", modality: "required", sentenceId: "S1", quote: "We need a website for our yoga studio" },
+      { label: "Newsletter", decision: "other", modality: "tentative", sentenceId: "S2", quote: "Maybe a newsletter" },
+    ];
+    const brief = buildBrief(text, sentences, { candidates, vagueTerms: [] }, new Date(2026, 11, 20));
+    const result: AnalyzeResponse = { ...brief, sentences, meta: { model: "m", ms: 1, reviewMs: null, reviewStatus: "disabled" } };
+    const { doc, text: shown } = renderBrief(result);
+    expect(shown).toContain("Newsletter");
+    expect(shown).toContain('Tentative ("maybe")');
+    for (const re of INTERNAL) expect(shown).not.toMatch(re);
+    const copied = copyText(doc, result);
+    expect(copied).toMatch(/^# Yoga studio website/);
+    expect(copied).toContain("Newsletter");
+    for (const re of INTERNAL) expect(copied).not.toMatch(re);
   });
 });

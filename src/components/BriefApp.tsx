@@ -3,10 +3,9 @@
 import { use, useEffect, useMemo, useState } from "react";
 import { browser } from "react-dom";
 import { AppHeader, projectName, type View } from "@/components/AppHeader";
-import { BriefEditor } from "@/components/BriefEditor";
+import { BriefScreen } from "@/components/BriefScreen";
 import { InputScreen } from "@/components/InputScreen";
 import { ReviewScreen } from "@/components/ReviewScreen";
-import { SourceProvider } from "@/components/SourceHighlight";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction } from "@/lib/brief-doc";
 import { browserStorage, clearDraft, loadDraft, saveDraft } from "@/lib/draft";
 import type { AnalyzeErrorResponse, AnalyzeResponse } from "@/lib/types";
@@ -112,9 +111,7 @@ export default function BriefApp() {
           {view === "review" ? (
             <ReviewScreen result={result} doc={doc} dispatch={dispatch} />
           ) : (
-            <SourceProvider>
-              <BriefEditor doc={doc} dispatch={dispatch} />
-            </SourceProvider>
+            <BriefScreen result={result} doc={doc} dispatch={dispatch} />
           )}
         </div>
       </div>

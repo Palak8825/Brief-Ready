@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { CopyButton } from "@/components/CopyButton";
 import { SourceButton, SourcePanel, SourceProvider, useIsTarget } from "@/components/SourceHighlight";
-import { AddForm, EditableText, EditTag, InfoTip, monoLabel, Pill } from "@/components/ui";
+import { AddForm, btnMuted, EditableText, EditTag, InfoTip, monoLabel, Pill } from "@/components/ui";
 import { clientMessage, type BriefDoc, type DocQuestion, type EditAction } from "@/lib/brief-doc";
 import type { ChecklistRow } from "@/lib/checklist";
 import { decisionName, formatIsoDate, REVIEW_STATUS_NAMES, reasonLabel, reasonLabels } from "@/lib/copy";
@@ -324,7 +324,7 @@ function QuestionRow({ q, result, dispatch }: { q: DocQuestion; result: AnalyzeR
           {q.edited && <EditTag />}
           <button
             type="button"
-            className="inline-flex min-h-11 items-center rounded-md px-2 text-sm font-medium text-muted underline-offset-4 hover:text-ink hover:underline"
+            className={btnMuted}
             aria-label={`Remove question: ${q.text}`}
             onClick={() => dispatch({ type: "removeQuestion", id: q.id })}
           >

@@ -11,6 +11,9 @@ export const btnSecondary =
 /** Small text button for row actions (Edit, Hide, Remove). */
 export const btnQuiet =
   "inline-flex min-h-11 items-center rounded-md px-2 text-sm font-medium text-teal underline-offset-4 hover:underline";
+/** The same, in the muted colour (Hide, Remove, Delete). */
+export const btnMuted =
+  "inline-flex min-h-11 items-center rounded-md px-2 text-sm font-medium text-muted underline-offset-4 hover:text-ink hover:underline";
 export const monoLabel = "font-mono text-[13px] font-medium tracking-[0.08em] uppercase";
 
 export function Wordmark({ size = "lg", dark = false }: { size?: "lg" | "md"; dark?: boolean }) {
@@ -95,18 +98,21 @@ export function EditableText({
   label,
   onSave,
   className = "",
+  as: Tag = "span",
 }: {
   value: string;
   label: string;
   onSave: (text: string) => void;
   className?: string;
+  /** The element the value is shown in, e.g. h1 for the brief's title. */
+  as?: "span" | "h1";
 }) {
   const [draft, setDraft] = useState<string | null>(null);
 
   if (draft === null) {
     return (
       <span className="inline-flex flex-wrap items-baseline gap-x-1">
-        <span className={className}>{value}</span>
+        <Tag className={className}>{value}</Tag>
         <button type="button" className={btnQuiet} aria-label={`Edit: ${value}`} onClick={() => setDraft(value)}>
           Edit
         </button>
