@@ -1,0 +1,408 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildBrief } from "./brief";
+import { buildBriefDoc, EMPTY_EDITS } from "./brief-doc";
+import { reasonLabels } from "./copy";
+import { EXAMPLE_REQUEST, SAMPLE_REPLY } from "./example";
+import { retryTiming } from "./gemini";
+import {
+  addMatchResult,
+  applyReplyAction,
+  EMPTY_REPLIES,
+  findContradictions,
+  matchContext,
+  NEW_TARGET,
+  partSummary,
+  passagesOf,
+  withReplies,
+  type ReplyState,
+} from "./reply";
+import { matchReply, type MatchOutput } from "./reply-match";
+import type { Candidate } from "./schema";
+import { splitSentences } from "./sentences";
+import type { AnalyzeResponse } from "./types";
+
+/**
+ * Round 2 fixtures (F1–F10) and the bakery regression, end to end: scripted
+ * model output (extraction and match) through the whole code pipeline. No
+ * Gemini calls. The scripted output is what the model is asked to return;
+ * every assertion is about what code does with it.
+ */
+
+const DAY = new Date(2026, 11, 20);
+
+type Row = [string, Candidate["decision"], Candidate["modality"], string, string];
+
+function analysisOf(text: string, rows: Row[], vague: [string, string][] = []): AnalyzeResponse {
+  const sentences = splitSentences(text);
+  const candidates = rows.map(([label, decision, modality, sentenceId, quote]) => ({ label, decision, modality, sentenceId, quote }));
+  const vagueTerms = vague.map(([term, sentenceId]) => ({ term, sentenceId }));
+  const brief = buildBrief(text, sentences, { candidates, vagueTerms }, DAY);
+  return { ...brief, sentences, meta: { model: "m", ms: 1, reviewMs: null, reviewStatus: "disabled" } };
+}
+
+type Match = MatchOutput["matches"][number];
+const m = (questionId: string, sentenceId: string, quote: string, extra: Partial<Match> = {}): Match => ({
+  questionId,
+  sentenceId,
+  quote,
+  answer: quote,
+  label: quote,
+  modality: "required",
+  status: "clear",
+  contradicts: false,
+  vagueTerms: [],
+  ...extra,
+});
+
+async function run(a: AnalyzeResponse, reply: string, matches: Match[], state: ReplyState = EMPTY_REPLIES) {
+  const call = vi.fn(async () => JSON.stringify({ matches }));
+  const result = await matchReply(reply, matchContext(a, () => undefined), call, "m", state.sentences.length + 1, DAY);
+  return { result, state: addMatchResult(state, a, reply, result) };
+}
+
+const qid = (a: AnalyzeResponse, decision: string) => a.questions.find((q) => q.decision === decision && !q.answeredIn)?.id;
+const accept = (a: AnalyzeResponse, state: ReplyState, ...ids: string[]) =>
+  withReplies(a, ids.reduce((s, id) => applyReplyAction(s, a, { type: "accept", id }), state));
+const openQuestions = (a: AnalyzeResponse) => a.questions.filter((q) => !q.answeredIn);
+const rowOf = (a: AnalyzeResponse, decision: string) => a.checklist.find((r) => r.decision === decision);
+
+beforeEach(() => {
+  vi.spyOn(retryTiming, "sleep").mockResolvedValue();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("regression: the bakery example and its sample reply", () => {
+  const BAKERY = analysisOf(
+    EXAMPLE_REQUEST,
+    [
+      ["Website for bakery", "project", "required", "S1", "We need a modern website for our bakery"],
+      ["Online cake ordering for pickup", "online_ordering", "required", "S2", "Customers should be able to order cakes online for pickup"],
+      ["Blog", "blog", "tentative", "S3", "Maybe a blog later"],
+      ["Online payments", "payment", "excluded", "S4", "We don't want online payments"],
+      ["Cash payment at the counter", "payment", "required", "S4", "we'll take cash at the counter"],
+    ],
+    [
+      ["modern", "S1"],
+      ["ASAP", "S1"],
+    ],
+  );
+
+  it("the sample reply: 15 Jan Clear, WhatsApp order handling, 'modern I guess' Ambiguous, a payments conflict card, cash confirms, the cat not matched", async () => {
+    const { state } = await run(BAKERY, SAMPLE_REPLY, [
+      m(qid(BAKERY, "launch_date")!, "R1", "We'd like it live by 15 January", { modality: "preferred" }),
+      m(qid(BAKERY, "order_handling")!, "R2", "Orders can come on WhatsApp", { label: "Orders via WhatsApp" }),
+      m(qid(BAKERY, "pages")!, "R3", "Pages: home, menu, contact", { label: "Pages: home, menu, contact" }),
+      m(qid(BAKERY, "visual_style")!, "R4", "Something modern I guess", { modality: "tentative", vagueTerms: ["modern"], status: "ambiguous" }),
+      m("D:payment", "R5", "Actually we do want online payments after all", { label: "Online payments", contradicts: true, kind: "changes" }),
+      m("D:payment", "R6", "Yes, cash at the counter is right", { label: "Cash payment at the counter", kind: "confirms" }),
+    ]);
+    const by = (s: string) => state.proposals.filter((p) => passagesOf(p).some((x) => x.sentenceId === s));
+    expect(by("R1")[0]).toMatchObject({ decision: "launch_date", status: "Clear", parsedDate: "2027-01-15" });
+    expect(by("R2")[0]).toMatchObject({ decision: "order_handling", status: "Clear" });
+    expect(by("R4")[0]).toMatchObject({ decision: "visual_style", status: "Ambiguous" });
+    const payment = by("R5")[0];
+    expect(findContradictions(payment, BAKERY.items).map((i) => i.quote)).toEqual(["We don't want online payments"]);
+    expect(by("R6").some((p) => p.state === "confirms")).toBe(true);
+    expect(state.last?.unused).toEqual(["R7"]);
+  });
+
+  it("the original analysis is unchanged: questions in order, the order-handling question uses notification wording", () => {
+    expect(BAKERY.questions.map((q) => q.text)).toEqual([
+      'What date does "ASAP" mean for you?',
+      "When someone places an order, how should you be notified: email, WhatsApp, or an admin page?",
+      "Which pages should the site have?",
+      'What does "modern" mean to you? Are there sites you like?',
+      "Who will provide the photos, text and prices?",
+      "Do you already have a domain and hosting, or should I set them up?",
+      "Should blog be part of this project, or later?",
+    ]);
+  });
+});
+
+describe("F1: blog later", () => {
+  const STUDIO = analysisOf("We need a website for our architecture studio. We don't need a blog.", [
+    ["Studio website", "project", "required", "S1", "We need a website for our architecture studio"],
+    ["Blog", "blog", "excluded", "S2", "We don't need a blog"],
+  ]);
+  const REPLY =
+    "A blog might be useful after all. We could publish articles about our projects every month. " +
+    "But let's not include it in the first version. Maybe add it later once the website is running.";
+
+  it("ONE later proposal; the exclusion stays; 'might be useful' settles nothing", async () => {
+    const { state } = await run(STUDIO, REPLY, [
+      m("D:blog", "R1", "A blog might be useful after all", { modality: "tentative" }),
+      m("D:blog", "R2", "We could publish articles about our projects every month", { modality: "tentative" }),
+      m("D:blog", "R3", "let's not include it in the first version", { modality: "excluded", kind: "later" }),
+      m("D:blog", "R4", "Maybe add it later once the website is running", { modality: "tentative", kind: "later" }),
+    ]);
+    expect(state.proposals.map((p) => [p.kind, p.label])).toEqual([["later", "Blog: not in version 1; possible after launch"]]);
+    const after = accept(STUDIO, state, "P1");
+    expect(after.items.filter((i) => i.decision === "blog").map((i) => [i.label, i.status])).toEqual([["Blog", "OutOfScope"]]);
+    expect(after.items.some((i) => i.status === "Confirmed" && i.decision === "blog")).toBe(false);
+    expect(rowOf(after, "blog")?.note).toBe("Not wanted");
+  });
+});
+
+describe("F2: refinement of a settled page", () => {
+  it("'Also, the Projects page should have filters by category.' refines; never 'already settled'", async () => {
+    const PORTFOLIO = analysisOf("We need a portfolio website. It needs a Projects page.", [
+      ["Portfolio website", "project", "required", "S1", "We need a portfolio website"],
+      ["Projects page", "pages", "required", "S2", "It needs a Projects page"],
+    ]);
+    const { state } = await run(PORTFOLIO, "Also, the Projects page should have filters by category.", [
+      m("D:pages", "R1", "the Projects page should have filters by category", { kind: "refines", label: "Category filters on Projects page" }),
+    ]);
+    expect(state.proposals.map((p) => [p.kind, p.state, p.label])).toEqual([["refines", "pending", "Category filters on Projects page"]]);
+    const after = accept(PORTFOLIO, state, "P1");
+    expect(after.items.filter((i) => i.decision === "pages" && i.status === "Confirmed").map((i) => i.label)).toEqual([
+      "Projects page",
+      "Category filters on Projects page",
+    ]);
+  });
+});
+
+describe("F3: payments", () => {
+  const STORE = analysisOf(
+    "We need an online store for handmade jewellery. Customers should be able to browse products and purchase them. We need to discuss payment methods and delivery arrangements.",
+    [
+      ["Online jewellery store", "project", "required", "S1", "We need an online store for handmade jewellery"],
+      ["Online product purchase", "online_ordering", "required", "S2", "Customers should be able to browse products and purchase them"],
+      ["Payment methods", "payment", "tentative", "S3", "We need to discuss payment methods"],
+      ["Delivery", "fulfilment", "required", "S3", "delivery arrangements"],
+    ],
+  );
+  const REPLY = "For payments, UPI and cards would be good. Actually, let's keep cash on delivery too.";
+
+  it("UPI, cards and cash on delivery: one Clear payment answer, no conflict; no payment question afterwards", async () => {
+    const payment = qid(STORE, "payment")!;
+    expect(payment).toBeDefined();
+    const { state } = await run(STORE, REPLY, [
+      m(payment, "R1", "UPI and cards would be good", { modality: "preferred", label: "UPI and card payments" }),
+      m(payment, "R2", "let's keep cash on delivery too", { label: "Cash on delivery" }),
+    ]);
+    expect(state.proposals).toHaveLength(1);
+    const p = state.proposals[0];
+    expect(p).toMatchObject({ decision: "payment", status: "Clear" });
+    expect(p.innerConflict).toBeUndefined();
+    expect(findContradictions(p, STORE.items)).toEqual([]);
+    const after = accept(STORE, state, "P1");
+    expect(rowOf(after, "payment")?.state).toBe("Settled");
+    expect(openQuestions(after).map((q) => q.decision)).not.toContain("payment");
+    expect(openQuestions(after).find((q) => q.decision === "order_handling")?.text).toBe(
+      "When someone places an order, how should you be notified: email, WhatsApp, or an admin page?",
+    );
+    // Delivery stays open: the area (and charges) are still to be settled.
+    expect(openQuestions(after).find((q) => q.decision === "delivery_area")?.text).toBe("Which areas should delivery cover?");
+  });
+});
+
+describe("F4: design feedback", () => {
+  const FIRM = analysisOf(
+    "We need a website for our architecture firm. It should look premium and modern, with neutral colours and large photos.",
+    [
+      ["Architecture firm website", "project", "required", "S1", "We need a website for our architecture firm"],
+      ["Premium, modern look", "visual_style", "required", "S2", "It should look premium and modern"],
+      ["Neutral colours and large photos", "visual_style", "required", "S2", "with neutral colours and large photos"],
+    ],
+    [["modern", "S2"], ["premium", "S2"]],
+  );
+  const REPLY =
+    "I saw the first design. It's nice, but something feels off. It looks a little too corporate. " +
+    "Can we make it feel more welcoming and less like a bank website? I liked the photographs, though. Those are good.";
+  const LABEL = "More welcoming, less corporate; keep the photography";
+
+  it("ONE refines on visual style from R2–R6; R1 is context; no question from R2; nothing invented", async () => {
+    // Visual style is already settled in this request (neutral colours, large photos): the reply refines it.
+    const visual = qid(FIRM, "visual_style") ?? "D:visual_style";
+    const { state } = await run(FIRM, REPLY, [
+      m(visual, "R1", "I saw the first design", { kind: "none" }),
+      m(visual, "R2", "It's nice, but something feels off", { kind: "refines", label: LABEL, vagueTerms: ["nice"] }),
+      m(visual, "R3", "It looks a little too corporate", { kind: "refines", label: LABEL }),
+      m(visual, "R4", "Can we make it feel more welcoming and less like a bank website?", { kind: "refines", label: LABEL }),
+      m(visual, "R5", "I liked the photographs, though", { kind: "refines", label: LABEL }),
+      m(visual, "R6", "Those are good", { kind: "refines", label: LABEL }),
+    ]);
+    expect(state.proposals.map((p) => [p.kind, p.label, [...new Set(passagesOf(p).map((x) => x.sentenceId))]])).toEqual([
+      ["refines", LABEL, ["R2", "R3", "R4", "R5", "R6"]],
+    ]);
+    expect(state.last?.unused).toEqual([]);
+    const before = openQuestions(FIRM).map((q) => q.text);
+    const after = accept(FIRM, state, "P1");
+    const added = after.items.filter((i) => i.fromReply);
+    expect(added.map((i) => i.label)).toEqual([LABEL]);
+    expect(added.map((i) => i.label).join(" ")).not.toMatch(/colou?r|font|layout/i);
+    // The existing visual-style question stays as it was; nothing new is asked about R2.
+    expect(openQuestions(after).map((q) => q.text)).toEqual(before);
+    expect(openQuestions(after).map((q) => q.text).join(" ")).not.toMatch(/nice|feels off/i);
+  });
+});
+
+describe("F5: restaurant reservations", () => {
+  const RESTAURANT = analysisOf(
+    "We need a restaurant website. We don't want online ordering. Customers should call us to place orders.",
+    [
+      ["Restaurant website", "project", "required", "S1", "We need a restaurant website"],
+      ["Online ordering", "online_ordering", "excluded", "S2", "We don't want online ordering"],
+      ["Phone orders", "order_handling", "required", "S3", "Customers should call us to place orders"],
+    ],
+  );
+  const REPLY =
+    "We still don't want customers ordering directly through the website. But it would be nice if they could reserve tables online. " +
+    "For now, reservations should just be requests. We'll call customers to confirm them.";
+  const LABEL = "Online table reservation requests (staff call to confirm)";
+
+  it("the analysis settles order handling by phone, with no order-handling question", () => {
+    expect(rowOf(RESTAURANT, "order_handling")?.state).toBe("Settled");
+    expect(RESTAURANT.questions.map((q) => q.decision)).not.toContain("order_handling");
+  });
+
+  it("R1 confirms (no second Out-of-scope item); R2–R4 are ONE new reservation item", async () => {
+    const { state } = await run(RESTAURANT, REPLY, [
+      m("D:online_ordering", "R1", "We still don't want customers ordering directly through the website", { modality: "excluded", label: "Online ordering", kind: "confirms" }),
+      m(NEW_TARGET, "R2", "it would be nice if they could reserve tables online", { modality: "preferred", label: LABEL, kind: "refines" }),
+      m(NEW_TARGET, "R3", "reservations should just be requests", { label: LABEL, kind: "refines" }),
+      m(NEW_TARGET, "R4", "We'll call customers to confirm them", { label: LABEL, kind: "refines" }),
+    ]);
+    expect(state.proposals.map((p) => [p.state, p.decision])).toEqual([
+      ["confirms", "online_ordering"],
+      ["pending", "other"],
+    ]);
+    const reservation = state.proposals[1];
+    expect(reservation.label).toBe(LABEL);
+    expect([...new Set(passagesOf(reservation).map((x) => x.sentenceId))]).toEqual(["R2", "R3", "R4"]);
+    expect(reservation.status).toBe("Clear");
+    const after = accept(RESTAURANT, state, "P2");
+    expect(after.items.filter((i) => i.status === "OutOfScope")).toHaveLength(1);
+    expect(after.items.filter((i) => i.fromReply).map((i) => [i.label, i.decision, i.status])).toEqual([[LABEL, "other", "Confirmed"]]);
+    expect(openQuestions(after).map((q) => q.decision)).not.toContain("delivery_area");
+  });
+});
+
+describe("F6: coaching registration with a condition and a fallback", () => {
+  const COACHING = analysisOf(
+    "We need a website for our coaching institute. Students should be able to view courses, faculty profiles and contact information.",
+    [
+      ["Coaching institute website", "project", "required", "S1", "We need a website for our coaching institute"],
+      ["Courses, faculty profiles and contact pages", "pages", "required", "S2", "Students should be able to view courses, faculty profiles and contact information"],
+    ],
+  );
+  const REPLY =
+    "We'd like online registration, but only if students can pay the registration fee through UPI. " +
+    "If UPI integration isn't possible, we'll continue with manual registration for now. " +
+    "The course pages and faculty profiles are definitely required.";
+  const LABEL = "Online registration with UPI fee payment";
+
+  it("R1+R2 are ONE Partial conditional proposal with condition and fallback; R3 confirms; payment is triggered", async () => {
+    const { state } = await run(COACHING, REPLY, [
+      m(NEW_TARGET, "R1", "We'd like online registration, but only if students can pay the registration fee through UPI", { modality: "conditional", label: LABEL, status: "partial" }),
+      m(NEW_TARGET, "R2", "If UPI integration isn't possible, we'll continue with manual registration for now", { modality: "conditional", label: LABEL, status: "partial" }),
+      m("D:pages", "R3", "The course pages and faculty profiles are definitely required", { label: "Courses, faculty profiles and contact pages", kind: "confirms" }),
+    ]);
+    const reg = state.proposals.find((p) => p.label === LABEL)!;
+    expect(reg).toMatchObject({ status: "Partial", decision: "other" });
+    expect(partSummary(reg)).toBe("Condition: students can pay the registration fee through UPI · Fallback: manual registration");
+    expect(state.proposals.find((p) => p.decision === "pages")?.state).toBe("confirms");
+
+    const after = accept(COACHING, state, reg.id);
+    expect(rowOf(after, "payment")).toBeDefined();
+    expect(after.questions.find((q) => q.id === `F${reg.id}`)?.text).toBe(
+      "Shall I build online registration with UPI fee payment? If not, I'll keep manual registration.",
+    );
+    const decisions = [...after.checklist.map((r) => r.decision), ...openQuestions(after).map((q) => q.decision)];
+    for (const d of ["online_ordering", "order_handling", "delivery_area", "done_criteria"]) expect(decisions).not.toContain(d);
+  });
+});
+
+describe("F7: photography", () => {
+  const PHOTO = analysisOf(
+    "We need a website for our photography business. We need a gallery, About page, contact details and an enquiry form.",
+    [
+      ["Photography website", "project", "required", "S1", "We need a website for our photography business"],
+      ["Gallery, About, contact and enquiry form", "pages", "required", "S2", "We need a gallery, About page, contact details and an enquiry form"],
+    ],
+  );
+  const REPLY =
+    "The gallery should have separate sections for weddings, portraits and events. Also, our Instagram is @lensandlight. " +
+    "Please link it somewhere in the footer. We have already registered the domain lensandlight.in.";
+
+  it("R1 refines the gallery; R2+R3 ONE Instagram item; R4 domain only, hosting follow-up; nothing about orders", async () => {
+    const domain = qid(PHOTO, "domain_hosting")!;
+    const { state } = await run(PHOTO, REPLY, [
+      m("D:pages", "R1", "The gallery should have separate sections for weddings, portraits and events", { kind: "refines", label: "Gallery sections: weddings, portraits, events" }),
+      m(NEW_TARGET, "R2", "our Instagram is @lensandlight", { label: "Instagram link (@lensandlight) in the footer" }),
+      m(NEW_TARGET, "R3", "Please link it somewhere in the footer", { label: "Instagram link (@lensandlight) in the footer" }),
+      m(domain, "R4", "We have already registered the domain lensandlight.in", { label: "Domain: already registered" }),
+    ]);
+    expect(state.proposals.map((p) => [p.kind ?? "answers", p.label, p.status])).toEqual([
+      ["refines", "Gallery sections: weddings, portraits, events", "Clear"],
+      ["answers", "Instagram link (@lensandlight) in the footer", "Clear"],
+      ["answers", "Domain: already registered", "Partial"],
+    ]);
+    const after = accept(PHOTO, state, "P1", "P2", "P3");
+    expect(openQuestions(after).find((q) => q.decision === "domain_hosting")?.text).toBe(
+      "Your domain's sorted. Do you also have hosting, or should I set it up?",
+    );
+    const decisions = [...after.checklist.map((r) => r.decision), ...openQuestions(after).map((q) => q.decision)];
+    for (const d of ["done_criteria", "online_ordering", "order_handling", "payment", "delivery_area"]) expect(decisions).not.toContain(d);
+  });
+});
+
+describe("F8: domain bought, hosting delegated", () => {
+  it("ONE Partial proposal 'Domain: already bought · Hosting: recommendation requested'; no 'Hosting setup'", async () => {
+    const BAKERY = analysisOf("We need a website for our bakery.", [["Bakery website", "project", "required", "S1", "We need a website for our bakery"]]);
+    const domain = qid(BAKERY, "domain_hosting")!;
+    const { state } = await run(BAKERY, "We already bought sweetcrumbs.in, but I don't know anything about hosting. You can suggest what would be best.", [
+      m(domain, "R1", "We already bought sweetcrumbs.in, but I don't know anything about hosting", { status: "partial" }),
+      m(domain, "R2", "You can suggest what would be best", { label: "Hosting setup" }),
+    ]);
+    expect(state.proposals).toHaveLength(1);
+    const p = state.proposals[0];
+    expect(p.status).toBe("Partial");
+    expect(partSummary(p)).toBe("Domain: already bought (R1) · Hosting: recommendation requested (R1, R2)");
+    const after = accept(BAKERY, state, "P1");
+    expect(after.items.map((i) => i.label)).not.toContain("Hosting setup");
+    expect(after.items.filter((i) => i.status === "Confirmed").map((i) => i.label)).toEqual(["Domain: already bought"]);
+  });
+});
+
+describe("F9: pay on collection", () => {
+  it("payment Partial (timing known, method open) with the C3 follow-up, never 'What does that depend on?'", async () => {
+    const SHOP = analysisOf("We need a website for our bakery. Customers can order cakes online for pickup.", [
+      ["Bakery website", "project", "required", "S1", "We need a website for our bakery"],
+      ["Online cake orders for pickup", "online_ordering", "required", "S2", "Customers can order cakes online for pickup"],
+    ]);
+    const payment = qid(SHOP, "payment")!;
+    const { state } = await run(SHOP, "Customers can pay when they collect their orders.", [
+      m(payment, "R1", "Customers can pay when they collect their orders"),
+    ]);
+    expect(state.proposals[0].status).toBe("Partial");
+    const after = accept(SHOP, state, "P1");
+    const texts = openQuestions(after).map((q) => q.text);
+    expect(texts).toContain("For payment on collection, should customers pay by cash, card/UPI, or both?");
+    expect(texts.join(" ")).not.toMatch(/depend/i);
+  });
+});
+
+describe("F10: filler", () => {
+  it("greetings, thanks and apologies are not listed and ask nothing; 'No blog.' is still handled", () => {
+    const GYM = analysisOf("Hi! We need a website for our gym. No blog. Thanks so much! Sorry for the late reply.", [
+      ["Gym website", "project", "required", "S2", "We need a website for our gym"],
+      ["Blog", "blog", "excluded", "S3", "No blog"],
+    ]);
+    expect(GYM.notUsed).toEqual([]);
+    expect(GYM.questions.map((q) => q.decision)).not.toContain("blog");
+    expect(GYM.questions.map((q) => q.text).join(" ")).not.toMatch(/Hi!|Thanks|Sorry/);
+    expect(rowOf(GYM, "blog")).toMatchObject({ state: "Settled", note: "Not wanted" });
+    const doc = buildBriefDoc(GYM, EMPTY_EDITS);
+    expect(doc.lines.filter((l) => l.section === "outOfScope").map((l) => l.text)).toEqual(["Blog"]);
+  });
+
+  it("in a reply too: filler is never 'not matched'", async () => {
+    const GYM = analysisOf("We need a website for our gym.", [["Gym website", "project", "required", "S1", "We need a website for our gym"]]);
+    const { state } = await run(GYM, "Hi! Thanks so much! Sorry for the late reply.", []);
+    expect(state.last?.unused).toEqual([]);
+    expect(reasonLabels([])).toEqual([]);
+  });
+});

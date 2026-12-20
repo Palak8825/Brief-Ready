@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clauseSpans, conditionAndFallback, detectSignals, expandToClause, maskIdioms } from "./clause";
+import { clauseSpans, conditionAndFallback, detectSignals, expandToClause, isModifierClause, maskIdioms } from "./clause";
 
 function clauseOf(sentence: string, quote: string) {
   const at = sentence.indexOf(quote);
@@ -197,5 +197,20 @@ describe("A4: condition and fallback", () => {
   it("no condition: timing words and a bare 'if not possible' sentence settle nothing", () => {
     expect(conditionAndFallback(["Customers can pay when they collect their orders."])).toBeNull();
     expect(conditionAndFallback(["If that isn't possible, we'll use email."])).toBeNull();
+  });
+});
+
+describe("fixture-driven wording rules", () => {
+  it("a bare 'Yes' only agrees with its neighbour ('Yes, cash at the counter is right')", () => {
+    expect(isModifierClause("Yes")).toBe(true);
+    expect(isModifierClause("That's right")).toBe(true);
+    expect(isModifierClause("Yes we want a shop")).toBe(false);
+  });
+
+  it("'it would be nice if they could …' is a wish: neither a hedge nor a condition", () => {
+    const s = "But it would be nice if they could reserve tables online.";
+    const sig = detectSignals(s, clauseOf(s, "it would be nice if they could reserve tables online"));
+    expect(sig.tentative).toBe(false);
+    expect(sig.conditional).toBe(false);
   });
 });

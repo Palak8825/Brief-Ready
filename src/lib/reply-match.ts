@@ -164,6 +164,10 @@ const containsWord = (text: string, term: string) => {
   return new RegExp(`${pre}${escapeRe(t)}${post}`, "i").test(text);
 };
 
+/** "It's nice.", "Those are good.", "That looks great": a judgement of the existing work, nothing more. */
+const PRAISE =
+  /^(?:it|this|that|they|those|these)(?:['’]s|\s+is|\s+are|\s+was|\s+were|\s+looks?|\s+feels?|\s+seems?)\s+(?:really\s+|very\s+|quite\s+|so\s+)?(?:nice|good|great|fine|lovely|ok(?:ay)?)\W*$/i;
+
 /** The same vague words the request check spawns items for, plus what the model listed (if really in the quote). */
 const CODE_VAGUE_WORDS = Object.keys(PROJECT_VAGUE_DECISIONS);
 
@@ -233,7 +237,8 @@ function checkPassages(
     const clause = reply.slice(clauseOffsets.start, clauseOffsets.end);
     const text = reply.slice(offsets.start, offsets.end);
     const own = somewhere && key && !signals[i][key] ? "required" : modality;
-    const vague = vagueTerms.filter((t) => containsWord(text, t));
+    // "It's nice" judges what the client has seen: praise, not a vague requirement word.
+    const vague = PRAISE.test(clause) ? [] : vagueTerms.filter((t) => containsWord(text, t));
     const { hedges, ...evaluated } = evaluate(decision, own, signals[i], clause, vague, referenceDate);
     const modes = decision === "online_ordering" ? fulfilmentModes(clause) : [];
     return {

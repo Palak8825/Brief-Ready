@@ -555,6 +555,8 @@ export function innerContradictions(decision: ChecklistDecision, passages: reado
  * reservations"), as the model labels them.
  */
 function groupKey(d: ProposalDraft): string {
+  // "Yes, cash at the counter is right" beside "Actually we do want online payments": a restatement is never merged into a change.
+  if (d.kind === "confirms") return `${d.questionId}|confirms|${d.sentenceId}`;
   // A refinement is its own item beside the answer ("Category filters on Projects page").
   if (d.questionId !== NEW_TARGET && d.kind !== "refines") return d.questionId;
   return `${d.questionId}|${d.label.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()}`;
@@ -647,9 +649,10 @@ export function proposalItems(p: Proposal): BriefItem[] {
   const statuses = passages.map((x) => acceptedStatus(p, x, parts));
   // One item when the answer's own quote covers every passage (one match) and they agree.
   const covered = passages.every((x) => x.offsets.start >= p.offsets.start && x.offsets.end <= p.offsets.end);
-  // A condition and its fallback are one item: the fallback is shown with it, never a deliverable of its own.
-  const conditional = conditionSummary(p.reasons) !== null;
-  if (parts.length === 0 && (conditional || (covered && statuses.every((s) => s === statuses[0])))) {
+  // One item: a condition with its fallback (never a deliverable of its own), and a refinement or
+  // new requirement told over several sentences ("Instagram link (@lensandlight) in the footer").
+  const single = conditionSummary(p.reasons) !== null || p.kind === "refines" || p.questionId === NEW_TARGET;
+  if (parts.length === 0 && (single || (covered && statuses.every((s) => s === statuses[0])))) {
     return [
       {
         id: `R${p.id}`,
@@ -709,13 +712,25 @@ function contentWords(text: string): Set<string> {
     text
       .toLowerCase()
       .split(/[^a-z]+/)
-      .filter((w) => w.length > 2 && !STOP.has(w))
-      .map((w) => (w.length > 3 && w.endsWith("s") ? w.slice(0, -1) : w)),
+      .map((w) => (w.length > 3 && w.endsWith("s") ? w.slice(0, -1) : w))
+      .filter((w) => w.length > 2 && !STOP.has(w)),
   );
 }
 const STOP = new Set(
-  "the and for but not you our your we want need would like please also just only site website page can will don doesn".split(" "),
+  ("the and for but not you our your we want need would like please also just only site website page can will don doesn " +
+    "are have has should must still definitely absolutely really required").split(" "),
 );
+
+/**
+ * "The course pages and faculty profiles are definitely required" restates
+ * part of "view courses, faculty profiles and contact information": every
+ * content word of the answer (at least two) is already in the earlier item.
+ */
+function restatesPart(earlier: BriefItem, answer: BriefItem): boolean {
+  const said = contentWords(earlier.clause ?? earlier.quote);
+  const again = contentWords(answer.clause ?? answer.quote);
+  return again.size >= 2 && [...again].every((w) => said.has(w));
+}
 
 /** An exclusion and a request are about the same thing when half the excluded words recur. */
 function sameThing(excluded: BriefItem, positive: BriefItem): boolean {
@@ -765,7 +780,7 @@ export function findAgreements(p: Proposal, items: readonly BriefItem[]): BriefI
     return answers.some((answer) => {
       if ((earlier.status === "OutOfScope") !== (answer.status === "OutOfScope")) return false;
       if (earlier.parsedDate && answer.parsedDate) return earlier.parsedDate === answer.parsedDate;
-      return sameThing(earlier, answer);
+      return sameThing(earlier, answer) || restatesPart(earlier, answer);
     });
   });
 }

@@ -17,6 +17,8 @@ const IDIOMS = [
   /\bnot\s+only\b/gi,
   /\bno\s+more\s+than\b/gi,
   /\bnot\s+less\s+than\b/gi,
+  // "It would be nice if they could reserve tables": a wish, not a condition or a hedge.
+  /\b(?:would|'d|’d)\s+be\s+(?:nice|great|good|lovely|helpful|ideal|useful)\s+if\s+(?:\w+\s+){1,3}?could\b/gi,
 ];
 
 /** Replaces idioms with underscores (same length) and straightens apostrophes. */
@@ -127,6 +129,8 @@ function blank(text: string, re: RegExp): string {
   return text.replace(new RegExp(re.source, "gi"), (m) => "_".repeat(m.length));
 }
 
+/** "Yes, cash at the counter is right": a bare yes only agrees with the clause next to it. */
+const BARE_AFFIRM = /^(?:yes|yeah|yep|yup|sure|ok(?:ay)?|right|exactly|correct|of\s+course|that['’]s\s+right)\W*$/i;
 /** A clause that is nothing but a hedge ("…, I guess.") hedges the clause next to it. */
 const BARE_HEDGE = /^(?:i\s+(?:guess|think|suppose)|probably|maybe|perhaps|not\s+sure)\W*$/i;
 /**
@@ -180,6 +184,7 @@ export function isModifierClause(text: string): boolean {
   return (
     !/[a-z0-9]/i.test(masked) ||
     BARE_HEDGE.test(masked) ||
+    BARE_AFFIRM.test(masked) ||
     CONDITIONAL_START.test(masked) ||
     TIMING_START.test(masked) ||
     TOPIC_LEAD.test(masked)
