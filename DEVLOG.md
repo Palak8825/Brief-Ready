@@ -7,16 +7,17 @@
 - `clause.ts`: expands quotes to their clause (`;`, `,`, ` but `), masks idioms such as "no later than", and runs the wording detectors.
 - `status.ts`: code assigns statuses with rules a–h, flags conflicts, and parses concrete dates with `chrono-node`. Vague terms in the project statement become their own Unclear items.
 - `checklist.ts`: decision states plus coverage and resolution. `brief.ts` runs the whole pipeline without calling the model.
-- The API and UI show the project, items grouped by status, the checklist, and coverage and resolution. 90 unit tests.
+- The API and UI show the project, items grouped by status, the checklist, and coverage and resolution. 98 unit tests.
 
 **Findings**
-- Bakery example, checked live on `gemini-3.5-flash-lite` and with a fixture: 11 decisions active, coverage 6/11, resolution 3/11. The deck's 10, 5/10 and 2/10 assumed fulfilment folded into ordering. Here fulfilment is its own decision, Settled by the "pickup" in the ordering item. Whether to fold it or update the deck is still open.
+- **Fulfilment is folded into online_ordering** (decided after review). It is an attribute of ordering items (`fulfilment: ["pickup"]`) and appears as a note on the online_ordering row ("Fulfilment settled: pickup."), not as a row. Delivery still activates delivery_area. A separate `fulfilment` item from the model counts as online_ordering evidence. The enum value stays, so the model schema is unchanged.
+- Bakery example: 10 decisions active, coverage 5/10, resolution 2/10, matching the deck. Before the fold it was 11, 6/11 and 3/11.
 - Decisions the prompt left open:
   - **Conditions:** a condition in the neighbouring clause ("If budget allows, add a blog") counts as conditional.
   - **Conflicts:** two items conflict when at least half of the excluded clause's content words appear in the positive item.
   - **A model flag with no supporting wording** (e.g. "excluded" with no negation in the clause) gives Unclear, never Confirmed or OutOfScope.
-  - **Child decisions:** a mention activates order_handling, payment or fulfilment even without online ordering. Without ordering or a mention, they are Dormant.
-- **An exclusion with no alternative** ("We don't want a blog" on its own) leaves the decision Unclear, because the spec's Settled rule needs a Confirmed item. This may be wrong for optional features. Open question.
+  - **Child decisions:** a mention activates order_handling or payment even without online ordering. Without ordering or a mention, they are Dormant.
+- **An exclusion with no alternative** (decided after review): for the optional decisions blog, analytics and other, an exclusion alone means Settled, with the note "Not wanted", and counts towards resolution. For core decisions such as payment or pages, it stays Unclear ("Excluded, but no alternative stated.").
 
 ## 2026-12-20 12:41 IST: Milestone 1, extraction with verified quotes
 

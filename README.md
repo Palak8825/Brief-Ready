@@ -42,7 +42,7 @@ npm run build                # production build
 
 `POST /api/analyze` with body `{ "text": "..." }` (20–4000 characters).
 
-The response is `{ sentences, project[], items[], checklist[], coverage: { num, den }, resolution: { num, den }, vagueTerms[], meta: { model, ms } }`. Each item is `{ id, label, decision, modality, status, reasons[], sentenceId, quote, clause, offsets, clauseOffsets, parsedDate?, conflictsWith?, derivedFrom? }`, with offsets into the original request. Errors return `{ "error": "..." }` with status 400, 429, 500, 502, 503 or 504.
+The response is `{ sentences, project[], items[], checklist[], coverage: { num, den }, resolution: { num, den }, vagueTerms[], meta: { model, ms } }`. Each item is `{ id, label, decision, modality, status, reasons[], sentenceId, quote, clause, offsets, clauseOffsets, parsedDate?, conflictsWith?, derivedFrom?, fulfilment? }`, with offsets into the original request. Fulfilment (pickup or delivery) is an attribute of online ordering items, not a checklist row. Errors return `{ "error": "..." }` with status 400, 429, 500, 502, 503 or 504.
 
 ## Privacy
 
