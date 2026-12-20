@@ -58,7 +58,7 @@ describe("bakery example", () => {
   it("assigns item statuses by code", () => {
     expect(b.items.map((i) => [i.label, i.status, i.reasons])).toEqual([
       ["Online cake ordering for pickup", "Confirmed", ["stated as required"]],
-      ["Blog", "Unclear", ["tentative wording"]],
+      ["Blog", "Unclear", ['tentative wording: "maybe"']],
       ["Online payments", "OutOfScope", ["explicit exclusion"]],
       ["Cash payment at the counter", "Confirmed", ["stated as required"]],
       ['Visual style: "modern"', "Unclear", ['vague: "modern"']],

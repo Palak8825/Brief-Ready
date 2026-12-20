@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Candidate, Decision, Modality, VagueTerm } from "./schema";
 import { splitSentences } from "./sentences";
+import { reasonLabel } from "./copy";
+import { wavySpans } from "./highlight";
 import { assignStatuses, parseConcreteDate } from "./status";
 import { verifyCandidates } from "./verifyQuote";
 
@@ -51,8 +53,40 @@ describe("assignStatuses: rules b–h", () => {
   it("d: tentative wording → Unclear even when the model said required", () => {
     expect(only("Maybe a blog later.", ["blog", "required", "S1", "a blog"])).toMatchObject({
       status: "Unclear",
-      reasons: ["tentative wording"],
+      reasons: ['tentative wording: "maybe"'],
     });
+  });
+
+  it.each([
+    ["Maybe a blog.", "a blog", "maybe"],
+    ["We might add a blog.", "add a blog", "might"],
+    ["Possibly a blog.", "a blog", "possibly"],
+    ["Perhaps a blog.", "a blog", "perhaps"],
+    ["We could add a blog.", "add a blog", "could"],
+    ["A blog later.", "A blog", "later"],
+    ["A blog eventually.", "A blog", "eventually"],
+    ["A blog if possible.", "A blog", "if possible"],
+    ["Probably a blog.", "a blog", "probably"],
+    ["Not sure about a blog.", "a blog", "not sure"],
+    ["I'm not sure about a blog.", "a blog", "not sure"],
+    ["I guess we want a blog.", "we want a blog", "I guess"],
+    ["We want a blog, i guess.", "We want a blog", "I guess"],
+    ["I think we want a blog.", "we want a blog", "I think"],
+    ["I suppose we want a blog.", "we want a blog", "I suppose"],
+  ])("d: %j quotes the hedge it found, never a fixed word", (text, quote, word) => {
+    const item = only(text, ["blog", "required", "S1", quote]);
+    expect(item.status).toBe("Unclear");
+    expect(item.reasons).toEqual([`tentative wording: "${word}"`]);
+    expect(reasonLabel(item.reasons[0])).toBe(`Tentative ("${word}")`);
+  });
+
+  it("d: a hedge in the neighbouring clause gets the wavy underline too", () => {
+    const text = "Something modern, I guess.";
+    const sentences = splitSentences(text);
+    const item = only(text, ["visual_style", "preferred", "S1", "Something modern"]);
+    expect(item.reasons).toContain('tentative wording: "I guess"');
+    const wavy = wavySpans(sentences, [], [item]).map((s) => text.slice(s.start, s.end));
+    expect(wavy).toEqual(["I guess"]);
   });
 
   it("e: conditional → Unclear; milestone condition → Confirmed", () => {

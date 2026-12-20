@@ -1,5 +1,5 @@
 import * as chrono from "chrono-node";
-import { detectSignals, expandToClause, type ClauseSignals, type Span } from "./clause";
+import { detectSignals, expandToClause, type ClauseSignals, type Span, isTentativeReason, TENTATIVE_REASON } from "./clause";
 import type { Decision, Modality, VagueTerm } from "./schema";
 import type { Sentence } from "./sentences";
 import type { RejectedCandidate, VerifiedCandidate } from "./verifyQuote";
@@ -40,6 +40,8 @@ export interface BriefItem {
   supersededBy?: string;
   /** Superseded items: the marker in the correcting sentence, as written ("Actually"). */
   correctionMarker?: string;
+  /** Items lowered for tentative wording: where the tentative words are, for the wavy underline. */
+  hedgeOffsets?: Span[];
   /** Items that corrected earlier ones: their ids. */
   supersedes?: string[];
   /** Accepted from a client reply: sentenceId is then a reply sentence (R…) and offsets are reply offsets. */
@@ -137,6 +139,18 @@ export interface Evaluated {
   status: Exclude<ItemStatus, "Rejected">;
   reasons: string[];
   parsedDate?: string;
+  /** Lowered for tentative wording: the words found, offsets into the sentence. */
+  hedges?: Span[];
+}
+
+/** "I guess", "not sure", "probably": collapsed spaces, lower case except a leading "I". */
+function hedgeWord(text: string): string {
+  return text.replace(/\s+/g, " ").toLowerCase().replace(/^i\b/, "I");
+}
+
+/** Sentence-relative spans to absolute offsets. */
+export function shiftSpans(spans: readonly Span[], by: number): Span[] {
+  return spans.map((s) => ({ start: s.start + by, end: s.end + by }));
 }
 
 /** Rules b–h, in order. Also run on quotes from client replies. */
@@ -161,7 +175,8 @@ export function evaluate(
   } else if (signals.weakNegative) {
     lower("weak negative, not an exclusion");
   } else if (signals.tentative) {
-    lower("tentative wording");
+    const first = signals.hedges[0];
+    lower(first ? `${TENTATIVE_REASON}: "${hedgeWord(first.text)}"` : TENTATIVE_REASON);
   } else if (signals.conditional) {
     if (signals.milestoneTrigger) reasons.push("milestone condition");
     else lower("conditional");
@@ -180,7 +195,13 @@ export function evaluate(
     if (!parsedDate) lower("no concrete date");
   }
 
-  return { status: unclear ? "Unclear" : "Confirmed", reasons, ...(parsedDate && { parsedDate }) };
+  const hedges = reasons.some(isTentativeReason) ? signals.hedges.map(({ start, end }) => ({ start, end })) : [];
+  return {
+    status: unclear ? "Unclear" : "Confirmed",
+    reasons,
+    ...(parsedDate && { parsedDate }),
+    ...(hedges.length > 0 && { hedges }),
+  };
 }
 
 const STOP_WORDS = new Set(
@@ -356,7 +377,7 @@ export function assignStatuses(input: StatusInput): StatusResult {
     const signals = detectSignals(sentence.text, match);
     // Rule f: only a vague word inside this item's own quote lowers it.
     const vagueInQuote = sentenceTerms.filter((t) => findTerm(c.matchedText, t.term).length > 0).map((t) => t.term);
-    const result = evaluate(c.decision, c.modality, signals, clause, vagueInQuote, referenceDate);
+    const { hedges, ...result } = evaluate(c.decision, c.modality, signals, clause, vagueInQuote, referenceDate);
     const modes =
       c.decision === "online_ordering" || c.decision === "fulfilment" ? fulfilmentModes(clause) : [];
     items.push({
@@ -370,6 +391,7 @@ export function assignStatuses(input: StatusInput): StatusResult {
       clause,
       offsets,
       clauseOffsets,
+      ...(hedges && { hedgeOffsets: shiftSpans(hedges, sentence.start) }),
       ...(modes.length > 0 && { fulfilment: modes }),
     });
   }

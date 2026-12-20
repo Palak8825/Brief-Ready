@@ -128,6 +128,7 @@ describe("detectSignals", () => {
       tentative: false,
       conditional: false,
       milestoneTrigger: false,
+      hedges: [],
     });
   });
 });

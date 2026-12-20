@@ -1,5 +1,5 @@
 import { buildChecklist, type ChecklistDecision, type ChecklistRow } from "./checklist";
-import type { Span } from "./clause";
+import { isTentativeReason, type Span } from "./clause";
 import { decisionName } from "./copy";
 import type { Priority, Question } from "./questions";
 import type { Modality } from "./schema";
@@ -59,6 +59,8 @@ export interface ProposalDraft {
   /** The reply text at `offsets`. */
   quote: string;
   clause: string;
+  /** Lowered for tentative wording: where the words are (reply offsets, shifted like the others). */
+  hedgeOffsets?: Span[];
   /** Offsets into the reply as matched; shifted into the shared offset space by addMatchResult. */
   offsets: Span;
   clauseOffsets: Span;
@@ -157,6 +159,7 @@ export function addMatchResult(
       ...p,
       offsets: shift(p.offsets),
       clauseOffsets: shift(p.clauseOffsets),
+      ...(p.hedgeOffsets && { hedgeOffsets: p.hedgeOffsets.map(shift) }),
       id: `P${state.nextProposal + proposals.length}`,
       round,
       state: "pending",
@@ -206,6 +209,7 @@ export function proposalItem(p: Proposal): BriefItem {
     clause: p.clause,
     offsets: p.offsets,
     clauseOffsets: p.clauseOffsets,
+    ...(p.hedgeOffsets && { hedgeOffsets: p.hedgeOffsets }),
     ...(p.parsedDate && { parsedDate: p.parsedDate }),
     ...(p.fulfilment?.length && { fulfilment: p.fulfilment }),
     fromReply: true,
@@ -316,7 +320,7 @@ const words = (text: string, n: number) => text.trim().split(/\s+/).slice(0, n).
 export function followUpText(p: Pick<Proposal, "quote" | "reasons" | "decision" | "label">): string {
   const said = `You said “${p.quote}”.`;
   if (p.reasons.includes("no concrete date")) return `${said} Which exact date should we plan for?`;
-  if (p.reasons.includes("tentative wording")) return `${said} Is that a firm yes for this project?`;
+  if (p.reasons.some(isTentativeReason)) return `${said} Is that a firm yes for this project?`;
   if (p.reasons.includes("conditional")) return `${said} What does that depend on?`;
   if (p.reasons.includes("weak negative, not an exclusion")) return `${said} Should we include it, or leave it out?`;
   return `${said} What else should we know to settle ${decisionName(p.decision, p.label).toLowerCase()}?`;

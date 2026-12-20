@@ -59,7 +59,7 @@ describe("buildBriefDoc", () => {
       ["Content owner", "not mentioned", []],
       ["Domain and hosting", "not mentioned", []],
       ["Done criteria", "not mentioned", []],
-      ["Blog", "tentative wording", ["S3"]],
+      ["Blog", 'tentative wording: "maybe"', ["S3"]],
     ]);
     expect(section(doc, "outOfScope")).toEqual([["Online payments", '"We don\'t want online payments"', ["S4"]]]);
     expect(section(doc, "added")).toEqual([]);

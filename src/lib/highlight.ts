@@ -1,4 +1,4 @@
-import { TENTATIVE, type Span } from "./clause";
+import { isTentativeReason, TENTATIVE, type Span } from "./clause";
 import type { Sentence } from "./sentences";
 
 /** One piece of a sentence in the Source panel; `quote` pieces get the strong highlight. */
@@ -80,7 +80,7 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export function wavySpans(
   sentences: readonly Sentence[],
   vagueTerms: readonly { term: string; sentenceId: string }[],
-  items: readonly { reasons: readonly string[]; clauseOffsets: Span | null }[],
+  items: readonly { reasons: readonly string[]; clauseOffsets: Span | null; hedgeOffsets?: readonly Span[] }[],
 ): Span[] {
   const spans: Span[] = [];
   for (const v of vagueTerms) {
@@ -93,7 +93,13 @@ export function wavySpans(
   }
   const tentative = new RegExp(TENTATIVE.source, "gi");
   for (const item of items) {
-    if (!item.clauseOffsets || !item.reasons.includes("tentative wording")) continue;
+    if (!item.reasons.some(isTentativeReason)) continue;
+    // The words found, including a hedge in the neighbouring clause ("…, I guess").
+    if (item.hedgeOffsets) {
+      spans.push(...item.hedgeOffsets);
+      continue;
+    }
+    if (!item.clauseOffsets) continue;
     const { start, end } = item.clauseOffsets;
     for (const s of sentences) {
       const from = Math.max(start, s.start);

@@ -1,6 +1,7 @@
 import type { NotUsedSentence } from "./brief";
 import type { ChecklistDecision, ChecklistRow } from "./checklist";
 import type { Sentence } from "./sentences";
+import { isTentativeReason } from "./clause";
 import type { BriefItem } from "./status";
 
 /**
@@ -187,7 +188,7 @@ function questionFor(
       text: `Should we include ${inSentence(weak.label)}, or leave it out for now?`,
     };
   }
-  const tentative = positive.find((i) => i.reasons.includes("tentative wording"));
+  const tentative = positive.find((i) => i.reasons.some(isTentativeReason));
   if (tentative) {
     return {
       ...base,

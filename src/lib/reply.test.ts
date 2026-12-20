@@ -124,7 +124,7 @@ describe("matching", () => {
       m(PAGES, "R2", "We want a few pages", { status: "partial" }),
     ]);
     expect(result.proposals[0]).toMatchObject({ modelStatus: "Clear", status: "Partial" });
-    expect(result.proposals[0].reasons).toEqual(expect.arrayContaining(["tentative wording", "no concrete date"]));
+    expect(result.proposals[0].reasons).toEqual(expect.arrayContaining(['tentative wording: "maybe"', "no concrete date"]));
     expect(result.proposals[0].parsedDate).toBeUndefined();
     expect(result.proposals[1]).toMatchObject({ modelStatus: "Partial", status: "Partial" });
   });
@@ -250,15 +250,15 @@ describe("settled decisions", () => {
   });
 
   it("a hedged answer ('I think', 'probably', 'I suppose', 'not sure') is Partial, never Clear", async () => {
-    for (const [reply, quote] of [
-      ["I think 15 January.", "I think 15 January"],
-      ["Probably 15 January.", "Probably 15 January"],
-      ["15 January, I suppose.", "15 January, I suppose"],
-      ["Not sure, maybe 15 January.", "Not sure, maybe 15 January"],
+    for (const [reply, quote, word] of [
+      ["I think 15 January.", "I think 15 January", "I think"],
+      ["Probably 15 January.", "Probably 15 January", "probably"],
+      ["15 January, I suppose.", "15 January, I suppose", "I suppose"],
+      ["Not sure, maybe 15 January.", "Not sure, maybe 15 January", "not sure"],
     ]) {
       const { result } = await run(BAKERY, reply, [m(LAUNCH, "R1", quote)]);
       expect(result.proposals[0], reply).toMatchObject({ modelStatus: "Clear", status: "Partial" });
-      expect(result.proposals[0].reasons, reply).toContain("tentative wording");
+      expect(result.proposals[0].reasons, reply).toContain(`tentative wording: "${word}"`);
     }
   });
 

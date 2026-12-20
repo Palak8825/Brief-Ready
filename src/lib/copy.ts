@@ -66,7 +66,9 @@ const REASON_RULES: ReasonRule[] = [
   { match: "partial answer in reply", label: "Partial answer in the client's reply" },
   { match: "weak negative, not an exclusion", label: "Not a priority, not ruled out" },
   { match: /^model marked [a-z_]+, no supporting wording$/, label: "Unclear whether the client wants this" },
-  { match: "tentative wording", label: 'Tentative ("maybe")' },
+  { match: /^tentative wording: "(.+)"$/, label: (m) => `Tentative ("${m[1]}")` },
+  // Saved before the words were recorded: no word to quote, so none is invented.
+  { match: "tentative wording", label: "Tentative wording" },
   { match: "conditional", label: "Only if a condition is met" },
   { match: /^vague: "(.+)"$/, label: (m) => `Vague: “${m[1]}”` },
   { match: "no concrete date", label: "No concrete date" },

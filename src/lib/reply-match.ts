@@ -13,7 +13,7 @@ import {
 } from "./reply";
 import { MODALITIES } from "./schema";
 import { splitSentences, type Sentence } from "./sentences";
-import { evaluate, fulfilmentModes, PROJECT_VAGUE_DECISIONS, type Evaluated } from "./status";
+import { evaluate, fulfilmentModes, PROJECT_VAGUE_DECISIONS, type Evaluated, shiftSpans } from "./status";
 import { verifyQuote } from "./verifyQuote";
 
 /**
@@ -192,7 +192,7 @@ export function verifyMatches(
         ...CODE_VAGUE_WORDS.filter((w) => containsWord(c.matchedText, w)),
       ].map((t) => t.toLowerCase())),
     ];
-    const evaluated = evaluate(question.decision, m.modality, detectSignals(sentence.text, match), clause, vague, referenceDate);
+    const { hedges, ...evaluated } = evaluate(question.decision, m.modality, detectSignals(sentence.text, match), clause, vague, referenceDate);
     const modelStatus = STATUS[m.status];
     const modes =
       question.decision === "online_ordering" ? fulfilmentModes(clause) : [];
@@ -213,6 +213,7 @@ export function verifyMatches(
       clause,
       offsets: { start: c.start, end: c.end },
       clauseOffsets,
+      ...(hedges && { hedgeOffsets: shiftSpans(hedges, sentence.start) }),
       ...(evaluated.parsedDate && { parsedDate: evaluated.parsedDate }),
       ...(modes.length > 0 && { fulfilment: modes }),
       aiContradiction: m.contradicts,

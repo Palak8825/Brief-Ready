@@ -84,6 +84,14 @@ const STRONG_NEGATIVE = [
   /\bwill\s+not\b/i,
 ];
 const WEAK_NEGATIVE = /\bnot\s+(a\s+priority|important|essential|necessarily)\b/i;
+/** The reason code; the reason as written adds the words found: tentative wording: "not sure". */
+export const TENTATIVE_REASON = "tentative wording";
+
+/** True for the tentative reason, with or without the quoted words (results saved before they existed). */
+export function isTentativeReason(reason: string): boolean {
+  return reason === TENTATIVE_REASON || reason.startsWith(`${TENTATIVE_REASON}: `);
+}
+
 /** Includes hedges: "I guess", "I think", "I suppose", "probably", "not sure". */
 export const TENTATIVE =
   /\b(maybe|might|possibly|perhaps|could|later|eventually|if\s+possible|probably|not\s+sure|i\s+(?:guess|think|suppose))\b/i;
@@ -101,6 +109,15 @@ export interface ClauseSignals {
   conditional: boolean;
   /** The condition is a milestone such as "once the site launches". */
   milestoneTrigger: boolean;
+  /**
+   * The tentative words found, as written, with offsets into the sentence: the
+   * item's own clause first, then a neighbouring clause that is only a hedge.
+   */
+  hedges: Hedge[];
+}
+
+export interface Hedge extends Span {
+  text: string;
 }
 
 /** Runs the detectors on the item's clause (and an attached condition clause). */
@@ -111,16 +128,27 @@ export function detectSignals(sentence: string, clause: ClauseMatch): ClauseSign
   // "If budget allows, add a blog": the condition sits in the neighbouring clause.
   const spans = clauseSpans(sentence);
   const neighbours = clause.first === -1 ? [] : [spans[clause.first - 1], spans[clause.last + 1]];
-  const neighbourTexts = neighbours.filter((s): s is Span => s !== undefined).map((s) => masked.slice(s.start, s.end));
-  const attached = neighbourTexts.filter((text) => CONDITIONAL_START.test(text));
-  const hedged = neighbourTexts.some((text) => BARE_HEDGE.test(text));
+  const present = neighbours.filter((s): s is Span => s !== undefined);
+  const attached = present.map((s) => masked.slice(s.start, s.end)).filter((text) => CONDITIONAL_START.test(text));
+  const tentative = new RegExp(TENTATIVE.source, "gi");
+  const hedgesIn = (s: Span): Hedge[] =>
+    [...masked.slice(s.start, s.end).matchAll(tentative)].map((m) => {
+      const start = s.start + m.index;
+      const end = start + m[0].length;
+      return { start, end, text: sentence.slice(start, end) };
+    });
+  const hedges = [
+    ...hedgesIn(clause),
+    ...present.filter((s) => BARE_HEDGE.test(masked.slice(s.start, s.end))).flatMap(hedgesIn),
+  ];
 
   const conditionText = [own, ...attached].join(" ");
   return {
     strongNegative: STRONG_NEGATIVE.some((re) => re.test(own)),
     weakNegative: WEAK_NEGATIVE.test(own),
-    tentative: TENTATIVE.test(own) || hedged,
+    tentative: hedges.length > 0,
     conditional: CONDITIONAL.test(own) || attached.length > 0,
     milestoneTrigger: MILESTONE.test(conditionText),
+    hedges,
   };
 }

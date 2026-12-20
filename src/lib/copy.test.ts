@@ -19,6 +19,7 @@ function literalReasons(): string[] {
   for (const m of rejection.matchAll(/: "([^"]+)"/g)) found.add(m[1]);
   collect("status.ts", /lower\("([^"]+)"\)/g, /reasons\.push\("([^"]+)"\)/g, /reasons: \["([^"]+)"\]/g, /REASON = "([^"]+)"/g);
   collect("review.ts", /REASON = "([^"]+)"/g);
+  collect("clause.ts", /REASON = "([^"]+)"/g);
   collect("reply.ts", /REASON = "([^"]+)"/g);
   // Checklist notes.
   collect("checklist.ts", /note: "([^"]+)"/g, /Note = "([^"]+)"/g, /return "([^"]+)"/g, /\["([^"]+)", correctionNote/g);
@@ -77,7 +78,10 @@ describe("reason labels", () => {
 
   it("uses the agreed wording", () => {
     expect(reasonLabel("stated as required")).toBe("Stated by the client");
-    expect(reasonLabel("tentative wording")).toBe('Tentative ("maybe")');
+    expect(reasonLabel('tentative wording: "maybe"')).toBe('Tentative ("maybe")');
+    expect(reasonLabel('tentative wording: "not sure"')).toBe('Tentative ("not sure")');
+    // Saved before the words were recorded: no invented word.
+    expect(reasonLabel("tentative wording")).toBe("Tentative wording");
     expect(reasonLabel("weak negative, not an exclusion")).toBe("Not a priority, not ruled out");
     expect(reasonLabel("conditional")).toBe("Only if a condition is met");
     expect(reasonLabel("conflicting statements")).toBe("Client said both");
@@ -101,7 +105,7 @@ describe("reason labels", () => {
 
   it("humanDetail maps a joined reason list and drops repeats", () => {
     expect(humanDetail('vague: "modern"; not reviewed; not reviewed')).toBe("Vague: “modern”; Not yet double-checked");
-    expect(reasonLabels(["tentative wording", "tentative wording"])).toEqual(['Tentative ("maybe")']);
+    expect(reasonLabels(['tentative wording: "I guess"', 'tentative wording: "I guess"'])).toEqual(['Tentative ("I guess")']);
   });
 
   it("covers the notes buildChecklist writes for an empty brief", () => {
