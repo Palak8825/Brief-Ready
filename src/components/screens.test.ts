@@ -625,6 +625,14 @@ describe("client reply (2E)", () => {
     expect(text).toContain("Agrees with “we'll take cash at the counter” S4");
     expect(text).not.toMatch(/\bAccept\b|Use the reply|Keep question open/);
     for (const re of INTERNAL) expect(text).not.toMatch(re);
+    // A real space in the markup, not only a margin: copied text reads "Agrees with “…”".
+    const replies = addMatchResult(EMPTY_REPLIES, a, "Yes, cash at the counter is right.", result);
+    const effective = withReplies(a, replies);
+    const html = renderToStaticMarkup(createElement(ReviewScreen, {
+      result: effective, doc: buildBriefDoc(effective, EMPTY_EDITS), dispatch: () => {},
+      reply: { replies, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
+    }));
+    expect(html).toContain("Agrees with</span> “we&#x27;ll take cash at the counter”");
   });
 
   it("lists reply sentences that answer no open question, so nothing the client said disappears", async () => {

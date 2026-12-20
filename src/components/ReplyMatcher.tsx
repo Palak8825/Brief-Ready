@@ -131,7 +131,7 @@ function ProposalCard({
         <Evidence label="Reply" item={replyEvidence} />
         {(p.agreesWith ?? []).map((e) => (
           <p key={e.sentenceId + e.quote} className="text-[15px] text-body">
-            <span className="mr-1 text-sm text-muted">Agrees with</span>“{e.quote}”{" "}
+            <span className="text-sm text-muted">Agrees with</span> “{e.quote}”{" "}
             <span className="font-mono text-[13px] text-teal">{e.sentenceId}</span>
           </p>
         ))}
