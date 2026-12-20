@@ -15,9 +15,10 @@ export const HINT_KEYS = {
 } as const;
 export type Hint = keyof typeof HINT_KEYS;
 
-export const HINT_TEXT: Record<Hint, { anchor: string; text: string }> = {
-  accept: { anchor: "accept", text: "Accept or reject each update. Your brief changes only when you say so." },
-  brief: { anchor: "brief", text: "Your final brief. Copy it or keep editing. Your edits are marked as yours." },
+/** Every hint has a real title: driver.js would otherwise show its placeholder "Popover Title". */
+export const HINT_TEXT: Record<Hint, { anchor: string; title: string; text: string }> = {
+  accept: { anchor: "accept", title: "Review each update", text: "Accept or reject each update. Your brief changes only when you say so." },
+  brief: { anchor: "brief", title: "Your final brief", text: "Your final brief. Copy it or keep editing. Your edits are marked as yours." },
 };
 
 /** Storage that throws (private mode, blocked) counts as "already answered": never nag. */

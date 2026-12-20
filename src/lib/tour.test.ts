@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HINT_KEYS, presentSteps, tourStepsFor, recordTourChoice, shouldOfferTour, takeHint, TOUR_KEY, tourScrollTop, tourSelector, tourSteps, TOUR_BAR_GAP } from "./tour";
+import { HINT_KEYS, HINT_TEXT, presentSteps, tourStepsFor, recordTourChoice, shouldOfferTour, takeHint, TOUR_KEY, tourScrollTop, tourSelector, tourSteps, TOUR_BAR_GAP } from "./tour";
 
 function memory(): Pick<Storage, "getItem" | "setItem"> & { data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -89,6 +89,14 @@ describe("one-time hints", () => {
     expect(takeHint(s, "brief")).toBe(true);
     expect(takeHint(s, "brief")).toBe(false);
     expect([...s.data.keys()].sort()).toEqual([HINT_KEYS.accept, HINT_KEYS.brief].sort());
+  });
+
+  it("each has a real title, never driver.js's placeholder 'Popover Title'", () => {
+    expect(Object.values(HINT_TEXT).map((h) => h.title)).toEqual(["Review each update", "Your final brief"]);
+    for (const step of [...Object.values(HINT_TEXT), ...tourSteps({ isExample: true }), ...tourStepsFor("brief", { isExample: false })]) {
+      expect(step.title.trim()).not.toBe("");
+      expect(step.title).not.toBe("Popover Title");
+    }
   });
 
   it("are not shown when storage can't remember them", () => {

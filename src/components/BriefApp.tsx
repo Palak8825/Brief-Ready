@@ -101,9 +101,9 @@ export default function BriefApp() {
 
   /** A one-time hint, only once its element is on the page. */
   function hintOnce(hint: Hint) {
-    const { anchor, text: hintText } = HINT_TEXT[hint];
+    const { anchor, title, text: hintText } = HINT_TEXT[hint];
     if (!document.querySelector(tourSelector(anchor))) return;
-    if (takeHint(browserStorage(), hint)) showHint(anchor, hintText);
+    if (takeHint(browserStorage(), hint)) showHint(anchor, title, hintText);
   }
 
   // After the first reply match: point at the first Accept button.

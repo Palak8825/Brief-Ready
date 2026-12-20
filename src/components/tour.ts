@@ -59,7 +59,7 @@ function toDriveStep(step: TourStep): DriveStep {
   return {
     element: tourSelector(step.anchor),
     popover: {
-      title: step.title || undefined,
+      title: step.title,
       description: step.description,
       ...(narrow() && { side: "bottom", align: "center" }),
     },
@@ -101,13 +101,13 @@ export function startTour(steps: readonly TourStep[]): boolean {
   return true;
 }
 
-/** One popover on one element, with "Got it". False if the element is missing or the tour is running. */
-export function showHint(anchor: string, text: string): boolean {
+/** One popover on one element, with a title and "Got it". False if the element is missing or the tour is running. */
+export function showHint(anchor: string, title: string, text: string): boolean {
   if (active?.isActive()) return false;
   if (!document.querySelector(tourSelector(anchor))) return false;
   const hint = driver({
     ...baseConfig(),
-    steps: [toDriveStep({ anchor, title: "", description: text })],
+    steps: [toDriveStep({ anchor, title, description: text })],
     showProgress: false,
     showButtons: ["next"],
     doneBtnText: "Got it",
