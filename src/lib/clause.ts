@@ -10,9 +10,10 @@ export interface Span {
   end: number;
 }
 
-/** Phrases that look like negation or tentativeness but are not. */
+/** Phrases that look like negation, tentativeness or a condition but are not. */
 const IDIOMS = [
   /\bno\s+later\s+than\b/gi,
+  /\bafter\s+all\b/gi,
   /\bnot\s+only\b/gi,
   /\bno\s+more\s+than\b/gi,
   /\bnot\s+less\s+than\b/gi,

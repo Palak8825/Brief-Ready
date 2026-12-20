@@ -69,6 +69,14 @@ describe("detectSignals", () => {
     expect(s.tentative).toBe(false);
   });
 
+  it('does not read "after all" as a condition (regression: reply "We do want online payments after all")', () => {
+    const s = signals("We do want online payments after all.", "We do want online payments after all");
+    expect(s).toMatchObject({ conditional: false, milestoneTrigger: false, strongNegative: false, tentative: false });
+    expect(maskIdioms("After all, add a blog.")).toBe("_________, add a blog.");
+    // A real condition with "after" is still one.
+    expect(signals("Add analytics after the launch.", "Add analytics after the launch").conditional).toBe(true);
+  });
+
   it("finds weak negatives and tentative wording", () => {
     const weak = signals("Payments are not a priority.", "Payments");
     expect(weak).toMatchObject({ weakNegative: true, strongNegative: false });
