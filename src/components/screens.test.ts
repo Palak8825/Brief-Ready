@@ -187,6 +187,13 @@ describe("example flow", () => {
     expect(text.indexOf("See a real client message turned into a brief in about 3 seconds.")).toBeGreaterThan(text.indexOf("Try an example"));
   });
 
+  it("the landing page lists four steps, the fourth: 04 Match their reply", () => {
+    const text = textOf(renderToStaticMarkup(createElement(InputScreen, {
+      text: "", onTextChange: () => {}, onExample: () => {}, onAnalyze: () => {}, loading: false, error: null,
+    })));
+    expect(text).toMatch(/01 Paste .* 02 Review .* 03 Send .* 04 Match their reply · paste the client’s answer, accept updates one by one\./);
+  });
+
   it("'Try a sample reply' shows only for the exact example request", () => {
     expect(isExampleRequest(EXAMPLE_REQUEST)).toBe(true);
     for (const other of [EXAMPLE_REQUEST + " ", EXAMPLE_REQUEST.replace("ASAP", "soon"), EXAMPLE_REQUEST.toLowerCase(), "We need a website for our gym."]) {

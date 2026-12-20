@@ -27,6 +27,7 @@ const STEPS: [string, string, string][] = [
   ["01", "Paste", "the request exactly as it arrived."],
   ["02", "Review", "Confirmed, Unclear and Missing, each beside its source."],
   ["03", "Send", "the questions, then edit and copy the brief."],
+  ["04", "Match their reply", "· paste the client’s answer, accept updates one by one."],
 ];
 
 const PRINCIPLES: [string, string][] = [
