@@ -7,7 +7,7 @@ import { buildBrief } from "@/lib/brief";
 import { applyEdit, buildBriefDoc, clientMessage, EMPTY_EDITS, type BriefEdits } from "@/lib/brief-doc";
 import { addMatchResult, applyReplyAction, EMPTY_REPLIES, matchContext, withReplies, type ReplyState } from "@/lib/reply";
 import { matchReply } from "@/lib/reply-match";
-import type { Candidate } from "@/lib/schema";
+import { DECISIONS, type Candidate } from "@/lib/schema";
 import { splitSentences } from "@/lib/sentences";
 import type { AnalyzeResponse } from "@/lib/types";
 
@@ -58,7 +58,12 @@ const INTERNAL = [
   /\bvague: /,
   /\bnot reviewed\b/,
   /\bOther\b/,
+  // A lowercase decision id in a title position ("Settled · payment").
+  new RegExp(`(?:·|:) (?:${DECISIONS.join("|")})\\b(?! [a-z])`),
 ];
+
+/** No element whose whole text is a decision id, such as a card title "payment". */
+const BARE_ID = new RegExp(`>\\s*(?:${DECISIONS.join("|")})\\s*<`);
 
 function renderReview(edits: BriefEdits = EMPTY_EDITS, reviewStatus?: AnalyzeResponse["meta"]["reviewStatus"]) {
   const result = analysis(reviewStatus);
@@ -195,7 +200,7 @@ describe("client reply (2E)", () => {
 
   async function matched(reply: string, matches: Record<string, unknown>[]) {
     const a = bakery();
-    const q = (d: string) => a.questions.find((x) => x.decision === d)!.id;
+    const q = (d: string) => (d.startsWith("D:") ? d : a.questions.find((x) => x.decision === d)!.id);
     const full = matches.map((m) => ({
       answer: String(m.quote), label: String(m.quote), modality: "required", status: "clear", contradicts: false, vagueTerms: [],
       ...m, questionId: q(String(m.questionId)),
@@ -314,6 +319,33 @@ describe("client reply (2E)", () => {
     const text = review(a, state);
     expect(text).toContain("Couldn’t verify (1)");
     expect(text).not.toMatch(/\bAccept\b/);
+  });
+
+  it("answers whose model label is a decision id get a human title, on the Review and Brief screens", async () => {
+    const reply = "We'd like to launch on 15 January. Actually we do want online payments.";
+    const { a, state } = await matched(reply, [
+      { questionId: "launch_date", sentenceId: "R1", quote: "launch on 15 January", label: "launch_date" },
+      { questionId: "D:payment", sentenceId: "R2", quote: "Actually we do want online payments", label: "payment", contradicts: true },
+    ]);
+    expect(state.proposals.map((p) => p.label)).toEqual(["Launch date", "Online payments"]);
+    const before = review(a, state);
+    expect(before).toContain("Settled · Launch date");
+    for (const re of INTERNAL) expect(before).not.toMatch(re);
+
+    const done = applyReplyAction(applyReplyAction(state, a, { type: "accept", id: "P1" }), a, { type: "useReply", id: "P2" });
+    const effective = withReplies(a, done);
+    const doc = buildBriefDoc(effective, EMPTY_EDITS);
+    const reviewHtml = renderToStaticMarkup(createElement(ReviewScreen, {
+      result: effective, doc, dispatch: () => {},
+      reply: { replies: done, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
+    }));
+    const briefHtml = renderToStaticMarkup(createElement(BriefScreen, { result: effective, doc, dispatch: () => {}, onMatchReply: () => {} }));
+    expect(effective.items.filter((i) => i.fromReply).map((i) => i.label)).toEqual(["Launch date", "Online payments"]);
+    for (const html of [reviewHtml, briefHtml]) {
+      expect(html).not.toMatch(BARE_ID);
+      for (const re of INTERNAL) expect(textOf(html)).not.toMatch(re);
+    }
+    expect(textOf(briefHtml)).toContain("Online payments");
   });
 
   it("after Accept: the question moves to Answered, the trace marks the reply evidence, the brief says clarified", async () => {

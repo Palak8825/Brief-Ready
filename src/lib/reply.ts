@@ -1,6 +1,6 @@
 import { buildChecklist, type ChecklistDecision, type ChecklistRow } from "./checklist";
 import { isTentativeReason, type Span } from "./clause";
-import { decisionName } from "./copy";
+import { decisionName, isHumanLabel } from "./copy";
 import type { Priority, Question } from "./questions";
 import type { Modality } from "./schema";
 import type { Sentence } from "./sentences";
@@ -164,12 +164,14 @@ export function addMatchResult(
       round,
       state: "pending",
     };
-    if (p.settled && findContradictions(proposal, analysis.items).length === 0) {
-      const agrees = findAgreements(proposal, analysis.items);
+    const conflicts = findContradictions(proposal, analysis.items);
+    const agrees = conflicts.length ? [] : findAgreements(proposal, analysis.items);
+    if (p.settled && conflicts.length === 0) {
       if (agrees.length === 0) continue;
       proposal.state = "confirms";
       proposal.agreesWith = agrees.map((i) => ({ sentenceId: i.sentenceId, quote: i.quote }));
     }
+    proposal.label = replyLabel(p, [...conflicts, ...agrees, ...analysis.items]);
     proposals.push(proposal);
   }
   return {
@@ -185,6 +187,21 @@ export function addMatchResult(
     logLength: state.logLength + gap + reply.length,
     nextProposal: state.nextProposal + proposals.length,
   };
+}
+
+/**
+ * The title an answer gets in the brief: the model's label when it reads as a
+ * title; else the label of the brief's item it matches on that decision
+ * ("Online payments"), in the order given; else the decision's name. Never an
+ * id like "payment". Items code derived from a vague word ('Launch date:
+ * "ASAP"') are not titles for an answer.
+ */
+export function replyLabel(p: Pick<ProposalDraft, "label" | "decision">, items: readonly BriefItem[]): string {
+  if (isHumanLabel(p.label)) return p.label.trim();
+  const own = items.find(
+    (i) => inRow(i, p.decision) && i.status !== "Rejected" && !i.derivedFrom && !i.fromReply && isHumanLabel(i.label),
+  );
+  return own?.label ?? decisionName(p.decision);
 }
 
 const inRow = (item: BriefItem, decision: ChecklistDecision) =>

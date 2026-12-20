@@ -10,6 +10,7 @@ import {
   findContradictions,
   matchContext,
   replyBase,
+  replyLabel,
   withReplies,
   type MatchQuestion,
   type ReplyAction,
@@ -18,6 +19,7 @@ import {
 import { matchReply, type MatchOutput } from "./reply-match";
 import type { Candidate } from "./schema";
 import { splitSentences } from "./sentences";
+import type { BriefItem } from "./status";
 import type { AnalyzeResponse } from "./types";
 
 const DAY = new Date(2026, 11, 20); // 20 Dec 2026
@@ -196,6 +198,32 @@ describe("matching", () => {
       ["P1", "R1", 1],
       ["P2", "R3", 2],
     ]);
+  });
+});
+
+describe("reply titles", () => {
+  const item = (over: Partial<BriefItem>): BriefItem => ({
+    id: "I1", label: "Online payments", decision: "payment", modality: "excluded", status: "OutOfScope", reasons: [],
+    sentenceId: "S4", quote: "q", clause: "q", offsets: { start: 0, end: 1 }, clauseOffsets: { start: 0, end: 1 }, ...over,
+  });
+
+  it("keeps a label that reads as a title", () => {
+    expect(replyLabel({ label: " Launch on 15 January ", decision: "launch_date" }, [])).toBe("Launch on 15 January");
+  });
+
+  it.each(["payment", "launch_date", "online_ordering", "", "  ", "Which payment methods do you want?"])(
+    "never uses %j: the matched item's label first, else the decision's name",
+    (label) => {
+      expect(replyLabel({ label, decision: "payment" }, [item({})])).toBe("Online payments");
+      expect(replyLabel({ label, decision: "payment" }, [])).toBe("Payment");
+    },
+  );
+
+  it("skips items code derived from a vague word, and rejected ones", () => {
+    const derived = item({ label: 'Launch date: "ASAP"', decision: "launch_date", status: "Unclear", derivedFrom: "I0" });
+    const rejected = item({ label: "Online stuff", status: "Rejected" });
+    expect(replyLabel({ label: "launch_date", decision: "launch_date" }, [derived])).toBe("Launch date");
+    expect(replyLabel({ label: "payment", decision: "payment" }, [rejected])).toBe("Payment");
   });
 });
 

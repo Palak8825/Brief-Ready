@@ -201,7 +201,8 @@ export function verifyMatches(
       questionId: question.id,
       decision: question.decision,
       question: question.text,
-      label: m.label.trim() || question.text,
+      // Never the question: an empty label is filled in by addMatchResult from the brief.
+      label: m.label.trim(),
       answer: m.answer.trim(),
       modality: m.modality,
       status: lower(modelStatus, codeStatus(evaluated)),

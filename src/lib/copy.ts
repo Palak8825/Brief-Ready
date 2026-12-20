@@ -26,6 +26,17 @@ export const DECISION_NAMES: Record<Decision, string> = {
 };
 
 /** The decision's name; for "other", the item's own label (never "Other"). */
+/**
+ * A title for the brief that a person would write: never a decision id
+ * ("payment", "launch_date"), never a question.
+ */
+export function isHumanLabel(label: string | null | undefined): label is string {
+  const t = label?.trim() ?? "";
+  if (!t || t.endsWith("?")) return false;
+  if (/^[a-z0-9]+(?:_[a-z0-9]+)+$/i.test(t)) return false;
+  return !(t in DECISION_NAMES);
+}
+
 export function decisionName(decision: Decision, itemLabel?: string | null): string {
   if (decision === "other") return itemLabel?.trim() || "Something else";
   return DECISION_NAMES[decision];
