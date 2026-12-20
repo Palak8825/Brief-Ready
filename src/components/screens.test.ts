@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { BriefScreen, copyText } from "@/components/BriefScreen";
-import { ReviewScreen } from "@/components/ReviewScreen";
+import { ReviewScreen, scoreTip } from "@/components/ReviewScreen";
 import { buildBrief } from "@/lib/brief";
 import { applyEdit, buildBriefDoc, clientMessage, EMPTY_EDITS, type BriefEdits } from "@/lib/brief-doc";
 import { addMatchResult, applyReplyAction, EMPTY_REPLIES, matchContext, withReplies, type ReplyState } from "@/lib/reply";
@@ -74,7 +74,7 @@ function renderReview(edits: BriefEdits = EMPTY_EDITS, reviewStatus?: AnalyzeRes
 describe("review screen", () => {
   it("renders every trace group in plain English", () => {
     const text = renderReview();
-    for (const heading of ["Confirmed", "Unclear", "Missing", "Out of scope", "Dormant", "Corrected by the client", "Not used in the brief", "Rejected (1)"]) {
+    for (const heading of ["Confirmed", "Unclear", "Missing", "Out of scope", "Not needed yet", "Corrected by the client", "Sentences with no requirement", "Rejected (1)"]) {
       expect(text).toContain(heading);
     }
     expect(text).toContain("Tentative (\"maybe\")");
@@ -84,6 +84,35 @@ describe("review screen", () => {
     expect(text).toMatch(/Copy client message \(\d\)/);
     expect(text).toContain("AI review: done");
     for (const re of INTERNAL) expect(text).not.toMatch(re);
+  });
+
+  it("plain-language labels: the legend under the title, Addressed and Settled with worked examples", () => {
+    const result = analysis();
+    const text = renderReview();
+    expect(text).toContain(
+      "02 / What the client said, sorted Confirmed · said clearly Unclear · vague or hedged Missing · needed, never mentioned Out of scope · ruled out",
+    );
+    expect(text).toContain("Addressed decisions the client mentioned");
+    expect(text).toContain("Settled decisions clear enough to build");
+    const html = renderToStaticMarkup(createElement(ReviewScreen, { result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {} }));
+    expect(html).toContain('aria-label="About Addressed"');
+    expect(html).toContain('aria-label="About Settled"');
+    expect(scoreTip("addressed", { num: 6, den: 11 })).toContain("6 of 11: the client mentioned 6 of the 11 decisions a site like this needs.");
+    expect(scoreTip("settled", { num: 4, den: 11 })).toContain("4 of 11: 4 of the 11 decisions are settled.");
+    expect(text).toContain("Confirmed means stated in the client’s message and passed the evidence checks. It is not yet signed off by the client.");
+  });
+
+  it("no old label remains on either screen or in the copied brief", () => {
+    const result = analysis();
+    const doc = buildBriefDoc(result, EMPTY_EDITS);
+    const shown = [
+      renderReview(),
+      textOf(renderToStaticMarkup(createElement(BriefScreen, { result, doc, dispatch: () => {} }))),
+      copyText(doc, result),
+    ].join("\n");
+    for (const old of ["Requirement trace", "Coverage", "Resolution", "Dormant", "Not used in the brief", "decisions fully settled", "decisions the client addressed"]) {
+      expect(shown).not.toContain(old);
+    }
   });
 
   it("the timing line shows retries only when there were any", () => {

@@ -156,7 +156,7 @@ export function BriefScreen({
           ))}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-[15px] text-body">
-              From the client’s message · Coverage {result.coverage.num}/{result.coverage.den} · Resolution{" "}
+              From the client’s message · Addressed {result.coverage.num}/{result.coverage.den} · Settled{" "}
               {result.resolution.num}/{result.resolution.den}
             </p>
             <CopyButton label="Copy brief" getText={() => copyText(doc, result)} />

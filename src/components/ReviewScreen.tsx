@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { CopyButton } from "@/components/CopyButton";
 import { ReplyMatcher } from "@/components/ReplyMatcher";
 import { SourceButton, SourcePanel, SourceProvider, useIsTarget } from "@/components/SourceHighlight";
-import { AddForm, btnMuted, EditableText, EditTag, InfoTip, monoLabel, Pill } from "@/components/ui";
+import { AddForm, btnMuted, EditableText, EditTag, InfoTip, monoLabel, Pill, type Tone } from "@/components/ui";
 import { clientMessage, type BriefDoc, type DocQuestion, type EditAction } from "@/lib/brief-doc";
 import type { ChecklistRow } from "@/lib/checklist";
 import { decisionName, formatIsoDate, fulfilmentLabel, REVIEW_STATUS_NAMES, reasonLabel, reasonLabels } from "@/lib/copy";
@@ -17,7 +17,29 @@ type Dispatch = (action: EditAction) => void;
 
 const spansOf = (item: BriefItem) => (item.offsets ? [item.offsets] : []);
 
-/** One group in the requirement trace. */
+/** The four statuses in plain words: always visible under the trace title. */
+export const STATUS_LEGEND: [Tone, string, string][] = [
+  ["confirmed", "Confirmed", "said clearly"],
+  ["unclear", "Unclear", "vague or hedged"],
+  ["missing", "Missing", "needed, never mentioned"],
+  ["out", "Out of scope", "ruled out"],
+];
+
+function StatusLegend() {
+  return (
+    <ul aria-label="What the statuses mean" data-tour="legend" className="flex flex-wrap gap-x-5 gap-y-2">
+      {STATUS_LEGEND.map(([tone, name, meaning]) => (
+        <li key={name} className="flex items-center gap-1.5 text-sm text-body">
+          <Pill tone={tone}>{name}</Pill>
+          <span aria-hidden>·</span>
+          {meaning}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** One group in the sorted list of what the client said. */
 function Group({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-3">
@@ -133,8 +155,9 @@ function Trace({ result }: { result: AnalyzeResponse }) {
   return (
     <section aria-labelledby="trace-heading" className="flex min-w-0 flex-col gap-6">
       <h2 id="trace-heading" className={`${monoLabel} text-muted`}>
-        02 / Requirement trace
+        02 / What the client said, sorted
       </h2>
+      <StatusLegend />
 
       {result.project.length > 0 && (
         <p className="text-[15px] text-body">
@@ -200,7 +223,7 @@ function Trace({ result }: { result: AnalyzeResponse }) {
       )}
 
       {dormant.length > 0 && (
-        <Group title="Dormant" note="not needed unless the project grows">
+        <Group title="Not needed yet" note="only if the project grows">
           <ul className="flex flex-col gap-2">
             {dormant.map((row) => (
               <Card key={row.decision} ids={[`decision:${row.decision}`]} className="border border-dashed border-dormant px-5 py-2.5">
@@ -244,7 +267,7 @@ function Trace({ result }: { result: AnalyzeResponse }) {
       )}
 
       {result.notUsed.length > 0 && (
-        <Group title="Not used in the brief">
+        <Group title="Sentences with no requirement">
           <ul className="flex flex-col gap-3">
             {result.notUsed.map((n) => {
               const sentence = result.sentences.find((s) => s.id === n.sentenceId);
@@ -425,6 +448,13 @@ function Questions({ doc, result, dispatch }: { doc: BriefDoc; result: AnalyzeRe
   );
 }
 
+/** The (i) text on Addressed and Settled: one sentence, then the real numbers as a worked example. */
+export function scoreTip(kind: "addressed" | "settled", { num, den }: { num: number; den: number }): string {
+  return kind === "addressed"
+    ? `Decisions this project needs that the client mentioned at all, clear or not. ${num} of ${den}: the client mentioned ${num} of the ${den} decisions a site like this needs.`
+    : `Decisions stated clearly enough to build from; unclear ones don’t count. ${num} of ${den}: ${num} of the ${den} decisions are settled.`;
+}
+
 function Score({ value, caption, tip, tone }: { value: string; caption: string; tip: string; tone: string }) {
   const [name, ...rest] = caption.split(" · ");
   return (
@@ -472,18 +502,18 @@ export function ReviewScreen({
   return (
     <SourceProvider>
       <div className="flex flex-col gap-8">
-        <section aria-label="Summary" className="flex flex-col gap-4 border-b border-line pb-6">
+        <section aria-label="Summary" data-tour="scores" className="flex flex-col gap-4 border-b border-line pb-6">
           <div className="flex flex-wrap items-center gap-x-10 gap-y-4">
             <Score
               value={`${coverage.num}/${coverage.den}`}
-              caption="Coverage · decisions the client addressed"
-              tip="Decisions this project needs that the client mentioned at all, settled or still unclear."
+              caption="Addressed · decisions the client mentioned"
+              tip={scoreTip("addressed", coverage)}
               tone="text-teal"
             />
             <Score
               value={`${resolution.num}/${resolution.den}`}
-              caption="Resolution · decisions fully settled"
-              tip="Decisions this project needs that the client settled clearly. Unclear ones don’t count."
+              caption="Settled · decisions clear enough to build"
+              tip={scoreTip("settled", resolution)}
               tone="text-ink"
             />
             <ul aria-label="Item counts" className="flex flex-wrap gap-2">

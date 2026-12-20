@@ -145,7 +145,7 @@ describe("copy", () => {
 
   it("lists sentences not used in the brief", () => {
     const md = briefToMarkdown({ lines: [], questions: [], notUsed: [{ sentenceId: "S2", text: "Add online payments.", note: "check it" }] });
-    expect(md).toContain('## Not used in the brief\n- S2: "Add online payments." — check it');
+    expect(md).toContain('## Sentences with no requirement\n- S2: "Add online payments." — check it');
   });
 
   it("client message lists the included questions, in rank order, without tags", () => {

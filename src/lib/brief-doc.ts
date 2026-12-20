@@ -335,7 +335,7 @@ export function briefToMarkdown(doc: BriefDoc): string {
     out.push(...(lines.length ? lines.map(lineToMarkdown) : ["- None"]));
   }
   if (doc.notUsed.length) {
-    out.push("", "## Not used in the brief");
+    out.push("", "## Sentences with no requirement");
     out.push(...doc.notUsed.map((n) => `- ${n.sentenceId}: "${n.text}" — ${n.note}`));
   }
   out.push("", "## Client questions");
