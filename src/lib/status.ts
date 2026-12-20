@@ -83,6 +83,9 @@ const REJECTION_TEXT: Record<RejectedCandidate["reason"], string> = {
 /** Vague words in the project statement that become their own Unclear items. */
 const PROJECT_VAGUE_DECISIONS: Record<string, Decision> = {
   modern: "visual_style",
+  simple: "visual_style",
+  clean: "visual_style",
+  professional: "visual_style",
   asap: "launch_date",
   soon: "launch_date",
   quickly: "launch_date",
@@ -131,7 +134,7 @@ function evaluate(
   modality: Modality,
   signals: ClauseSignals,
   clause: string,
-  vagueInClause: readonly string[],
+  vagueInQuote: readonly string[],
   referenceDate: Date,
 ): Evaluated {
   const reasons: string[] = [];
@@ -158,7 +161,7 @@ function evaluate(
     lower(`model marked ${modality}, no supporting wording`);
   }
 
-  for (const term of vagueInClause) lower(`vague: "${term}"`);
+  for (const term of vagueInQuote) lower(`vague: "${term}"`);
 
   let parsedDate: string | undefined;
   if (decision === "launch_date") {
@@ -224,6 +227,9 @@ export function assignStatuses(input: StatusInput): StatusResult {
   const derived: BriefItem[] = [];
   let nextId = 1;
   const newId = () => `I${nextId++}`;
+  // Quote spans of non-project items: a vague word inside one belongs to that item.
+  const itemSpans = verified.filter((c) => c.decision !== "project").map((c) => ({ start: c.start, end: c.end }));
+  const insideAnItem = (s: Span) => itemSpans.some((q) => q.start <= s.start && s.end <= q.end);
 
   for (const c of verified) {
     const id = newId();
@@ -234,17 +240,17 @@ export function assignStatuses(input: StatusInput): StatusResult {
     const clauseOffsets = { start: sentence.start + match.start, end: sentence.start + match.end };
     const clause = request.slice(clauseOffsets.start, clauseOffsets.end);
     const offsets = { start: c.start, end: c.end };
-    const vagueHere = vagueTerms
-      .filter((t) => t.sentenceId === c.sentenceId && findTerm(clause, t.term).length > 0)
-      .map((t) => t.term);
+    const sentenceTerms = vagueTerms.filter((t) => t.sentenceId === c.sentenceId);
 
     if (c.decision === "project") {
       project.push({ id, label: c.label, sentenceId: c.sentenceId, quote: c.matchedText, clause, offsets, clauseOffsets });
-      for (const term of vagueHere) {
+      // Vague words in the project statement that no other item quotes spawn their own item.
+      for (const { term } of sentenceTerms) {
         const decision = PROJECT_VAGUE_DECISIONS[term.trim().toLowerCase()];
-        const at = findTerm(clause, term)[0];
-        if (!decision || !at) continue;
-        const termOffsets = { start: clauseOffsets.start + at.start, end: clauseOffsets.start + at.end };
+        const termOffsets = findTerm(clause, term)
+          .map((at) => ({ start: clauseOffsets.start + at.start, end: clauseOffsets.start + at.end }))
+          .find((s) => !insideAnItem(s));
+        if (!decision || !termOffsets) continue;
         derived.push({
           id: "",
           label: `${DECISION_LABEL[decision]}: "${request.slice(termOffsets.start, termOffsets.end)}"`,
@@ -264,7 +270,9 @@ export function assignStatuses(input: StatusInput): StatusResult {
     }
 
     const signals = detectSignals(sentence.text, match);
-    const result = evaluate(c.decision, c.modality, signals, clause, vagueHere, referenceDate);
+    // Rule f: only a vague word inside this item's own quote lowers it.
+    const vagueInQuote = sentenceTerms.filter((t) => findTerm(c.matchedText, t.term).length > 0).map((t) => t.term);
+    const result = evaluate(c.decision, c.modality, signals, clause, vagueInQuote, referenceDate);
     const modes =
       c.decision === "online_ordering" || c.decision === "fulfilment" ? fulfilmentModes(clause) : [];
     items.push({

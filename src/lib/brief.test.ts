@@ -273,3 +273,52 @@ describe("F1: nothing from the request silently disappears", () => {
     expect(brief(YOGA, [...YOGA_LIVE, YOGA_S2], YOGA_VAGUE).notUsed).toEqual([]);
   });
 });
+
+describe("F2: vague terms attach only to the item whose quote contains them", () => {
+  const b = brief(YOGA, YOGA_LIVE, YOGA_VAGUE);
+
+  it('"simple" in the project wording does not lower launch_date: Confirmed with 2027-01-15', () => {
+    const launch = b.items.find((i) => i.decision === "launch_date" && i.modality !== null);
+    expect(launch).toMatchObject({ status: "Confirmed", parsedDate: "2027-01-15", reasons: ["stated as required"] });
+    expect(stateOf(b, "launch_date")).toBe("Settled");
+  });
+
+  it('"simple" spawns a visual_style Unclear item from the project', () => {
+    const visual = b.items.filter((i) => i.decision === "visual_style");
+    expect(visual).toMatchObject([{ status: "Unclear", quote: "simple", reasons: ['vague: "simple"'] }]);
+    expect(stateOf(b, "visual_style")).toBe("Unclear");
+  });
+
+  it("clean and professional also map to visual_style", () => {
+    for (const word of ["clean", "professional"]) {
+      const text = `We need a ${word} website for our studio.`;
+      const out = brief(text, [["Website", "project", "required", "S1", `We need a ${word} website for our studio`]], [
+        { term: word, sentenceId: "S1" },
+      ]);
+      expect(out.items.map((i) => [i.decision, i.quote])).toEqual([["visual_style", word]]);
+    }
+  });
+
+  it("a vague word inside another item's quote belongs to that item, not the project", () => {
+    const text = "We need a website for our cafe with a modern menu page.";
+    const out = brief(
+      text,
+      [
+        ["Website", "project", "required", "S1", "We need a website for our cafe"],
+        ["Menu page", "pages", "required", "S1", "a modern menu page"],
+      ],
+      [{ term: "modern", sentenceId: "S1" }],
+    );
+    expect(out.items.map((i) => [i.decision, i.status, i.reasons])).toEqual([
+      ["pages", "Unclear", ["stated as required", 'vague: "modern"']],
+    ]);
+  });
+
+  it("a vague word in the same clause but outside the item's quote does not lower it", () => {
+    const text = "Add a simple contact form.";
+    const out = brief(text, [["Contact form", "pages", "required", "S1", "contact form"]], [
+      { term: "simple", sentenceId: "S1" },
+    ]);
+    expect(out.items[0]).toMatchObject({ status: "Confirmed" });
+  });
+});
