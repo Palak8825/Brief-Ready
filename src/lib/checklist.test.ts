@@ -74,8 +74,10 @@ describe("buildChecklist", () => {
 
   it("an OutOfScope-only online_ordering does not activate the children", () => {
     const s = states([item("online_ordering", "OutOfScope", "no online orders")]);
-    // A plain "no" to online ordering is a complete answer (B6): Settled, Not wanted.
-    expect(s).toMatchObject({ online_ordering: "Settled", payment: "Dormant" });
+    // A plain "no" to online ordering is a complete answer (B6): Settled, Not wanted. Its children are
+    // inactive and, with the parent ruled out, have no "Not needed yet" row at all.
+    expect(s).toMatchObject({ online_ordering: "Settled" });
+    for (const child of ["order_handling", "payment", "delivery_area"]) expect(s).not.toHaveProperty(child);
   });
 
   it("pickup in the ordering item settles fulfilment internally, as a note on online_ordering", () => {

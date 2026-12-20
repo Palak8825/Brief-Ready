@@ -258,6 +258,11 @@ describe("F5: restaurant reservations", () => {
     expect(RESTAURANT.questions.map((q) => q.decision)).not.toContain("order_handling");
   });
 
+  it("online ordering is ruled out, so no 'Not needed yet' rows for its children (no delivery row)", () => {
+    expect(RESTAURANT.checklist.filter((r) => r.state === "Dormant")).toEqual([]);
+    expect(rowOf(RESTAURANT, "delivery_area")).toBeUndefined();
+  });
+
   it("R1 confirms (no second Out-of-scope item); R2–R4 are ONE new reservation item", async () => {
     const { state } = await run(RESTAURANT, REPLY, [
       m("D:online_ordering", "R1", "We still don't want customers ordering directly through the website", { modality: "excluded", label: "Online ordering", kind: "confirms" }),
@@ -276,7 +281,7 @@ describe("F5: restaurant reservations", () => {
     const after = accept(RESTAURANT, state, "P2");
     expect(after.items.filter((i) => i.status === "OutOfScope")).toHaveLength(1);
     expect(after.items.filter((i) => i.fromReply).map((i) => [i.label, i.decision, i.status])).toEqual([[LABEL, "other", "Confirmed"]]);
-    expect(openQuestions(after).map((q) => q.decision)).not.toContain("delivery_area");
+    expect(after.checklist.map((r) => r.decision)).not.toContain("delivery_area");
   });
 });
 

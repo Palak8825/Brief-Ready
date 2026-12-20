@@ -110,8 +110,11 @@ export function buildChecklist(items: readonly BriefItem[]): Checklist {
   const orderingLive = evidence.some((i) => i.decision === "online_ordering" && isPositive(i));
   // Payment also applies to any money taken online: registration or course fees, bookings, deposits, purchases.
   const moneyTaken = evidence.some((i) => isPositive(i) && i.decision !== "payment" && takesMoney(i));
-  // The parent of the conditional decisions: ordering mentioned at all (wanted, unclear or ruled out).
-  const orderingMentioned = evidence.some((i) => i.decision === "online_ordering" || i.decision === "fulfilment");
+  // The parent of the conditional decisions: ordering mentioned as wanted or unclear. Ruled out, its
+  // children never show as "Not needed yet" ("We don't want online ordering": no delivery row).
+  const orderingMentioned = evidence.some(
+    (i) => (i.decision === "online_ordering" || i.decision === "fulfilment") && i.status !== "OutOfScope",
+  );
   const positiveOrdering = byDecision("online_ordering").filter(isPositive);
   const statedModes = modesOf(positiveOrdering);
   const settledModes = modesOf(positiveOrdering.filter((i) => i.status === "Confirmed"));
