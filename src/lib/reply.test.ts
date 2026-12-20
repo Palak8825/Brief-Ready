@@ -786,3 +786,24 @@ describe("live-test fixes: filler in a reply", () => {
     expect(state.last?.unused).toEqual(["R3"]);
   });
 });
+
+describe("questions ticked by default", () => {
+  it("never more than 5, even after follow-ups; a follow-up takes the slot its answered question frees", async () => {
+    const ticked = (a: AnalyzeResponse) => buildBriefDoc(a, EMPTY_EDITS).questions.filter((q) => q.included);
+    expect(BAKERY.questions.length).toBeGreaterThan(5);
+    expect(ticked(BAKERY)).toHaveLength(5);
+
+    // A partial answer to a question outside the top 5: its follow-up would be a 6th tick.
+    const low = BAKERY.questions[BAKERY.questions.length - 1];
+    const lowAnswer = await run(BAKERY, "Maybe later.", [m(low.id, "R1", "Maybe later")]);
+    const afterLow = withReplies(BAKERY, applyReplyAction(lowAnswer.state, BAKERY, { type: "accept", id: "P1" }));
+    expect(afterLow.questions.some((q) => q.id === "FP1")).toBe(true);
+    expect(ticked(afterLow).length).toBeLessThanOrEqual(5);
+
+    // A partial answer to a top-5 question: its follow-up is ticked in the freed slot.
+    const top = await run(BAKERY, "Sometime next month.", [m(LAUNCH, "R1", "Sometime next month")]);
+    const afterTop = withReplies(BAKERY, applyReplyAction(top.state, BAKERY, { type: "accept", id: "P1" }));
+    expect(ticked(afterTop).map((q) => q.id)).toContain("FP1");
+    expect(ticked(afterTop)).toHaveLength(5);
+  });
+});

@@ -197,10 +197,15 @@ export function buildBriefDoc(analysis: AnalyzeResponse, edits: BriefEdits): Bri
     const sentence = q.sentenceId ? analysis.sentences.find((s) => s.id === q.sentenceId) : undefined;
     return sentence ? [...fromItems, { start: sentence.start, end: sentence.end }] : fromItems;
   };
+  // At most QUESTION_CAP are ticked by default (top-ranked first, then follow-ups into freed slots);
+  // the freelancer's own ticks are never capped.
+  let defaultTicked = 0;
   const questions: DocQuestion[] = analysis.questions
     .filter((q) => !removed.has(q.id))
     .map((q, rank) => {
       const text = edits.questionText[q.id] ?? q.text;
+      const byDefault = !q.answeredIn && (q.defaultIncluded ?? rank < QUESTION_CAP) && defaultTicked < QUESTION_CAP;
+      if (byDefault) defaultTicked++;
       return {
         id: q.id,
         text,
@@ -209,7 +214,7 @@ export function buildBriefDoc(analysis: AnalyzeResponse, edits: BriefEdits): Bri
         spans: questionSpans(q),
         edited: text !== q.text,
         userAdded: false,
-        included: q.answeredIn ? false : (edits.included[q.id] ?? q.defaultIncluded ?? rank < QUESTION_CAP),
+        included: q.answeredIn ? false : (edits.included[q.id] ?? byDefault),
         answeredIn: q.answeredIn ?? null,
       };
     });
