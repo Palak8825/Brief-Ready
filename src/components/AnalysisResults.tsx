@@ -28,7 +28,7 @@ export function AnalysisResults({ result }: { result: AnalyzeResponse }) {
           <ul className="mt-2 flex flex-col gap-2">
             {result.verified.map((c, i) => (
               <li key={`${c.sentenceId}-${c.start}-${i}`}>
-                <strong>{c.label}</strong> · {c.modality} · {c.slot} ·{" "}
+                <strong>{c.label}</strong> · {c.modality} · {c.decision} ·{" "}
                 <span className="font-mono text-sm">{c.sentenceId}</span> · “{c.matchedText}”
               </li>
             ))}

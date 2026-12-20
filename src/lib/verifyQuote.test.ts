@@ -9,7 +9,7 @@ const REQUEST =
 const SENTENCES = splitSentences(REQUEST);
 
 function candidate(sentenceId: string, quote: string): Candidate {
-  return { label: "Test", slot: "feature", modality: "required", sentenceId, quote };
+  return { label: "Test", decision: "online_ordering", modality: "required", sentenceId, quote };
 }
 
 describe("verifyQuote", () => {

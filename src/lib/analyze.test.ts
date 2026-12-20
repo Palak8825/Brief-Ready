@@ -6,8 +6,8 @@ const TEXT = "We need a modern website for our bakery ASAP. Maybe a blog later."
 
 const VALID = JSON.stringify({
   candidates: [
-    { label: "Website", slot: "feature", modality: "required", sentenceId: "S1", quote: "a modern website for our bakery" },
-    { label: "Blog", slot: "content", modality: "tentative", sentenceId: "S2", quote: "a blog maybe later" },
+    { label: "Website", decision: "project", modality: "required", sentenceId: "S1", quote: "a modern website for our bakery" },
+    { label: "Blog", decision: "blog", modality: "tentative", sentenceId: "S2", quote: "a blog maybe later" },
   ],
   vagueTerms: [
     { term: "ASAP", sentenceId: "S1" },

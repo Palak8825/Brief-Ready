@@ -6,15 +6,22 @@ import { z } from "zod";
  * it never assigns a status ("AI proposes, code decides").
  */
 
-export const SLOTS = [
-  "feature",
+/** Website decisions. "project" is the whole-project statement, never a checklist row. */
+export const DECISIONS = [
+  "project",
+  "online_ordering",
+  "order_handling",
+  "payment",
+  "fulfilment",
+  "delivery_area",
   "pages",
   "visual_style",
-  "timeline",
-  "payments",
-  "delivery",
-  "content",
-  "hosting",
+  "launch_date",
+  "content_owner",
+  "domain_hosting",
+  "done_criteria",
+  "blog",
+  "analytics",
   "other",
 ] as const;
 
@@ -29,7 +36,7 @@ export const MODALITIES = [
 
 export const candidateSchema = z.object({
   label: z.string().trim().min(1),
-  slot: z.enum(SLOTS),
+  decision: z.enum(DECISIONS),
   modality: z.enum(MODALITIES),
   sentenceId: z.string().regex(/^S\d+$/),
   quote: z.string().min(1),
@@ -45,7 +52,7 @@ export const modelOutputSchema = z.object({
   vagueTerms: z.array(vagueTermSchema),
 });
 
-export type Slot = (typeof SLOTS)[number];
+export type Decision = (typeof DECISIONS)[number];
 export type Modality = (typeof MODALITIES)[number];
 export type Candidate = z.infer<typeof candidateSchema>;
 export type VagueTerm = z.infer<typeof vagueTermSchema>;
@@ -61,7 +68,7 @@ export const geminiResponseSchema: Schema = {
         type: Type.OBJECT,
         properties: {
           label: { type: Type.STRING, description: "Short requirement name" },
-          slot: { type: Type.STRING, format: "enum", enum: [...SLOTS] },
+          decision: { type: Type.STRING, format: "enum", enum: [...DECISIONS] },
           modality: { type: Type.STRING, format: "enum", enum: [...MODALITIES] },
           sentenceId: { type: Type.STRING, description: "Sentence id, e.g. S2" },
           quote: {
@@ -69,8 +76,8 @@ export const geminiResponseSchema: Schema = {
             description: "Exact substring copied from that sentence",
           },
         },
-        required: ["label", "slot", "modality", "sentenceId", "quote"],
-        propertyOrdering: ["label", "slot", "modality", "sentenceId", "quote"],
+        required: ["label", "decision", "modality", "sentenceId", "quote"],
+        propertyOrdering: ["label", "decision", "modality", "sentenceId", "quote"],
       },
     },
     vagueTerms: {

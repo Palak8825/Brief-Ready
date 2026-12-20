@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+import { SYSTEM_INSTRUCTION } from "./prompt";
+import { DECISIONS } from "./schema";
+
+describe("system instruction", () => {
+  it("describes every decision value", () => {
+    for (const decision of DECISIONS) {
+      expect(SYSTEM_INSTRUCTION).toMatch(new RegExp(`\\b${decision}\\b`));
+    }
+  });
+
+  it("asks for both the exclusion and its stated alternative", () => {
+    expect(SYSTEM_INSTRUCTION).toContain('quote "We don\'t want online payments"');
+    expect(SYSTEM_INSTRUCTION).toContain(
+      '{label "Cash payment at the counter", decision payment, modality required, quote "we\'ll take cash at the counter"}',
+    );
+  });
+
+  it("folds fulfilment stated with ordering into one online_ordering item", () => {
+    expect(SYSTEM_INSTRUCTION).toContain('"order cakes online for pickup"), keep it as ONE online_ordering candidate');
+  });
+
+  it("asks for quotes that stay within one clause", () => {
+    expect(SYSTEM_INSTRUCTION).toContain("Keep each quote within one clause");
+  });
+});

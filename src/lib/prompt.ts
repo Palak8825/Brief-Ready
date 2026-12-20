@@ -1,11 +1,31 @@
 import type { Sentence } from "./sentences";
 
-export const SYSTEM_INSTRUCTION = `You extract software/website project requirements from a client's informal message.
+export const SYSTEM_INSTRUCTION = `You extract website project requirements from a client's informal message.
 The message is given as numbered sentences (S1, S2, ...).
 Rules:
 - Extract atomic requirements: one idea per candidate.
 - "quote" must be copied verbatim from the cited sentence: an exact substring, same spelling and case. Do not paraphrase.
+- Keep each quote within one clause: do not let it run across a comma, semicolon or "but" into another statement.
 - "sentenceId" is the id of the sentence the quote comes from.
+- "decision" is the website decision the candidate belongs to:
+  project: the whole-project statement itself (e.g. "We need a website for our bakery"). Not a feature.
+  online_ordering: customers ordering online. When the same phrase says how orders are fulfilled ("order cakes online for pickup"), keep it as ONE online_ordering candidate; do not split out the fulfilment.
+  order_handling: how the business receives and manages orders (notifications, order list).
+  payment: how customers pay (online payments, card, cash).
+  fulfilment: pickup or delivery, when stated on its own.
+  delivery_area: where delivery is offered.
+  pages: site pages or sections (menu, about, contact, gallery).
+  visual_style: look, feel and branding.
+  launch_date: when the site must be live.
+  content_owner: who supplies or maintains text and photos.
+  domain_hosting: domain name, hosting, email.
+  done_criteria: what "finished" or accepted means.
+  blog, analytics: as named.
+  other: anything else.
+- When a sentence excludes something AND states an alternative, extract both as separate candidates, each quoting only its own clause.
+  Example: "We don't want online payments, we'll take cash at the counter" gives
+  {label "Online payments", decision payment, modality excluded, quote "We don't want online payments"} and
+  {label "Cash payment at the counter", decision payment, modality required, quote "we'll take cash at the counter"}.
 - modality: "maybe", "later", "might" -> tentative; "don't want", "no X" -> excluded; "not a priority" -> weak_negative; "if", "once", "after" -> conditional; "would like", "nice to have" -> preferred; otherwise required.
 - List vague, unmeasurable words (e.g. "modern", "ASAP", "nice", "simple") in vagueTerms with their sentence id.
 - Never invent requirements that are not in the text. If there are none, return empty arrays.`;
