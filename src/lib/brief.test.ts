@@ -606,3 +606,24 @@ describe("newsletter is other, not pages (2D)", () => {
     expect(b.questions.some((q) => q.decision === "pages")).toBe(true);
   });
 });
+
+describe("B5: how orders arrive settles order handling", () => {
+  it.each([
+    ["online_ordering", "Customers should call us to place orders.", "Customers should call us to place orders", "phone"],
+    ["other", "Orders come in on WhatsApp.", "Orders come in on WhatsApp", "WhatsApp"],
+    ["order_handling", "Customers email their orders to us.", "Customers email their orders to us", "email"],
+  ])("filed as %s: %j → order_handling Settled (by %s), no order-handling question", (decision, text, quote, channel) => {
+    const b = brief(text, [["Orders", decision as Decision, "required", "S1", quote]]);
+    expect(b.items[0]).toMatchObject({ decision: "order_handling", status: "Confirmed" });
+    expect(b.items[0].reasons).toContain(`order channel: ${channel}`);
+    expect(stateOf(b, "order_handling")).toBe("Settled");
+    expect(b.questions.some((q) => q.decision === "order_handling")).toBe(false);
+  });
+
+  it("ordering on the website is still online ordering", () => {
+    const b = brief("Customers can order online and pay by card.", [
+      ["Online ordering", "online_ordering", "required", "S1", "Customers can order online"],
+    ]);
+    expect(b.items[0].decision).toBe("online_ordering");
+  });
+});

@@ -98,6 +98,8 @@ const REASON_RULES: ReasonRule[] = [
   { match: "quote not in sentence", label: "Quoted words not found in the message" },
   { match: "sentence not found", label: "Cited sentence not found in the message" },
   { match: "milestone condition", label: "Starts at a project milestone" },
+  { match: /^order channel: (.+)$/, label: (m) => `Orders come in by ${m[1]}` },
+  { match: "order channel", label: "How orders come in" },
   { match: "explicit exclusion", label: "Ruled out by the client" },
   { match: "Not wanted", label: "Not wanted" },
   { match: /^Activates if (.+)$/, label: (m) => `Activates if ${m[1]}` },

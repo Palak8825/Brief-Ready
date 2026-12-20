@@ -376,6 +376,42 @@ function applyCorrections(items: BriefItem[], sentences: readonly Sentence[]): v
   }
 }
 
+/** "Customers should call us to place orders", "orders on WhatsApp": how orders arrive. */
+const ORDER_WORD = /\b(?:orders?|ordering)\b/i;
+const ORDER_CHANNELS: [RegExp, string][] = [
+  [/\bwhats\s?app\b/i, "WhatsApp"],
+  [/\b(?:call|calls|calling|phone|ring|telephone)\b/i, "phone"],
+  [/\b(?:e-?mail|emails)\b/i, "email"],
+  [/\b(?:in\s+person|walk[\s-]?ins?|visit\s+(?:us|the\s+shop|the\s+store))\b/i, "in person"],
+  [/\b(?:instagram|dms?|direct\s+message|sms|text\s+us|message\s+us)\b/i, "message"],
+];
+const ONLINE_CHECKOUT = /\bonline\b|\bwebsite\b|\bthe\s+site\b|\bcheckout\b|\bcart\b/i;
+
+/** The channel a clause says orders come in by ("phone", "WhatsApp"…), or null. */
+export function orderChannel(clause: string): string | null {
+  if (!ORDER_WORD.test(clause) || ONLINE_CHECKOUT.test(clause)) return null;
+  return ORDER_CHANNELS.find(([re]) => re.test(clause))?.[1] ?? null;
+}
+
+export const ORDER_CHANNEL_REASON = "order channel";
+
+/**
+ * A statement of how orders arrive settles order handling, whatever the model
+ * filed it under: "Customers should call us to place orders" is not online
+ * ordering. The reason records the channel found.
+ */
+function fileOrderChannels(items: BriefItem[]): void {
+  for (const item of items) {
+    if (item.status === "Rejected" || item.derivedFrom || !item.clause) continue;
+    if (item.decision !== "online_ordering" && item.decision !== "other" && item.decision !== "order_handling") continue;
+    const channel = orderChannel(item.clause);
+    if (!channel) continue;
+    item.decision = "order_handling";
+    delete item.fulfilment;
+    if (!item.reasons.some((r) => r.startsWith(`${ORDER_CHANNEL_REASON}: `))) item.reasons.push(`${ORDER_CHANNEL_REASON}: ${channel}`);
+  }
+}
+
 export const STANDALONE_FULFILMENT_REASON = "fulfilment without online ordering, filed as other";
 
 /** Fulfilment only attaches to online ordering when an ordering item exists. */
@@ -479,6 +515,7 @@ export function assignStatuses(input: StatusInput): StatusResult {
 
   for (const d of derived) items.push({ ...d, id: newId() });
 
+  fileOrderChannels(items);
   fileStandaloneFulfilment(items);
   applyCorrections(items, sentences);
   markConflicts(items);
