@@ -32,7 +32,7 @@
 - PROMPT_VERSION went 2f-4 → 2f-8: the match prompt gained targets, then kinds, then "reopens", and the extraction prompt gained D5.
 - D7 changed one earlier behaviour: "Maybe we'll take cash." on settled payment used to be dropped as unmatched; it now reopens the decision (pending until Accept).
 - The F11 follow-up wording is specific to customer accounts reconsidered for order tracking. Other reopened decisions get "Earlier you said “…”, and now “…”. Should we keep it as it was, or change it?"
-- The constraint "I don't want the checkout process to become complicated" is rewritten as "checkout must stay simple" by one narrow rule; other constraints keep the client's words.
+- Constraints always show the client's own words with their R source; nothing is rewritten.
 
 **Fixtures that do not fully match the spec**
 - F5: the optional follow-up "What should the reservation form ask for (date, time, party size, phone)?" is not generated. Code does not invent form fields.

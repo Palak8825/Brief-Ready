@@ -460,15 +460,6 @@ export function markReopens<T extends ProposalDraft>(p: T): T {
 }
 
 /**
- * "I don't want the checkout process to become complicated" → "checkout
- * must stay simple"; any other constraint is kept in the client's words.
- */
-function constraintText(quote: string): string {
-  const m = /\b(?:i|we)\s+(?:don['’]t|do\s+not)\s+want\s+(?:the\s+|our\s+|it\s+)?(.+?)\s+to\s+(?:become|get|be)\s+(?:too\s+)?(?:complicated|complex|difficult|long|slow)\b/i.exec(quote);
-  return m ? `${m[1].replace(/\s+process$/i, "")} must stay simple` : quote;
-}
-
-/**
  * The roles in a reopening group, as reasons (shown on the card and the
  * brief item): the earlier decision, the passage reconsidering it, any
  * constraint, and "wants to discuss". Passages restating the earlier
@@ -483,7 +474,7 @@ function reopenReasons(p: ProposalDraft, earlier: readonly BriefItem[]): { reaso
     "reopened",
     ...earlier.slice(0, 1).map((e) => `earlier: "${e.quote}" (${e.sentenceId})`),
     ...(reconsider ? [`reconsidering: "${reconsider.quote}" (${reconsider.sentenceId})`] : []),
-    ...constraints.map((x) => `constraint: "${constraintText(x.quote)}" (${x.sentenceId})`),
+    ...constraints.map((x) => `constraint: "${x.quote}" (${x.sentenceId})`),
     ...(passages.some((x) => DEFER.test(x.clause)) ? ["client wants to discuss"] : []),
   ];
   return reconsider ? { reasons, reconsider } : { reasons };

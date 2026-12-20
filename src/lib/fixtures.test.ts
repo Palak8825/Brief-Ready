@@ -445,7 +445,7 @@ describe("F11 (D7): customer accounts reconsidered", () => {
       expect(state.last?.unused).toEqual([]);
       expect(partSummary(p)).toBe(
         "Earlier decision: “We don't need customer accounts” (S3) · Reconsidering: “maybe they should register so they can track their orders” (R2) · " +
-          "Constraint: “checkout must stay simple” (R3) · Client wants to discuss",
+          "Constraint: “I don't want the checkout process to become complicated” (R3) · Client wants to discuss",
       );
     });
   }
@@ -461,7 +461,7 @@ describe("F11 (D7): customer accounts reconsidered", () => {
     expect(after.items.find((i) => i.label === "Customer accounts")?.status).toBe("OutOfScope");
     const added = after.items.filter((i) => i.fromReply);
     expect(added.map((i) => [i.label, i.status])).toEqual([["Customer accounts: client is reconsidering", "Unclear"]]);
-    expect(reasonLabels(added[0].reasons)).toContain("Constraint: checkout must stay simple (R3)");
+    expect(reasonLabels(added[0].reasons)).toContain("Constraint: “I don't want the checkout process to become complicated” (R3)");
     expect(after.items.filter((i) => i.status === "Confirmed").map((i) => i.label).join(" ")).not.toMatch(/account|regist/i);
     expect(openQuestions(after).find((q) => q.decision === "other")?.text).toBe(
       "Would you prefer guest checkout with an order-tracking link, or optional customer accounts for order tracking?",

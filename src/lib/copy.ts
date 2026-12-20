@@ -97,7 +97,7 @@ const REASON_RULES: ReasonRule[] = [
   { match: "reopened", label: "The client is reconsidering a settled decision" },
   { match: /^earlier: "(.+)" \(([SR]\d+)\)$/, label: (m) => `Earlier decision: “${m[1]}” (${m[2]})` },
   { match: /^reconsidering: "(.+)" \((R\d+)\)$/, label: (m) => `Reconsidering: “${m[1]}” (${m[2]})` },
-  { match: /^constraint: "(.+)" \((R\d+)\)$/, label: (m) => `Constraint: ${m[1]} (${m[2]})` },
+  { match: /^constraint: "(.+)" \((R\d+)\)$/, label: (m) => `Constraint: “${m[1]}” (${m[2]})` },
   { match: "client wants to discuss", label: "Client wants to discuss" },
   { match: /^condition: "(.+)"$/, label: (m) => `Condition: ${m[1]}` },
   { match: /^fallback: "(.+)"$/, label: (m) => `Fallback: ${m[1]}` },
