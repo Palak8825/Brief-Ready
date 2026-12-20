@@ -419,14 +419,14 @@ describe("client questions", () => {
     expect(b.questions[2]).toMatchObject({ decision: "pages", itemIds: [] });
   });
 
-  it("yoga (with S2): the 'Actually' correction gives a Medium confirm, not a conflict", () => {
+  it("yoga (with S2): the 'Actually' correction gives a Low confirm (unticked by default), not a conflict", () => {
     expect(list(brief(YOGA, [...YOGA_LIVE, YOGA_S2], YOGA_VAGUE))).toEqual([
       ["High", "Which pages should the site have?"],
-      ["Medium", "Just to confirm: no online payments please?"],
       ["Medium", 'What does "simple" mean to you? Are there sites you like?'],
       ["Medium", "Who will provide the photos, text and prices?"],
       ["Medium", "Do you already have a domain and hosting, or should I set them up?"],
       ["Medium", "What would make you consider the site finished?"],
+      ["Low", "Just to confirm: no online payments please?"],
       ["Low", "Should we include blog now, or only if budget allows?"],
     ]);
   });
@@ -488,7 +488,7 @@ describe("corrections v1", () => {
     expect(row.note).toContain("Corrected in S2 (“Actually…”)");
     expect(b.questions.find((q) => q.decision === "payment")).toMatchObject({
       kind: "correction_confirm",
-      priority: "Medium",
+      priority: "Low",
       text: "Just to confirm: no online payments please?",
       itemIds: [later.id, earlier.id],
     });

@@ -122,7 +122,7 @@ function questionFor(
     return {
       ...base,
       kind: "correction_confirm",
-      priority: "Medium",
+      priority: "Low",
       text: `Just to confirm: ${correction.quote}?`,
       itemIds: [correction.id, corrected.id],
     };
