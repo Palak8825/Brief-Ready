@@ -143,6 +143,40 @@ describe("F1: blog later", () => {
     expect(after.items.some((i) => i.status === "Confirmed" && i.decision === "blog")).toBe(false);
     expect(rowOf(after, "blog")?.note).toBe("Not wanted");
   });
+
+  it("live-shaped: the elaborating sentence joins the later group when the model links it or it names the blog", async () => {
+    const later = [
+      m("D:blog", "R1", "A blog might be useful after all", { modality: "tentative" }),
+      m("D:blog", "R3", "let's not include it in the first version", { modality: "excluded", kind: "later" }),
+      m("D:blog", "R4", "Maybe add it later once the website is running", { modality: "tentative", kind: "later" }),
+    ];
+    const linked = await run(STUDIO, REPLY, [
+      ...later,
+      m("D:blog", "R2", "We could publish articles about our projects every month", { kind: "refines", label: "Monthly project articles", modality: "tentative" }),
+    ]);
+    const named = await run(STUDIO, REPLY, [
+      ...later,
+      m("NEW", "R2", "We could publish articles about our projects every month", { label: "Monthly blog articles", modality: "tentative" }),
+    ]);
+    for (const { state } of [linked, named]) {
+      expect(state.proposals.map((p) => [p.kind, p.label])).toEqual([["later", "Blog: not in version 1; possible after launch"]]);
+      expect(passagesOf(state.proposals[0]).map((x) => x.sentenceId)).toEqual(["R1", "R2", "R3", "R4"]);
+      expect(state.last?.unused).toEqual([]);
+    }
+  });
+
+  it("live-shaped: a sentence the model left unmatched, or a new feature that does not name the blog, stays apart", async () => {
+    const reply = `${REPLY} Our office moved to Pune last year.`;
+    const { state } = await run(STUDIO, reply, [
+      m("D:blog", "R1", "A blog might be useful after all", { modality: "tentative" }),
+      m("NEW", "R2", "We could publish articles about our projects every month", { label: "Monthly project articles", modality: "tentative" }),
+      m("D:blog", "R3", "let's not include it in the first version", { modality: "excluded", kind: "later" }),
+      m("D:blog", "R4", "Maybe add it later once the website is running", { modality: "tentative", kind: "later" }),
+    ]);
+    expect(state.proposals.map((p) => [p.kind ?? "new", p.questionId])).toEqual([["later", "D:blog"], ["new", "NEW"]]);
+    expect(passagesOf(state.proposals[0]).map((x) => x.sentenceId)).toEqual(["R1", "R3", "R4"]);
+    expect(state.last?.unused).toEqual(["R5"]);
+  });
 });
 
 describe("F2: refinement of a settled page", () => {

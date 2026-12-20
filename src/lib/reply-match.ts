@@ -8,6 +8,7 @@ import {
   combinedStatus,
   groupByQuestion,
   markConditions,
+  joinElaborations,
   markLater,
   mergeConditionalGroups,
   markReopens,
@@ -360,7 +361,7 @@ export function verifyMatches(
   }
 
   // Several passages answering one question make one proposal (R10 + R11), never two competing ones.
-  const grouped = mergeConditionalGroups(groupByQuestion(proposals)).map(markLater).map(markReopens).map(markMissingParts).map(markConditions);
+  const grouped = joinElaborations(mergeConditionalGroups(groupByQuestion(proposals)).map(markLater).map(markReopens)).map(markMissingParts).map(markConditions);
   proposals.splice(0, proposals.length, ...grouped);
   const answered = new Set(proposals.map((p) => p.questionId));
   // Settled, dormant and NEW entries are not questions: they are never "unanswered".

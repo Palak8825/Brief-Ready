@@ -545,6 +545,34 @@ export function conditionSummary(reasons: readonly string[]): string | null {
   return [`Condition: ${condition}`, ...(fallback ? [`Fallback: ${fallback}`] : []), ...also].join(" · ");
 }
 
+/**
+ * Sentences that elaborate a grouped item join its group (F1: "We could
+ * publish articles about our projects every month" with the blog). A group
+ * joins another when the model linked them (the same decision, the other
+ * being a later or reopening group) or when it names that item's keyword
+ * ("Blog articles" → blog). Restatements and changes never join; a refinement
+ * joins only by keyword. Anything else stays as it was.
+ */
+export function joinElaborations(groups: readonly ProposalDraft[]): ProposalDraft[] {
+  let out = [...groups];
+  for (const original of groups) {
+    if (!out.includes(original) || original.kind === "confirms" || original.kind === "refines") continue;
+    let host: ProposalDraft = original;
+    const keywords = contentWords(host.questionId === NEW_TARGET ? host.label : decisionName(host.decision, host.label));
+    for (const g of [...out]) {
+      if (g === host || g.kind === "confirms" || g.kind === "changes" || g.innerConflict?.length) continue;
+      const linked = g.questionId === host.questionId && (host.kind === "later" || host.kind === "reopens");
+      const words = contentWords(`${g.label} ${passagesOf(g).map((x) => x.clause).join(" ")}`);
+      const named = g.questionId === NEW_TARGET && [...keywords].some((w) => words.has(w));
+      if (!linked && !named) continue;
+      const merged = groupByQuestion([host, { ...g, questionId: host.questionId, decision: host.decision, label: host.label, ...(host.kind ? { kind: host.kind } : {}) }])[0];
+      out = out.filter((x) => x !== g).map((x) => (x === host ? merged : x));
+      host = merged;
+    }
+  }
+  return out;
+}
+
 const PAYMENT_METHODS = /\b(?:UPI|cards?|cash|net\s*banking|wallets?|PayPal|Stripe|bank\s+transfers?)\b/gi;
 const sentenceNo = (id: string) => Number(id.replace(/^\D+/, ""));
 
@@ -702,7 +730,8 @@ export function groupByQuestion(drafts: readonly ProposalDraft[]): ProposalDraft
     const list = [...byQuestion.get(id)!].sort((a, b) => a.offsets.start - b.offsets.start);
     if (list.length === 1) return list[0];
     const [first] = list;
-    const passages = assignParts(first.decision, list.flatMap(passagesOf));
+    // Reply order, also when a joined group's passages surround another's (R1, R3, R4 + R2).
+    const passages = assignParts(first.decision, list.flatMap(passagesOf).sort((a, b) => a.offsets.start - b.offsets.start));
     const merged = rebuild(
       {
         ...first,
