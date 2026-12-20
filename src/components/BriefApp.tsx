@@ -128,13 +128,14 @@ export default function BriefApp() {
   // A second click before React re-renders the disabled button must not send a second request.
   const analyzing = useRef(false);
 
-  async function analyze() {
+  /** `input`: the example passes its text, because the state isn't updated until the next render. */
+  async function analyze(input: string = text) {
     if (analyzing.current) return;
     analyzing.current = true;
     setLoading(true);
     setError(null);
     try {
-      const analysis = await requestAnalysis(text);
+      const analysis = await requestAnalysis(input);
       setResult(analysis);
       setEdits(EMPTY_EDITS);
       setReplies(EMPTY_REPLIES);
@@ -199,8 +200,12 @@ export default function BriefApp() {
       <InputScreen
         text={text}
         onTextChange={setText}
-        onExample={() => setText(EXAMPLE_REQUEST)}
-        onAnalyze={analyze}
+        onExample={() => {
+          // "Try an example" fills the box and runs straight away.
+          setText(EXAMPLE_REQUEST);
+          void analyze(EXAMPLE_REQUEST);
+        }}
+        onAnalyze={() => void analyze()}
         loading={loading}
         error={error}
         notice={restoredNotice}
