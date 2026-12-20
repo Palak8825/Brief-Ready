@@ -1013,3 +1013,21 @@ describe("D2: reply kinds", () => {
     expect(state.proposals[0].state).toBe("pending");
   });
 });
+
+describe("D4: an added option in a reply is not a correction", () => {
+  it("'Actually, we'll deliver too.' on settled pickup ordering: no conflict card, an added option to accept", async () => {
+    const { state } = await run(BAKERY, "Actually, we'll deliver too.", [
+      m("D:online_ordering", "R1", "Actually, we'll deliver too"),
+    ]);
+    const p = state.proposals[0];
+    expect(findContradictions(p, BAKERY.items)).toEqual([]);
+    expect(p).toMatchObject({ state: "pending", kind: "refines" });
+  });
+
+  it("'Actually, delivery instead of pickup.' is still a change", async () => {
+    const { state } = await run(BAKERY, "Actually, delivery instead of pickup.", [
+      m("D:online_ordering", "R1", "Actually, delivery instead of pickup"),
+    ]);
+    expect(state.proposals[0]?.kind).toBe("changes");
+  });
+});

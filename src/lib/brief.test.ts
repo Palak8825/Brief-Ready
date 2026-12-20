@@ -678,3 +678,24 @@ describe("C4: order-handling question wording", () => {
     }
   });
 });
+
+describe("D4: 'Actually … too' adds an option, it doesn't correct", () => {
+  it("'Actually, delivery too.' keeps pickup; 'Actually, delivery instead.' still corrects it", () => {
+    const too = "Customers can order cakes online for pickup. Actually, delivery too.";
+    const b = brief(too, [
+      ["Online ordering for pickup", "online_ordering", "required", "S1", "Customers can order cakes online for pickup"],
+      ["Delivery", "online_ordering", "required", "S2", "Actually, delivery too"],
+    ]);
+    expect(b.items.map((i) => [i.label, i.status])).toEqual([
+      ["Online ordering for pickup", "Confirmed"],
+      ["Delivery", "Confirmed"],
+    ]);
+
+    const instead = "Customers can order cakes online for pickup. Actually, delivery instead.";
+    const c = brief(instead, [
+      ["Online ordering for pickup", "online_ordering", "required", "S1", "Customers can order cakes online for pickup"],
+      ["Delivery", "online_ordering", "required", "S2", "Actually, delivery instead"],
+    ]);
+    expect(c.items.find((i) => i.label === "Online ordering for pickup")?.status).toBe("Superseded");
+  });
+});

@@ -7,7 +7,7 @@ import { buildQuestions, followUpForItems, followUpQuestion, paymentMethodQuesti
 export { paymentMethodQuestion };
 import type { Modality } from "./schema";
 import type { Sentence } from "./sentences";
-import { DECISION_PARTS, disagree, PART_NAMES, type BriefItem, type DecisionPart, type FulfilmentMode } from "./status";
+import { DECISION_PARTS, disagree, isAdditive, PART_NAMES, type BriefItem, type DecisionPart, type FulfilmentMode } from "./status";
 
 export { PART_NAMES };
 import type { AnalyzeResponse } from "./types";
@@ -247,7 +247,10 @@ export function addMatchResult(
     if (p.kind === "refines" || p.kind === "confirms" || p.kind === "changes") delete proposal.kind;
     const agrees = conflicts.length ? [] : findAgreements(proposal, analysis.items);
     if (conflicts.length) proposal.kind = "changes";
-    if (p.settled && conflicts.length === 0) {
+    if (p.settled && conflicts.length === 0 && agrees.length === 0 && passagesOf(p).some((x) => isAdditive(x.clause))) {
+      // "Actually, delivery too" on a settled decision: an added option, shown for Accept.
+      proposal.kind = "refines";
+    } else if (p.settled && conflicts.length === 0) {
       if (agrees.length === 0) continue;
       proposal.state = "confirms";
       proposal.kind = "confirms";
@@ -547,11 +550,6 @@ export function innerContradictions(decision: ChecklistDecision, passages: reado
 }
 
 /**
- * One proposal per question: passages from several matches (R10, R11) are
- * joined in reply order, parts re-assigned across them, statuses combined
- * (the weakest wins) and contradictions between them flagged.
- */
-/**
  * Passages about one item form one group: one per question, but new
  * requirements group by the item they name ("Instagram link" ≠ "Table
  * reservations"), as the model labels them.
@@ -562,6 +560,11 @@ function groupKey(d: ProposalDraft): string {
   return `${d.questionId}|${d.label.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()}`;
 }
 
+/**
+ * One proposal per group: passages from several matches (R10, R11) are
+ * joined in reply order, parts re-assigned across them, statuses combined
+ * (the weakest wins) and contradictions between them flagged.
+ */
 export function groupByQuestion(drafts: readonly ProposalDraft[]): ProposalDraft[] {
   const order: string[] = [];
   const byQuestion = new Map<string, ProposalDraft[]>();

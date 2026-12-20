@@ -342,6 +342,14 @@ export function correctionMarker(sentence: string): string | null {
   return CORRECTION_MARKER.exec(sentence)?.[0] ?? null;
 }
 
+/** "Actually, delivery too", "we also want cards": adds an option, never replaces one. */
+const ADDITIVE = /\b(?:too|also|as\s+well|in\s+addition|additionally|both)\b/i;
+
+/** Wording that adds to what was said rather than replacing it. */
+export function isAdditive(text: string): boolean {
+  return ADDITIVE.test(text);
+}
+
 /** Do two items on the same decision say different things? */
 export function disagree(earlier: BriefItem, later: BriefItem, marker: string): boolean {
   const earlierPositive = isPositiveRequest(earlier);
@@ -349,6 +357,8 @@ export function disagree(earlier: BriefItem, later: BriefItem, marker: string): 
   if (earlierPositive && later.status === "OutOfScope") return true;
   if (earlier.status === "OutOfScope" && laterPositive) return true;
   if (!earlierPositive || !laterPositive) return false;
+  // "Actually, let's keep cash on delivery too": one more option, not a correction.
+  if (isAdditive(later.clause ?? later.quote)) return false;
   // Both ask for something: a correction only when the values differ.
   if (earlier.parsedDate && later.parsedDate) return earlier.parsedDate !== later.parsedDate;
   if (earlier.fulfilment && later.fulfilment) return earlier.fulfilment.join() !== later.fulfilment.join();
