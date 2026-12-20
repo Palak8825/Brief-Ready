@@ -1,0 +1,467 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { CopyButton } from "@/components/CopyButton";
+import { SourceButton, SourcePanel, SourceProvider, useIsTarget } from "@/components/SourceHighlight";
+import { AddForm, EditableText, EditTag, InfoTip, monoLabel, Pill } from "@/components/ui";
+import { clientMessage, type BriefDoc, type DocQuestion, type EditAction } from "@/lib/brief-doc";
+import type { ChecklistRow } from "@/lib/checklist";
+import { decisionName, formatIsoDate, REVIEW_STATUS_NAMES, reasonLabel, reasonLabels } from "@/lib/copy";
+import { wavySpans } from "@/lib/highlight";
+import type { BriefItem } from "@/lib/status";
+import type { AnalyzeResponse } from "@/lib/types";
+
+type Dispatch = (action: EditAction) => void;
+
+const spansOf = (item: BriefItem) => (item.offsets ? [item.offsets] : []);
+
+/** One group in the requirement trace. */
+function Group({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-3">
+      <h3 className="font-display text-base font-bold text-ink">
+        {title}
+        {note && <span className="font-sans text-sm font-normal text-muted"> · {note}</span>}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+/** Outlined (2px teal) while a source button or question points at it. */
+function Card({ ids, className, children }: { ids: string[]; className: string; children: ReactNode }) {
+  const active = useIsTarget(...ids);
+  return (
+    <li
+      className={`flex min-w-0 flex-col gap-1.5 rounded-xl ${className} ${
+        active ? "outline-2 outline-offset-0 outline-teal" : ""
+      }`}
+    >
+      {children}
+    </li>
+  );
+}
+
+function Quote({ item, struck = false }: { item: BriefItem; struck?: boolean }) {
+  return (
+    <p className="flex flex-wrap items-center gap-x-1 text-[15px] text-missing-fg">
+      <span className={struck ? "line-through decoration-rust" : undefined}>“{item.quote}”</span>
+      <SourceButton
+        sourceKey={`item:${item.id}`}
+        spans={spansOf(item)}
+        targets={[item.id]}
+        label={item.offsets ? item.sentenceId : "No source"}
+        describe={item.label}
+      />
+    </p>
+  );
+}
+
+/** "Visual style: \"modern\"" → "Visual style" when the reasons already name the vague word. */
+function unclearTitle(item: BriefItem): string {
+  const m = item.label.match(/^(.+): "(.+)"$/);
+  return m && item.reasons.includes(`vague: "${m[2]}"`) ? m[1] : item.label;
+}
+
+function UnclearCard({ item }: { item: BriefItem }) {
+  const reasons = reasonLabels(item.reasons.filter((r) => !r.startsWith("stated as ")));
+  // A quote that is only the vague word is already shown by its reason.
+  const quoteIsTerm = item.reasons.includes(`vague: "${item.quote}"`);
+  return (
+    <Card ids={[item.id]} className="flex-[1_1_220px] border border-unclear-line bg-unclear-card px-5 py-4">
+      <span className="text-[16px] font-semibold text-ink">{unclearTitle(item)}</span>
+      <p className="flex flex-wrap items-center gap-x-1 text-sm text-unclear-fg">
+        {reasons.join(" · ")}
+        {quoteIsTerm && (
+          <SourceButton
+            sourceKey={`item:${item.id}`}
+            spans={spansOf(item)}
+            targets={[item.id]}
+            label={item.offsets ? item.sentenceId : "No source"}
+            describe={item.label}
+          />
+        )}
+      </p>
+      {!quoteIsTerm && <Quote item={item} />}
+    </Card>
+  );
+}
+
+function checksLine(item: BriefItem, review: AnalyzeResponse["meta"]["reviewStatus"]): string {
+  const parts = ["Exact quote found"];
+  parts.push(item.reasons.includes("milestone condition") ? reasonLabel("milestone condition") : "no negation or hedging");
+  if (review === "done") parts.push("AI check: no doubts");
+  if (review === "disabled") parts.push("AI check: off");
+  if (item.parsedDate) parts.push(`date: ${formatIsoDate(item.parsedDate)}`);
+  if (item.fulfilment?.length) parts.push(item.fulfilment.join(" and "));
+  if (item.reasons.includes("stated as preferred")) parts.push("a preference");
+  return parts.join(" · ");
+}
+
+function Trace({ result }: { result: AnalyzeResponse }) {
+  const byId = new Map(result.items.map((i) => [i.id, i]));
+  const of = (status: BriefItem["status"]) => result.items.filter((i) => i.status === status);
+  const rows = (state: ChecklistRow["state"]) => result.checklist.filter((r) => r.state === state);
+  const confirmed = of("Confirmed");
+  const unclear = of("Unclear");
+  const out = of("OutOfScope");
+  const corrected = of("Superseded");
+  const rejected = of("Rejected");
+  const missing = rows("Missing");
+  const dormant = rows("Dormant");
+  const nameOf = (row: ChecklistRow) => decisionName(row.decision, byId.get(row.itemIds[0] ?? "")?.label);
+
+  return (
+    <section aria-labelledby="trace-heading" className="flex min-w-0 flex-col gap-6">
+      <h2 id="trace-heading" className={`${monoLabel} text-muted`}>
+        02 / Requirement trace
+      </h2>
+
+      {result.project.length > 0 && (
+        <p className="text-[15px] text-body">
+          <span className="font-semibold text-ink">Project:</span> {result.project.map((p) => `“${p.clause}”`).join(" ")}
+        </p>
+      )}
+
+      {confirmed.length > 0 && (
+        <Group title="Confirmed">
+          <ul className="flex flex-col gap-3">
+            {confirmed.map((item) => (
+              <Card key={item.id} ids={[item.id]} className="border border-line bg-white px-5 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[17px] font-semibold text-ink">{item.label}</span>
+                  <Pill tone="confirmed">Confirmed</Pill>
+                </div>
+                <Quote item={item} />
+                <p className="text-[13px] text-muted">{checksLine(item, result.meta.reviewStatus)}</p>
+              </Card>
+            ))}
+          </ul>
+        </Group>
+      )}
+
+      {unclear.length > 0 && (
+        <Group title="Unclear">
+          <ul className="flex flex-wrap gap-3">
+            {unclear.map((item) => (
+              <UnclearCard key={item.id} item={item} />
+            ))}
+          </ul>
+        </Group>
+      )}
+
+      {missing.length > 0 && (
+        <Group title="Missing" note="needed for this project, never mentioned">
+          <ul className="flex flex-col rounded-xl border border-dashed border-missing bg-white/60 px-2 py-1">
+            {missing.map((row) => (
+              <Card key={row.decision} ids={[`decision:${row.decision}`]} className="px-3 py-2.5">
+                <span className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-ink">{nameOf(row)}</span>
+                  <span className="text-sm text-muted">No client sentence</span>
+                </span>
+              </Card>
+            ))}
+          </ul>
+        </Group>
+      )}
+
+      {out.length > 0 && (
+        <Group title="Out of scope">
+          <ul className="flex flex-col gap-3">
+            {out.map((item) => (
+              <Card key={item.id} ids={[item.id]} className="border border-out-line bg-out-card px-5 py-4">
+                <span className="font-semibold text-out-fg line-through decoration-rust">{item.label}</span>
+                <Quote item={item} />
+                <p className="text-[13px] text-muted">{reasonLabels(item.reasons).join(" · ")}</p>
+              </Card>
+            ))}
+          </ul>
+        </Group>
+      )}
+
+      {dormant.length > 0 && (
+        <Group title="Dormant" note="not needed unless the project grows">
+          <ul className="flex flex-col gap-2">
+            {dormant.map((row) => (
+              <Card key={row.decision} ids={[`decision:${row.decision}`]} className="border border-dashed border-dormant px-5 py-2.5">
+                <span className="flex flex-wrap items-center justify-between gap-2 text-muted">
+                  <span className="font-medium">{nameOf(row)}</span>
+                  <span className="text-sm">{row.note && reasonLabel(row.note)}</span>
+                </span>
+              </Card>
+            ))}
+          </ul>
+        </Group>
+      )}
+
+      {corrected.length > 0 && (
+        <Group title="Corrected by the client">
+          <ul className="flex flex-col gap-3">
+            {corrected.map((item) => {
+              const later = item.supersededBy ? byId.get(item.supersededBy) : undefined;
+              return (
+                <Card key={item.id} ids={[item.id, ...(later ? [later.id] : [])]} className="border border-line bg-white px-5 py-4">
+                  <span className="font-semibold text-ink">{item.label}</span>
+                  <Quote item={item} struck />
+                  {later && (
+                    <p className="flex flex-wrap items-center gap-x-1 text-[15px] text-body">
+                      <span aria-hidden>→</span>
+                      <span className="sr-only">Replaced by</span>“{later.quote}”
+                      <SourceButton
+                        sourceKey={`item:${later.id}`}
+                        spans={spansOf(later)}
+                        targets={[later.id, item.id]}
+                        label={later.sentenceId}
+                        describe={later.label}
+                      />
+                    </p>
+                  )}
+                </Card>
+              );
+            })}
+          </ul>
+        </Group>
+      )}
+
+      {result.notUsed.length > 0 && (
+        <Group title="Not used in the brief">
+          <ul className="flex flex-col gap-3">
+            {result.notUsed.map((n) => {
+              const sentence = result.sentences.find((s) => s.id === n.sentenceId);
+              return (
+                <Card key={n.sentenceId} ids={[`sentence:${n.sentenceId}`]} className="border border-line bg-white px-5 py-4">
+                  <p className="flex flex-wrap items-center gap-x-1 text-[15px] text-ink">
+                    “{n.text}”
+                    <SourceButton
+                      sourceKey={`sentence:${n.sentenceId}`}
+                      spans={sentence ? [{ start: sentence.start, end: sentence.end }] : []}
+                      targets={[`sentence:${n.sentenceId}`]}
+                      label={n.sentenceId}
+                    />
+                  </p>
+                  <p className="text-[13px] text-muted">No requirement was taken from this sentence. Check it yourself.</p>
+                </Card>
+              );
+            })}
+          </ul>
+        </Group>
+      )}
+
+      {rejected.length > 0 && (
+        <details className="group rounded-xl border border-line bg-white px-5 py-1">
+          <summary className="flex min-h-11 cursor-pointer items-center font-display font-bold text-ink">
+            Rejected ({rejected.length})
+            <span className="ml-1 font-sans text-sm font-normal text-muted">· the model’s quote isn’t in the message</span>
+          </summary>
+          <ul className="flex flex-col gap-2 pb-3">
+            {rejected.map((item) => (
+              <li key={item.id} className="text-[15px] text-body">
+                <span className="font-medium text-ink">{item.label}</span> · “{item.quote}”{" "}
+                <span className="text-muted">· {reasonLabels(item.reasons).join(" · ")}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+const TAG_COLOUR = { High: "text-rust", Medium: "text-unclear-fg", Low: "text-muted" } as const;
+
+function QuestionRow({ q, result, dispatch }: { q: DocQuestion; result: AnalyzeResponse; dispatch: Dispatch }) {
+  const source = result.questions.find((x) => x.id === q.id);
+  const items = (source?.itemIds ?? []).map((id) => result.items.find((i) => i.id === id)).filter((i) => i !== undefined);
+  const sentenceIds = [...new Set([...items.map((i) => i.sentenceId), ...(source?.sentenceId ? [source.sentenceId] : [])])].sort(
+    (a, b) => Number(a.slice(1)) - Number(b.slice(1)),
+  );
+  const topic = source?.decision ? decisionName(source.decision, items[0]?.label) : source ? "Unused sentence" : null;
+  const tags = [q.priority?.toUpperCase(), topic?.toUpperCase(), q.userAdded ? "ADDED BY YOU" : undefined].filter(Boolean);
+  const targets = [
+    ...(source?.itemIds ?? []),
+    ...(source?.decision ? [`decision:${source.decision}`] : []),
+    ...(source?.sentenceId ? [`sentence:${source.sentenceId}`] : []),
+  ];
+  const colour = q.included && q.priority ? TAG_COLOUR[q.priority] : "text-muted";
+  const checkboxId = `include-${q.id}`;
+
+  return (
+    <li className="flex gap-1 border-b border-line-soft py-2 last:border-b-0">
+      <label htmlFor={checkboxId} className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
+        <input
+          id={checkboxId}
+          type="checkbox"
+          className="size-5 accent-teal"
+          checked={q.included}
+          aria-label={`Include in client message: ${q.text}`}
+          onChange={() => dispatch({ type: "toggleQuestion", id: q.id })}
+        />
+      </label>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <p className={`flex flex-wrap items-center gap-x-1 font-mono text-xs font-medium tracking-wide ${colour}`}>
+          {tags.join(" · ")}
+          {source && targets.length > 0 && (
+            <>
+              {sentenceIds.length > 0 && <span aria-hidden>·</span>}
+              <SourceButton
+                sourceKey={`question:${q.id}`}
+                spans={q.spans}
+                targets={targets}
+                label={sentenceIds.length ? sentenceIds.join(", ") : "Show"}
+                describe={`question “${q.text}”`}
+              />
+            </>
+          )}
+        </p>
+        <div className={q.included ? "text-[16px] text-ink" : "text-[16px] text-muted"}>
+          <EditableText
+            value={q.text}
+            label={`Edit question: ${q.text}`}
+            onSave={(text) => dispatch({ type: "editQuestion", id: q.id, text })}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {q.edited && <EditTag />}
+          <button
+            type="button"
+            className="inline-flex min-h-11 items-center rounded-md px-2 text-sm font-medium text-muted underline-offset-4 hover:text-ink hover:underline"
+            aria-label={`Remove question: ${q.text}`}
+            onClick={() => dispatch({ type: "removeQuestion", id: q.id })}
+          >
+            Remove
+          </button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function Questions({ doc, result, dispatch }: { doc: BriefDoc; result: AnalyzeResponse; dispatch: Dispatch }) {
+  const [adding, setAdding] = useState(false);
+  const included = doc.questions.filter((q) => q.included).length;
+  return (
+    <section aria-labelledby="questions-heading" className="flex min-w-0 flex-col gap-3">
+      <h2 id="questions-heading" className={`${monoLabel} text-muted`}>
+        03 / Client questions
+      </h2>
+      <div className="flex flex-col gap-3 rounded-xl border border-line bg-white p-4">
+        <p className="text-sm text-muted">Ticked questions go into the client message. Click a source to see the words it’s about.</p>
+        {doc.questions.length === 0 ? (
+          <p className="text-body">No questions: the client covered everything.</p>
+        ) : (
+          <ul className="flex flex-col">
+            {doc.questions.map((q) => (
+              <QuestionRow key={q.id} q={q} result={result} dispatch={dispatch} />
+            ))}
+          </ul>
+        )}
+        {adding ? (
+          <AddForm
+            label="New question"
+            button="Add"
+            placeholder="Type a question for the client…"
+            autoFocus
+            onAdd={(text) => {
+              dispatch({ type: "addQuestion", text });
+              setAdding(false);
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg border border-dashed border-missing font-medium text-ink hover:bg-field"
+            onClick={() => setAdding(true)}
+          >
+            + Add question
+          </button>
+        )}
+        <CopyButton
+          primary
+          label={`Copy client message (${included})`}
+          getText={() => clientMessage(doc)}
+        />
+      </div>
+    </section>
+  );
+}
+
+function Score({ value, caption, tip, tone }: { value: string; caption: string; tip: string; tone: string }) {
+  const [name, ...rest] = caption.split(" · ");
+  return (
+    <div className="flex items-center gap-3">
+      <span className={`font-display text-[44px] leading-none font-extrabold ${tone}`}>{value}</span>
+      <span className="flex items-center text-sm text-body">
+        <span>
+          <span className="font-semibold text-ink">{name}</span>
+          <br />
+          {rest.join(" · ")}
+        </span>
+        <InfoTip label={`About ${name}`}>{tip}</InfoTip>
+      </span>
+    </div>
+  );
+}
+
+export function ReviewScreen({ result, doc, dispatch }: { result: AnalyzeResponse; doc: BriefDoc; dispatch: Dispatch }) {
+  const count = (status: BriefItem["status"]) => result.items.filter((i) => i.status === status).length;
+  const missing = result.checklist.filter((r) => r.state === "Missing").length;
+  const review = result.meta.reviewStatus;
+  const wavy = wavySpans(result.sentences, result.vagueTerms, result.items);
+  const { coverage, resolution } = result;
+
+  return (
+    <div className="flex flex-col gap-8">
+      <section aria-label="Summary" className="flex flex-col gap-4 border-b border-line pb-6">
+        <div className="flex flex-wrap items-center gap-x-10 gap-y-4">
+          <Score
+            value={`${coverage.num}/${coverage.den}`}
+            caption="Coverage · decisions the client addressed"
+            tip="Decisions this project needs that the client mentioned at all, settled or still unclear."
+            tone="text-teal"
+          />
+          <Score
+            value={`${resolution.num}/${resolution.den}`}
+            caption="Resolution · decisions fully settled"
+            tip="Decisions this project needs that the client settled clearly. Unclear ones don’t count."
+            tone="text-ink"
+          />
+          <ul aria-label="Item counts" className="flex flex-wrap gap-2">
+            <li><Pill tone="confirmed">{count("Confirmed")} Confirmed</Pill></li>
+            <li><Pill tone="unclear">{count("Unclear")} Unclear</Pill></li>
+            <li><Pill tone="missing">{missing} Missing</Pill></li>
+            <li><Pill tone="out">{count("OutOfScope")} Out of scope</Pill></li>
+          </ul>
+        </div>
+        <p className="text-sm text-body">
+          <strong className="font-semibold text-ink">Confirmed</strong> means stated in the client’s message and passed the
+          evidence checks. It is not yet signed off by the client.
+        </p>
+        {review === "disabled" && (
+          <p role="status" className="rounded-lg border border-line bg-white px-4 py-3 text-sm text-body">
+            AI review is off: Confirmed items haven’t been double-checked.
+          </p>
+        )}
+        {(review === "failed" || review === "skipped_retry") && (
+          <p role="status" className="rounded-lg border border-unclear-line bg-unclear-bg px-4 py-3 text-sm text-unclear-fg">
+            AI review didn’t run; confirmed items are marked Unclear until you check them.
+          </p>
+        )}
+      </section>
+
+      <SourceProvider>
+        <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)_minmax(0,1.1fr)] xl:gap-7">
+          <div className="min-w-0 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:self-start xl:overflow-auto">
+            <SourcePanel sentences={result.sentences} wavy={wavy} />
+          </div>
+          <Trace result={result} />
+          <Questions doc={doc} result={result} dispatch={dispatch} />
+        </div>
+      </SourceProvider>
+
+      <p className="border-t border-line pt-4 font-mono text-xs text-muted">
+        Model: {result.meta.model} · {result.meta.ms} ms · AI review: {REVIEW_STATUS_NAMES[review]}
+        {result.meta.reviewMs !== null && ` (${result.meta.reviewMs} ms)`}
+      </p>
+    </div>
+  );
+}

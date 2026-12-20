@@ -83,7 +83,7 @@ const STRONG_NEGATIVE = [
   /\bwill\s+not\b/i,
 ];
 const WEAK_NEGATIVE = /\bnot\s+(a\s+priority|important|essential|sure|necessarily)\b/i;
-const TENTATIVE = /\b(maybe|might|possibly|perhaps|could|later|eventually|if\s+possible)\b/i;
+export const TENTATIVE = /\b(maybe|might|possibly|perhaps|could|later|eventually|if\s+possible)\b/i;
 const CONDITIONAL = /\b(if|once|after|when|unless)\b/i;
 const CONDITIONAL_START = /^(if|once|after|when|unless)\b/i;
 const MILESTONE = /\b(once|after|when)\b.*\b(launch|launches|goes\s+live|site\s+is\s+live)\b/i;

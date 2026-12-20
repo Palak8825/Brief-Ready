@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { segmentSentence, sentenceHit } from "./highlight";
+import { segmentMarked, segmentSentence, sentenceHit, wavySpans } from "./highlight";
 import { splitSentences } from "./sentences";
 
 const TEXT = "We need a modern website.  We don\u2019t want  online payments, we\u2019ll take cash.";
@@ -38,5 +38,41 @@ describe("sentenceHit", () => {
     const spans = [spanOf("cash")];
     expect(sentenceHit(S1, spans)).toBe(false);
     expect(sentenceHit(S2, spans)).toBe(true);
+  });
+});
+
+describe("segmentMarked and wavySpans", () => {
+  const BAKERY = "We need a modern website for our bakery ASAP. Maybe a blog later.";
+  const sentences = splitSentences(BAKERY);
+  const at = (quote: string) => {
+    const start = BAKERY.indexOf(quote);
+    return { start, end: start + quote.length };
+  };
+
+  it("underlines verified vague terms in their own sentence", () => {
+    const spans = wavySpans(sentences, [{ term: "modern", sentenceId: "S1" }, { term: "asap", sentenceId: "S1" }], []);
+    expect(spans.map((s) => BAKERY.slice(s.start, s.end))).toEqual(["modern", "ASAP"]);
+  });
+
+  it("underlines tentative words only inside items lowered for tentative wording", () => {
+    const blog = { reasons: ["tentative wording"], clauseOffsets: at("Maybe a blog later") };
+    const other = { reasons: ["stated as required"], clauseOffsets: at("We need a modern website for our bakery ASAP") };
+    const spans = wavySpans(sentences, [], [blog, other]);
+    expect(spans.map((s) => BAKERY.slice(s.start, s.end))).toEqual(["Maybe", "later"]);
+  });
+
+  it("splits at both kinds of mark and keeps the exact text", () => {
+    const [S1] = sentences;
+    const segments = segmentMarked(S1, [at("a modern website")], [at("modern"), at("ASAP")]);
+    expect(segments).toEqual([
+      { text: "We need ", quote: false, wavy: false },
+      { text: "a ", quote: true, wavy: false },
+      { text: "modern", quote: true, wavy: true },
+      { text: " website", quote: true, wavy: false },
+      { text: " for our bakery ", quote: false, wavy: false },
+      { text: "ASAP", quote: false, wavy: true },
+      { text: ".", quote: false, wavy: false },
+    ]);
+    expect(segments.map((s) => s.text).join("")).toBe(S1.text);
   });
 });

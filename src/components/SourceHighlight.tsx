@@ -1,19 +1,24 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { monoLabel } from "@/components/ui";
 import type { Span } from "@/lib/clause";
-import { segmentSentence, sentenceHit } from "@/lib/highlight";
+import { segmentMarked, sentenceHit } from "@/lib/highlight";
 import type { Sentence } from "@/lib/sentences";
 
-/** What is highlighted in the Source panel; empty spans mean "nothing supports this". */
+/**
+ * What is highlighted: quote spans in the Source panel (empty = "nothing
+ * supports this") and the trace entries to outline (item ids, "decision:x").
+ */
 interface Highlight {
   key: string;
   spans: Span[];
+  targets: string[];
 }
 
 interface HighlightApi {
   active: Highlight | null;
-  toggle: (key: string, spans: Span[]) => void;
+  toggle: (next: Highlight) => void;
 }
 
 const HighlightContext = createContext<HighlightApi | null>(null);
@@ -22,6 +27,12 @@ function useHighlight(): HighlightApi {
   const api = useContext(HighlightContext);
   if (!api) throw new Error("SourceButton and SourcePanel need a SourceProvider");
   return api;
+}
+
+/** True when the active highlight points at this trace entry. */
+export function useIsTarget(...ids: string[]): boolean {
+  const { active } = useHighlight();
+  return !!active && ids.some((id) => active.targets.includes(id));
 }
 
 export function SourceProvider({ children }: { children: ReactNode }) {
@@ -45,32 +56,46 @@ export function SourceProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const toggle = (key: string, spans: Span[]) => setActive((cur) => (cur?.key === key ? null : { key, spans }));
+  const toggle = (next: Highlight) => setActive((cur) => (cur?.key === next.key ? null : next));
 
   return <HighlightContext.Provider value={{ active, toggle }}>{children}</HighlightContext.Provider>;
 }
 
-/** "S2" (or "No source"): shows where a line comes from in the Source panel. */
-export function SourceButton({ sourceKey, spans, label }: { sourceKey: string; spans: Span[]; label: string }) {
+/** "S2" (or "No source"): shows the client's words in the Source panel and outlines the trace entry. */
+export function SourceButton({
+  sourceKey,
+  spans,
+  label,
+  targets = [],
+  describe,
+}: {
+  sourceKey: string;
+  spans: Span[];
+  label: string;
+  targets?: string[];
+  /** What the button points at, for screen readers. */
+  describe?: string;
+}) {
   const { active, toggle } = useHighlight();
   const pressed = active?.key === sourceKey;
+  const what = describe ? ` for ${describe}` : "";
   return (
     <button
       type="button"
       data-source-trigger
       aria-pressed={pressed}
-      title={spans.length ? "Show the client's words" : "No client sentence supports this"}
-      className={`rounded border px-1 font-mono text-xs focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-600 ${
-        pressed ? "border-yellow-600 bg-yellow-200" : "text-gray-600"
+      aria-label={spans.length ? `Show the client's words${what} (${label})` : `No client sentence${what}`}
+      className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-2 font-mono text-[13px] font-medium ${
+        pressed ? "bg-teal text-white" : "text-teal hover:bg-source-active"
       }`}
-      onClick={() => toggle(sourceKey, spans)}
+      onClick={() => toggle({ key: sourceKey, spans, targets })}
     >
       {label}
     </button>
   );
 }
 
-export function SourcePanel({ sentences }: { sentences: readonly Sentence[] }) {
+export function SourcePanel({ sentences, wavy }: { sentences: readonly Sentence[]; wavy: readonly Span[] }) {
   const { active } = useHighlight();
   const firstMark = useRef<HTMLElement | null>(null);
 
@@ -83,36 +108,53 @@ export function SourcePanel({ sentences }: { sentences: readonly Sentence[] }) {
   const firstHitId = sentences.find((s) => sentenceHit(s, spans))?.id;
 
   return (
-    <aside
-      data-source-panel
-      aria-label="Source"
-      className="flex flex-col gap-2 self-start rounded border p-3 lg:sticky lg:top-4 lg:max-h-[90vh] lg:overflow-auto"
-    >
-      <h2 className="font-semibold">Source</h2>
-      <p aria-live="polite" className="text-sm text-gray-600">
-        {active && spans.length === 0 ? "No client sentence supports this" : ""}
+    <section data-source-panel aria-labelledby="source-heading" className="flex min-w-0 flex-col gap-3">
+      <h2 id="source-heading" className={`${monoLabel} text-muted`}>
+        01 / Source
+      </h2>
+      <div className="rounded-xl border border-line bg-white p-2">
+        <p aria-live="polite" className="px-3 pt-2 text-sm text-muted empty:hidden">
+          {active && spans.length === 0 ? "No client sentence supports this." : ""}
+        </p>
+        <ol className="flex flex-col">
+          {sentences.map((s) => {
+            const hit = sentenceHit(s, spans);
+            const segments = segmentMarked(s, spans, wavy);
+            const firstQuote = s.id === firstHitId ? segments.findIndex((seg) => seg.quote) : -1;
+            return (
+              <li
+                key={s.id}
+                className={`flex gap-3 rounded-lg px-3 py-3.5 text-[16px] leading-relaxed break-words ${hit ? "bg-source-active" : ""}`}
+              >
+                <span className={`shrink-0 font-mono text-[13px] leading-7 ${hit ? "font-medium text-teal" : "text-muted"}`}>
+                  {s.id}
+                </span>
+                <span className="min-w-0">
+                  {segments.map((seg, i) => {
+                    const cls = seg.wavy ? "wavy" : undefined;
+                    return seg.quote ? (
+                      <mark
+                        key={i}
+                        ref={i === firstQuote ? firstMark : undefined}
+                        className={`rounded-sm bg-mark px-0.5 text-ink ${cls ?? ""}`}
+                      >
+                        {seg.text}
+                      </mark>
+                    ) : (
+                      <span key={i} className={cls}>
+                        {seg.text}
+                      </span>
+                    );
+                  })}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+      <p className="text-sm leading-relaxed text-muted">
+        Click any item to see the exact words it came from. Wavy lines mark vague or tentative wording.
       </p>
-      <ol className="flex flex-col gap-1">
-        {sentences.map((s) => {
-          const hit = sentenceHit(s, spans);
-          const segments = segmentSentence(s, spans);
-          const firstQuote = s.id === firstHitId ? segments.findIndex((seg) => seg.quote) : -1;
-          return (
-            <li key={s.id} className={`rounded px-1 ${hit ? "bg-yellow-50" : ""}`}>
-              <span className="mr-2 font-mono text-sm text-gray-500">{s.id}</span>
-              {segments.map((seg, i) =>
-                seg.quote ? (
-                  <mark key={i} ref={i === firstQuote ? firstMark : undefined} className="rounded bg-yellow-300 px-0.5">
-                    {seg.text}
-                  </mark>
-                ) : (
-                  <span key={i}>{seg.text}</span>
-                ),
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </aside>
+    </section>
   );
 }

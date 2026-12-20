@@ -127,3 +127,12 @@ export function primaryReason(codes: readonly string[]): string | null {
 export function humanDetail(detail: string): string {
   return reasonLabels(detail.split("; ")).join("; ");
 }
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2027-01-15" → "15 Jan 2027"; anything else is returned as it is. */
+export function formatIsoDate(iso: string): string {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m || +m[2] < 1 || +m[2] > 12) return iso;
+  return `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}`;
+}
