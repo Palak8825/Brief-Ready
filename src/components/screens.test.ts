@@ -321,6 +321,23 @@ describe("client reply (2E)", () => {
     expect(text).not.toMatch(/\bAccept\b/);
   });
 
+  it("a resolved row stacks label, quote + source and status below 640px, one row from sm up", async () => {
+    const { a, state } = await matched("15 January works for us.", [{ questionId: "launch_date", sentenceId: "R1", quote: "15 January works for us" }]);
+    const rejected = applyReplyAction(state, a, { type: "reject", id: "P1" });
+    const effective = withReplies(a, rejected);
+    const html = renderToStaticMarkup(createElement(ReviewScreen, {
+      result: effective, doc: buildBriefDoc(effective, EMPTY_EDITS), dispatch: () => {},
+      reply: { replies: rejected, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
+    }));
+    const row = html.match(/<li data-resolved-row="true" class="([^"]+)">(.*?)<\/li>/);
+    expect(row).not.toBeNull();
+    const classes = row![1].split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["flex", "flex-col", "sm:flex-row", "sm:items-center"]));
+    expect(classes).not.toContain("flex-wrap"); // wrapping only from sm up
+    // Children in order: label, quote + source, status.
+    expect(textOf(row![2]).trim()).toBe("LAUNCH DATE “15 January works for us” R1 Rejected · the brief is unchanged");
+  });
+
   it("counts waiting updates in the singular and the plural", async () => {
     const one = await matched("15 January works for us.", [{ questionId: "launch_date", sentenceId: "R1", quote: "15 January works for us" }]);
     const oneText = review(one.a, one.state);

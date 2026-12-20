@@ -110,9 +110,13 @@ function ProposalCard({
 
   if (p.state !== "pending") {
     return (
-      <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-line bg-white px-5 py-3 text-sm">
+      // Narrow screens (<640px): label, quote + source and status stack; wider: one row.
+      <li
+        data-resolved-row
+        className="flex flex-col gap-1 rounded-xl border border-line bg-white px-5 py-3 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3"
+      >
         <span className="font-mono text-xs font-medium tracking-wide text-muted">{topic.toUpperCase()}</span>
-        <span className="min-w-0 flex-1 text-body">
+        <span className="min-w-0 break-words text-body sm:flex-1">
           “{p.quote}” <span className="font-mono text-xs text-teal">{p.sentenceId}</span>
         </span>
         <span className="font-medium text-ink">{DECIDED_TEXT[p.state]}</span>
