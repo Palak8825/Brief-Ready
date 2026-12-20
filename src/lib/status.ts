@@ -1,0 +1,287 @@
+import * as chrono from "chrono-node";
+import { detectSignals, expandToClause, type ClauseSignals, type Span } from "./clause";
+import type { Decision, Modality, VagueTerm } from "./schema";
+import type { Sentence } from "./sentences";
+import type { RejectedCandidate, VerifiedCandidate } from "./verifyQuote";
+
+/**
+ * The Evidence Lock: code assigns every status from the wording of the quoted
+ * clause. The model's modality can only lower a status, never raise it.
+ */
+
+export type ItemStatus = "Confirmed" | "Unclear" | "OutOfScope" | "Rejected";
+
+export interface BriefItem {
+  id: string;
+  label: string;
+  /** "project" only on Rejected items; verified project items go to ProjectOverview. */
+  decision: Decision;
+  /** What the model said. Null for items code derived from a vague term. */
+  modality: Modality | null;
+  status: ItemStatus;
+  reasons: string[];
+  sentenceId: string;
+  /** Request text at `offsets` (the model's quote for Rejected items). */
+  quote: string;
+  clause: string | null;
+  /** Offsets into the original request. Null for Rejected items. */
+  offsets: Span | null;
+  clauseOffsets: Span | null;
+  /** YYYY-MM-DD, launch_date items only. */
+  parsedDate?: string;
+  /** Ids of items this one conflicts with. */
+  conflictsWith?: string[];
+  /** The project item a vague-term item was derived from. */
+  derivedFrom?: string;
+}
+
+export interface ProjectOverview {
+  id: string;
+  label: string;
+  sentenceId: string;
+  quote: string;
+  clause: string;
+  offsets: Span;
+  clauseOffsets: Span;
+}
+
+export interface StatusInput {
+  request: string;
+  sentences: readonly Sentence[];
+  verified: readonly VerifiedCandidate[];
+  rejected: readonly RejectedCandidate[];
+  vagueTerms: readonly VagueTerm[];
+  /** "Today", for resolving dates like "15 January". */
+  referenceDate: Date;
+}
+
+export interface StatusResult {
+  project: ProjectOverview[];
+  items: BriefItem[];
+}
+
+const REJECTION_TEXT: Record<RejectedCandidate["reason"], string> = {
+  sentence_not_found: "sentence not found",
+  quote_not_in_sentence: "quote not in sentence",
+};
+
+/** Vague words in the project statement that become their own Unclear items. */
+const PROJECT_VAGUE_DECISIONS: Record<string, Decision> = {
+  modern: "visual_style",
+  asap: "launch_date",
+  soon: "launch_date",
+  quickly: "launch_date",
+};
+
+const DECISION_LABEL: Record<string, string> = {
+  visual_style: "Visual style",
+  launch_date: "Launch date",
+};
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Every case-insensitive, whole-word occurrence of `term` in `text`. */
+function findTerm(text: string, term: string): Span[] {
+  const trimmed = term.trim();
+  if (!trimmed) return [];
+  const pre = /^\w/.test(trimmed) ? "\\b" : "";
+  const post = /\w$/.test(trimmed) ? "\\b" : "";
+  const re = new RegExp(`${pre}${escapeRegExp(trimmed)}${post}`, "gi");
+  return [...text.matchAll(re)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+}
+
+/** A date with a certain day (or weekday) and month, as YYYY-MM-DD. */
+export function parseConcreteDate(text: string, referenceDate: Date): string | null {
+  for (const result of chrono.parse(text, referenceDate, { forwardDate: true })) {
+    const c = result.start;
+    if (!c.isCertain("month") && !c.isCertain("weekday")) continue;
+    if (!c.isCertain("day") && !c.isCertain("weekday")) continue;
+    const pad = (n: number | null) => String(n ?? 0).padStart(2, "0");
+    return `${c.get("year")}-${pad(c.get("month"))}-${pad(c.get("day"))}`;
+  }
+  return null;
+}
+
+interface Evaluated {
+  status: Exclude<ItemStatus, "Rejected">;
+  reasons: string[];
+  parsedDate?: string;
+}
+
+/** Rules b–h, in order. */
+function evaluate(
+  decision: Decision,
+  modality: Modality,
+  signals: ClauseSignals,
+  clause: string,
+  vagueInClause: readonly string[],
+  referenceDate: Date,
+): Evaluated {
+  const reasons: string[] = [];
+  let unclear = false;
+  const lower = (reason: string) => {
+    unclear = true;
+    reasons.push(reason);
+  };
+
+  if (signals.strongNegative) {
+    if (modality === "excluded") return { status: "OutOfScope", reasons: ["explicit exclusion"] };
+    lower("negation in clause");
+  } else if (signals.weakNegative) {
+    lower("weak negative, not an exclusion");
+  } else if (signals.tentative) {
+    lower("tentative wording");
+  } else if (signals.conditional) {
+    if (signals.milestoneTrigger) reasons.push("milestone condition");
+    else lower("conditional");
+  } else if (modality === "required" || modality === "preferred") {
+    reasons.push(`stated as ${modality}`);
+  } else {
+    // No wording supports a firmer status than the model's own flag.
+    lower(`model marked ${modality}, no supporting wording`);
+  }
+
+  for (const term of vagueInClause) lower(`vague: "${term}"`);
+
+  let parsedDate: string | undefined;
+  if (decision === "launch_date") {
+    parsedDate = parseConcreteDate(clause, referenceDate) ?? undefined;
+    if (!parsedDate) lower("no concrete date");
+  }
+
+  return { status: unclear ? "Unclear" : "Confirmed", reasons, ...(parsedDate && { parsedDate }) };
+}
+
+const STOP_WORDS = new Set(
+  (
+    "a an the and or but to for of at on in by with from as it its this that these those " +
+    "we i you they our us my your their me be is are was will ll would should could can " +
+    "do don doesn not no never without won t s want need needs add have has like please " +
+    "also just only some any all site website page customers customer able"
+  ).split(" "),
+);
+
+function contentWords(text: string): Set<string> {
+  const words = text
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter((w) => w && !STOP_WORDS.has(w))
+    .map((w) => (w.length > 3 && w.endsWith("s") ? w.slice(0, -1) : w));
+  return new Set(words);
+}
+
+/**
+ * A positive item asks for the same thing an OutOfScope item excludes when at
+ * least half of the excluded clause's content words appear in it.
+ */
+function asksForSameThing(excluded: BriefItem, positive: BriefItem): boolean {
+  const excludedWords = contentWords(excluded.clause ?? excluded.quote);
+  if (excludedWords.size === 0) return false;
+  const positiveWords = contentWords(positive.clause ?? positive.quote);
+  let shared = 0;
+  for (const w of excludedWords) if (positiveWords.has(w)) shared++;
+  return shared * 2 >= excludedWords.size;
+}
+
+function markConflicts(items: BriefItem[]): void {
+  for (const excluded of items.filter((i) => i.status === "OutOfScope")) {
+    const positives = items.filter(
+      (i) =>
+        i.decision === excluded.decision &&
+        (i.status === "Confirmed" || i.status === "Unclear") &&
+        asksForSameThing(excluded, i),
+    );
+    for (const positive of positives) {
+      positive.status = "Unclear";
+      if (!positive.reasons.includes("conflicting statements")) positive.reasons.push("conflicting statements");
+      positive.conflictsWith = [...(positive.conflictsWith ?? []), excluded.id];
+      excluded.conflictsWith = [...(excluded.conflictsWith ?? []), positive.id];
+    }
+  }
+}
+
+export function assignStatuses(input: StatusInput): StatusResult {
+  const { request, sentences, verified, rejected, vagueTerms, referenceDate } = input;
+  const project: ProjectOverview[] = [];
+  const items: BriefItem[] = [];
+  const derived: BriefItem[] = [];
+  let nextId = 1;
+  const newId = () => `I${nextId++}`;
+
+  for (const c of verified) {
+    const id = newId();
+    const sentence = sentences.find((s) => s.id === c.sentenceId);
+    if (!sentence) continue; // verified implies the sentence exists
+
+    const match = expandToClause(sentence.text, c.start - sentence.start, c.end - sentence.start);
+    const clauseOffsets = { start: sentence.start + match.start, end: sentence.start + match.end };
+    const clause = request.slice(clauseOffsets.start, clauseOffsets.end);
+    const offsets = { start: c.start, end: c.end };
+    const vagueHere = vagueTerms
+      .filter((t) => t.sentenceId === c.sentenceId && findTerm(clause, t.term).length > 0)
+      .map((t) => t.term);
+
+    if (c.decision === "project") {
+      project.push({ id, label: c.label, sentenceId: c.sentenceId, quote: c.matchedText, clause, offsets, clauseOffsets });
+      for (const term of vagueHere) {
+        const decision = PROJECT_VAGUE_DECISIONS[term.trim().toLowerCase()];
+        const at = findTerm(clause, term)[0];
+        if (!decision || !at) continue;
+        const termOffsets = { start: clauseOffsets.start + at.start, end: clauseOffsets.start + at.end };
+        derived.push({
+          id: "",
+          label: `${DECISION_LABEL[decision]}: "${request.slice(termOffsets.start, termOffsets.end)}"`,
+          decision,
+          modality: null,
+          status: "Unclear",
+          reasons: [`vague: "${term}"`],
+          sentenceId: c.sentenceId,
+          quote: request.slice(termOffsets.start, termOffsets.end),
+          clause,
+          offsets: termOffsets,
+          clauseOffsets,
+          derivedFrom: id,
+        });
+      }
+      continue;
+    }
+
+    const signals = detectSignals(sentence.text, match);
+    const result = evaluate(c.decision, c.modality, signals, clause, vagueHere, referenceDate);
+    items.push({
+      id,
+      label: c.label,
+      decision: c.decision,
+      modality: c.modality,
+      ...result,
+      sentenceId: c.sentenceId,
+      quote: c.matchedText,
+      clause,
+      offsets,
+      clauseOffsets,
+    });
+  }
+
+  for (const c of rejected) {
+    items.push({
+      id: newId(),
+      label: c.label,
+      decision: c.decision,
+      modality: c.modality,
+      status: "Rejected",
+      reasons: [REJECTION_TEXT[c.reason]],
+      sentenceId: c.sentenceId,
+      quote: c.quote,
+      clause: null,
+      offsets: null,
+      clauseOffsets: null,
+    });
+  }
+
+  for (const d of derived) items.push({ ...d, id: newId() });
+
+  markConflicts(items);
+  return { project, items };
+}
