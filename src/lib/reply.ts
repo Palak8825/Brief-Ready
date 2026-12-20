@@ -105,7 +105,7 @@ export interface MatchResult {
   /** Ids of the questions sent that no verified match answers. */
   unanswered: string[];
   /** retries: transient-error retries (503, 429, timeout), 0 or 1. */
-  meta: { model: string; ms: number; retries: number };
+  meta: { model: string; ms: number; retries: number; cached?: boolean };
 }
 
 export interface MatchErrorResponse {

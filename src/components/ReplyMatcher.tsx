@@ -220,6 +220,7 @@ export function ReplyMatcher({
   onMatch,
   onAction,
   onOpenBrief,
+  sampleReply,
 }: {
   effective: AnalyzeResponse;
   replies: ReplyState;
@@ -228,6 +229,8 @@ export function ReplyMatcher({
   onFocusHandled: () => void;
   /** Switches to the Brief tab. */
   onOpenBrief?: () => void;
+  /** Only for the example request: fills the box with a sample client reply. */
+  sampleReply?: string;
   onMatch: (reply: string) => Promise<void>;
   onAction: (action: ReplyAction) => void;
 }) {
@@ -235,6 +238,8 @@ export function ReplyMatcher({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  // A second click before React re-renders the disabled button must not send a second request.
+  const matching = useRef(false);
   const length = text.trim().length;
   const canMatch = !loading && length >= MIN_REPLY_CHARS && text.length <= MAX_REPLY_CHARS;
   const pending = replies.proposals.filter((p) => p.state === "pending").length;
@@ -253,6 +258,8 @@ export function ReplyMatcher({
   }, [focusRequested, onFocusHandled]);
 
   async function match() {
+    if (matching.current) return;
+    matching.current = true;
     setLoading(true);
     setError(null);
     try {
@@ -261,6 +268,7 @@ export function ReplyMatcher({
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong, try again");
     } finally {
+      matching.current = false;
       setLoading(false);
     }
   }
@@ -309,9 +317,25 @@ export function ReplyMatcher({
           onChange={(e) => setText(e.target.value)}
         />
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <button type="button" className={btnPrimary} onClick={match} disabled={!canMatch}>
-            Match client reply <span aria-hidden>→</span>
-          </button>
+          <span className="flex flex-wrap gap-2">
+            <button type="button" className={btnPrimary} onClick={match} disabled={!canMatch}>
+              Match client reply <span aria-hidden>→</span>
+            </button>
+            {sampleReply && (
+              <button
+                type="button"
+                className={btnSecondary}
+                disabled={loading}
+                onClick={() => {
+                  setText(sampleReply);
+                  setError(null);
+                  box.current?.focus();
+                }}
+              >
+                Try a sample reply
+              </button>
+            )}
+          </span>
           <p id="reply-count" className="font-mono text-[13px] text-muted">
             {text.length} / {MAX_REPLY_CHARS}
           </p>

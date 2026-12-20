@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useMemo, useState } from "react";
+import { use, useEffect, useMemo, useRef, useState } from "react";
 import { browser } from "react-dom";
 import { AppHeader, projectName, type View } from "@/components/AppHeader";
 import { BriefScreen } from "@/components/BriefScreen";
@@ -9,6 +9,7 @@ import { ReviewScreen } from "@/components/ReviewScreen";
 import { activeStep, goToStep, type Step } from "@/lib/steps";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction } from "@/lib/brief-doc";
 import { browserStorage, clearDraft, loadDraft, saveDraft } from "@/lib/draft";
+import { EXAMPLE_REQUEST, isExampleRequest, SAMPLE_REPLY } from "@/lib/example";
 import {
   addMatchResult,
   applyReplyAction,
@@ -22,9 +23,6 @@ import {
   type ReplyState,
 } from "@/lib/reply";
 import type { AnalyzeErrorResponse, AnalyzeResponse } from "@/lib/types";
-
-const EXAMPLE =
-  "We need a modern website for our bakery ASAP. Customers should be able to order cakes online for pickup. Maybe a blog later. We don't want online payments, we'll take cash at the counter.";
 
 async function requestAnalysis(text: string): Promise<AnalyzeResponse> {
   const res = await fetch("/api/analyze", {
@@ -86,7 +84,12 @@ export default function BriefApp() {
   const effective = useMemo(() => (result ? withReplies(result, replies) : null), [result, replies]);
   const doc = useMemo(() => (effective ? buildBriefDoc(effective, edits) : null), [effective, edits]);
 
+  // A second click before React re-renders the disabled button must not send a second request.
+  const analyzing = useRef(false);
+
   async function analyze() {
+    if (analyzing.current) return;
+    analyzing.current = true;
     setLoading(true);
     setError(null);
     try {
@@ -102,6 +105,7 @@ export default function BriefApp() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong, try again");
     } finally {
+      analyzing.current = false;
       setLoading(false);
     }
   }
@@ -152,7 +156,7 @@ export default function BriefApp() {
       <InputScreen
         text={text}
         onTextChange={setText}
-        onExample={() => setText(EXAMPLE)}
+        onExample={() => setText(EXAMPLE_REQUEST)}
         onAnalyze={analyze}
         loading={loading}
         error={error}
@@ -195,6 +199,7 @@ export default function BriefApp() {
                 onMatchReply: matchClientReply,
                 onReplyAction: replyAction,
                 onOpenBrief: () => showView("brief"),
+                sampleReply: isExampleRequest(text) ? SAMPLE_REPLY : undefined,
               }}
               progress={{ active: step, onStep, onMessageCopied: () => setMessageCopied(true) }}
             />

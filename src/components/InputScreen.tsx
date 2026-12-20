@@ -116,6 +116,9 @@ export function InputScreen({
                 </button>
               </div>
             </div>
+            <p className="-mt-2 text-sm text-muted sm:text-right">
+              See a real client message turned into a brief in about 3 seconds.
+            </p>
             {loading && <LoadingStage />}
             <p id="request-privacy" className="border-t border-line-soft pt-4 text-sm leading-relaxed text-muted">
               Your text is sent to Google Gemini (free tier) for processing and may be used by Google to improve its

@@ -4,6 +4,8 @@ import { CHECKLIST_DECISIONS } from "@/lib/checklist";
 import { createGeminiCall, DEFAULT_GEMINI_MODEL } from "@/lib/gemini";
 import { MAX_REPLY_CHARS, MIN_REPLY_CHARS, type MatchErrorResponse, type MatchResult } from "@/lib/reply";
 import { geminiMatchSchema, MATCH_INSTRUCTION, matchReply } from "@/lib/reply-match";
+import { PROMPT_VERSION } from "@/lib/prompt-version";
+import { cacheKey, ResultCache } from "@/lib/result-cache";
 
 // One model call, plus one retry on 503/429/timeout, inside MATCH_BUDGET_MS (27s).
 export const maxDuration = 30;
@@ -39,6 +41,9 @@ const bodySchema = z.object({
   firstSentence: z.number().int().min(1).max(10_000).default(1),
 });
 
+/** Identical reply + brief state within 24h: the same result without a model call (per server instance). */
+const cache = new ResultCache<MatchResult>();
+
 function errorResponse(status: number, error: string): Response {
   return Response.json({ error } satisfies MatchErrorResponse, { status });
 }
@@ -61,8 +66,19 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     const { reply, questions, firstSentence } = parsed.data;
-    const result = await matchReply(reply, questions, call, model, firstSentence);
-    return Response.json(result satisfies MatchResult);
+    const now = new Date();
+    const key = cacheKey({
+      kind: "match",
+      reply,
+      model,
+      promptVersion: PROMPT_VERSION,
+      // The brief's state: the open questions and settled decisions with their evidence.
+      brief: cacheKey({ questions, firstSentence }),
+      day: now.toISOString().slice(0, 10),
+    });
+    const { value, cached } = await cache.getOrCompute(key, () => matchReply(reply, questions, call, model, firstSentence, now));
+    const result: MatchResult = cached ? { ...value, meta: { ...value.meta, cached: true } } : value;
+    return Response.json(result);
   } catch (error) {
     const publicError = toPublicError(error);
     // Log only the error's message: no reply text, no key, no stack.

@@ -499,6 +499,8 @@ export interface ReplyProps {
   onReplyAction: (action: ReplyAction) => void;
   /** Switches to the Brief tab. */
   onOpenBrief?: () => void;
+  /** Set only while the request is exactly the example: offered as "Try a sample reply". */
+  sampleReply?: string;
 }
 
 /** The step bar's state and what a click on a step does. */
@@ -579,6 +581,7 @@ export function ReviewScreen({
             onMatch={reply.onMatchReply}
             onAction={reply.onReplyAction}
             onOpenBrief={reply.onOpenBrief}
+            sampleReply={reply.sampleReply}
           />
         )}
 
@@ -591,7 +594,8 @@ export function ReviewScreen({
         </div>
 
         <p className="border-t border-line pt-4 font-mono text-xs text-muted">
-          Model: {result.meta.model} · {result.meta.ms} ms{result.meta.retries ? ` (${retryCount(result.meta.retries)})` : ""} · AI
+          Model: {result.meta.model} · {result.meta.ms} ms{result.meta.retries ? ` (${retryCount(result.meta.retries)})` : ""}
+          {result.meta.cached && " · cached"} · AI
           review: {REVIEW_STATUS_NAMES[review]}
           {result.meta.reviewMs !== null &&
             ` (${result.meta.reviewMs} ms${result.meta.reviewRetries ? `, ${retryCount(result.meta.reviewRetries)}` : ""})`}

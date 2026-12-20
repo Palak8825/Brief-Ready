@@ -15,6 +15,8 @@ export interface AnalyzeResponse extends Brief {
     /** Transient-error retries (503, 429, timeout). Absent in results saved before retries existed. */
     retries?: number;
     reviewRetries?: number;
+    /** Served from the server's result cache: no model call was made. */
+    cached?: boolean;
   };
 }
 

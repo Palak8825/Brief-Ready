@@ -3,6 +3,8 @@ import { analyzeRequest, toPublicError } from "@/lib/analyze";
 import { createGeminiCall, DEFAULT_GEMINI_MODEL } from "@/lib/gemini";
 import { geminiReviewSchema, REVIEW_INSTRUCTION } from "@/lib/review";
 import { MAX_REQUEST_CHARS, MIN_REQUEST_CHARS } from "@/lib/limits";
+import { PROMPT_VERSION } from "@/lib/prompt-version";
+import { cacheKey, ResultCache } from "@/lib/result-cache";
 import type { AnalyzeErrorResponse, AnalyzeResponse } from "@/lib/types";
 
 // Extraction (with one retry on invalid output) and the review, each with one retry on
@@ -17,6 +19,12 @@ const bodySchema = z.object({
       error: `Text must be at least ${MIN_REQUEST_CHARS} characters`,
     }),
 });
+
+/** Identical requests within 24h get the same result without a model call (per server instance). */
+const cache = new ResultCache<AnalyzeResponse>();
+
+/** Only results the AI review fully ran on are kept: a failed review is never served again. */
+const worthKeeping = (r: AnalyzeResponse) => r.meta.reviewStatus !== "failed" && r.meta.reviewStatus !== "skipped_retry";
 
 function errorResponse(status: number, error: string): Response {
   return Response.json({ error } satisfies AnalyzeErrorResponse, { status });
@@ -44,8 +52,23 @@ export async function POST(request: Request): Promise<Response> {
     : null;
 
   try {
-    const result = await analyzeRequest(parsed.data.text, createGeminiCall(apiKey, model), model, new Date(), review);
-    return Response.json(result satisfies AnalyzeResponse);
+    const now = new Date();
+    const key = cacheKey({
+      kind: "analyze",
+      text: parsed.data.text,
+      model,
+      promptVersion: PROMPT_VERSION,
+      review: reviewEnabled,
+      // Relative dates ("next month") are read against the day of the analysis.
+      day: now.toISOString().slice(0, 10),
+    });
+    const { value, cached } = await cache.getOrCompute(
+      key,
+      () => analyzeRequest(parsed.data.text, createGeminiCall(apiKey, model), model, now, review),
+      worthKeeping,
+    );
+    const result: AnalyzeResponse = cached ? { ...value, meta: { ...value.meta, cached: true } } : value;
+    return Response.json(result);
   } catch (error) {
     const publicError = toPublicError(error);
     // Log only the error's name/message: no request text, no key, no stack.

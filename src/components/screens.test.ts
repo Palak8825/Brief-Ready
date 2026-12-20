@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { BriefScreen, copyText } from "@/components/BriefScreen";
 import { ReviewScreen, scoreTip } from "@/components/ReviewScreen";
 import { StepBar } from "@/components/StepBar";
+import { InputScreen } from "@/components/InputScreen";
+import { EXAMPLE_REQUEST, isExampleRequest, SAMPLE_REPLY } from "@/lib/example";
 import { buildBrief } from "@/lib/brief";
 import { applyEdit, buildBriefDoc, clientMessage, EMPTY_EDITS, type BriefEdits } from "@/lib/brief-doc";
 import { addMatchResult, applyReplyAction, EMPTY_REPLIES, matchContext, withReplies, type ReplyState } from "@/lib/reply";
@@ -116,6 +118,12 @@ describe("review screen", () => {
     }
   });
 
+  it("the timing line says cached for a result served from the server cache", () => {
+    const result = { ...analysis(), meta: { ...analysis().meta, cached: true } };
+    const text = textOf(renderToStaticMarkup(createElement(ReviewScreen, { result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {} })));
+    expect(text).toContain("Model: test-model · 3000 ms · cached · AI review: done (800 ms)");
+  });
+
   it("the timing line shows retries only when there were any", () => {
     expect(renderReview()).toContain("Model: test-model · 3000 ms · AI review: done (800 ms)");
     const result = { ...analysis(), meta: { ...analysis().meta, retries: 1, reviewRetries: 1 } };
@@ -136,6 +144,40 @@ describe("review screen", () => {
     const text = renderReview(edits);
     expect(text).toContain("When do you open?");
     expect(text).toContain("YOUR EDIT");
+  });
+});
+
+describe("example flow", () => {
+  const reviewWith = (sampleReply?: string) => {
+    const result = analysis();
+    return renderToStaticMarkup(createElement(ReviewScreen, {
+      result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {},
+      reply: { replies: EMPTY_REPLIES, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {}, sampleReply },
+    }));
+  };
+
+  it("the landing page keeps Try an example, with the one-line promise under it", () => {
+    const html = renderToStaticMarkup(createElement(InputScreen, {
+      text: "", onTextChange: () => {}, onExample: () => {}, onAnalyze: () => {}, loading: false, error: null,
+    }));
+    const text = textOf(html);
+    expect(text).toContain("Try an example");
+    expect(text.indexOf("See a real client message turned into a brief in about 3 seconds.")).toBeGreaterThan(text.indexOf("Try an example"));
+  });
+
+  it("'Try a sample reply' shows only for the exact example request", () => {
+    expect(isExampleRequest(EXAMPLE_REQUEST)).toBe(true);
+    for (const other of [EXAMPLE_REQUEST + " ", EXAMPLE_REQUEST.replace("ASAP", "soon"), EXAMPLE_REQUEST.toLowerCase(), "We need a website for our gym."]) {
+      expect(isExampleRequest(other)).toBe(false);
+    }
+    expect(textOf(reviewWith(isExampleRequest(EXAMPLE_REQUEST) ? SAMPLE_REPLY : undefined))).toContain("Try a sample reply");
+    expect(textOf(reviewWith(isExampleRequest("We need a website for our gym.") ? SAMPLE_REPLY : undefined))).not.toContain("Try a sample reply");
+  });
+
+  it("the sample reply is the fixed text from the brief for this milestone", () => {
+    expect(SAMPLE_REPLY).toBe(
+      "We'd like it live by 15 January. Orders can come on WhatsApp, my sister handles them. Pages: home, menu, contact. Something modern I guess. Actually we do want online payments after all. Yes, cash at the counter is right. Our cat is called Biscuit.",
+    );
   });
 });
 
