@@ -56,6 +56,8 @@ const ALWAYS_ACTIVE = new Set<ChecklistDecision>([
   "done_criteria",
 ]);
 const ORDERING_CHILDREN = new Set<ChecklistDecision>(["order_handling", "payment"]);
+/** Optional features: a plain "no" is a complete answer. */
+const OPTIONAL = new Set<ChecklistDecision>(["blog", "analytics", "other"]);
 
 const isPositive = (i: BriefItem) => i.status === "Confirmed" || i.status === "Unclear";
 
@@ -113,7 +115,10 @@ export function buildChecklist(items: readonly BriefItem[]): Checklist {
       rows.push({ decision, state: "Missing", itemIds });
     } else if (own.some((i) => i.status === "Confirmed")) {
       rows.push({ decision, state: "Settled", itemIds, ...(note && { note }) });
+    } else if (OPTIONAL.has(decision) && own.every((i) => i.status === "OutOfScope")) {
+      rows.push({ decision, state: "Settled", itemIds, note: "Not wanted" });
     } else {
+      // Core decisions: an exclusion without a Confirmed alternative leaves the question open.
       const onlyExcluded = own.every((i) => i.status === "OutOfScope");
       const unclearNote = onlyExcluded ? "Excluded, but no alternative stated." : note;
       rows.push({ decision, state: "Unclear", itemIds, ...(unclearNote && { note: unclearNote }) });

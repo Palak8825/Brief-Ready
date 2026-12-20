@@ -184,3 +184,47 @@ describe("edge cases", () => {
     expect(b.items[0]).toMatchObject({ status: "Unclear", reasons: ["negation in clause"] });
   });
 });
+
+describe("exclusion alone", () => {
+  const rowOf = (b: ReturnType<typeof brief>, decision: Decision) => b.checklist.find((r) => r.decision === decision);
+
+  it("an excluded blog alone → Settled, Not wanted, and counts towards resolution", () => {
+    const b = brief("We don't want a blog.", [["Blog", "blog", "excluded", "S1", "We don't want a blog"]]);
+    expect(b.items[0].status).toBe("OutOfScope");
+    expect(rowOf(b, "blog")).toMatchObject({ state: "Settled", note: "Not wanted" });
+    // 6 always-on (Missing) + blog (Settled) = 7 active.
+    expect(b.resolution).toEqual({ num: 1, den: 7 });
+    expect(b.coverage).toEqual({ num: 1, den: 7 });
+  });
+
+  it("an excluded analytics item alone → Settled, Not wanted", () => {
+    const b = brief("No analytics please.", [["Analytics", "analytics", "excluded", "S1", "No analytics"]]);
+    expect(rowOf(b, "analytics")).toMatchObject({ state: "Settled", note: "Not wanted" });
+  });
+
+  it("an excluded payment alone stays Unclear (core decision)", () => {
+    const b = brief("We don't want online payments.", [
+      ["Online payments", "payment", "excluded", "S1", "We don't want online payments"],
+    ]);
+    expect(b.items[0].status).toBe("OutOfScope");
+    expect(rowOf(b, "payment")).toMatchObject({ state: "Unclear", note: "Excluded, but no alternative stated." });
+  });
+
+  it("an excluded pages item alone stays Unclear (core decision)", () => {
+    const b = brief("No gallery page.", [["Gallery page", "pages", "excluded", "S1", "No gallery page"]]);
+    expect(rowOf(b, "pages")).toMatchObject({ state: "Unclear", note: "Excluded, but no alternative stated." });
+  });
+
+  it("an excluded blog plus a positive blog request → conflict, blog Unclear", () => {
+    const b = brief("Add a blog. We don't want a blog.", [
+      ["Blog", "blog", "required", "S1", "Add a blog"],
+      ["No blog", "blog", "excluded", "S2", "We don't want a blog"],
+    ]);
+    const [positive, excluded] = b.items;
+    expect(positive).toMatchObject({ status: "Unclear", conflictsWith: [excluded.id] });
+    expect(positive.reasons).toContain("conflicting statements");
+    expect(excluded).toMatchObject({ status: "OutOfScope", conflictsWith: [positive.id] });
+    expect(rowOf(b, "blog")?.state).toBe("Unclear");
+    expect(rowOf(b, "blog")?.note).toBeUndefined();
+  });
+});
