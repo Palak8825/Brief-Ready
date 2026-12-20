@@ -249,6 +249,19 @@ describe("settled decisions", () => {
     expect(ctx.find((q) => q.id === "D:launch_date")?.evidence.map((e) => e.sentenceId)).toEqual(["R1"]);
   });
 
+  it("a hedged answer ('I think', 'probably', 'I suppose', 'not sure') is Partial, never Clear", async () => {
+    for (const [reply, quote] of [
+      ["I think 15 January.", "I think 15 January"],
+      ["Probably 15 January.", "Probably 15 January"],
+      ["15 January, I suppose.", "15 January, I suppose"],
+      ["Not sure, maybe 15 January.", "Not sure, maybe 15 January"],
+    ]) {
+      const { result } = await run(BAKERY, reply, [m(LAUNCH, "R1", quote)]);
+      expect(result.proposals[0], reply).toMatchObject({ modelStatus: "Clear", status: "Partial" });
+      expect(result.proposals[0].reasons, reply).toContain("tentative wording");
+    }
+  });
+
   it("'after all' no longer makes a reply answer Partial", async () => {
     const payment = questionId(YOGA, "payment");
     const { result } = await run(YOGA, "We do want online payments after all.", [m(payment, "R1", "We do want online payments after all")]);

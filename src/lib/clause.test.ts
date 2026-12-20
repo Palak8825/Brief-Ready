@@ -84,6 +84,28 @@ describe("detectSignals", () => {
     expect(signals("Add a gallery if possible.", "gallery").tentative).toBe(true);
   });
 
+  it.each([
+    ["Something modern I guess.", "Something modern"],
+    ["I think we need a menu page.", "we need a menu page"],
+    ["We'll probably launch in March.", "launch in March"],
+    ["Cash only, I suppose.", "Cash only"],
+    ["We're not sure about a blog.", "a blog"],
+    ["I’m not sure about a blog.", "a blog"],
+  ])("reads the hedge in %j as tentative", (sentence, quote) => {
+    expect(signals(sentence, quote)).toMatchObject({ tentative: true, weakNegative: false, strongNegative: false });
+  });
+
+  it("a hedge clause only hedges its neighbour when it is nothing but the hedge", () => {
+    expect(signals("Something modern, I guess.", "Something modern").tentative).toBe(true);
+    expect(signals("Cash only, I think we also need a menu page.", "Cash only").tentative).toBe(false);
+  });
+
+  it("hedge words inside other words are not hedges", () => {
+    expect(signals("Thinking of a menu page.", "a menu page").tentative).toBe(false);
+    expect(signals("I thought about a menu page.", "a menu page").tentative).toBe(false);
+    expect(signals("Make sure it has a menu page.", "a menu page").tentative).toBe(false);
+  });
+
   it("picks up a condition from the neighbouring clause", () => {
     expect(signals("If budget allows, add a blog.", "add a blog")).toMatchObject({
       conditional: true,

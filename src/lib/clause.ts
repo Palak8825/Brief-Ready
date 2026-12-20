@@ -83,8 +83,12 @@ const STRONG_NEGATIVE = [
   /\bwon'?t\b/i,
   /\bwill\s+not\b/i,
 ];
-const WEAK_NEGATIVE = /\bnot\s+(a\s+priority|important|essential|sure|necessarily)\b/i;
-export const TENTATIVE = /\b(maybe|might|possibly|perhaps|could|later|eventually|if\s+possible)\b/i;
+const WEAK_NEGATIVE = /\bnot\s+(a\s+priority|important|essential|necessarily)\b/i;
+/** Includes hedges: "I guess", "I think", "I suppose", "probably", "not sure". */
+export const TENTATIVE =
+  /\b(maybe|might|possibly|perhaps|could|later|eventually|if\s+possible|probably|not\s+sure|i\s+(?:guess|think|suppose))\b/i;
+/** A clause that is nothing but a hedge ("…, I guess.") hedges the clause next to it. */
+const BARE_HEDGE = /^(?:i\s+(?:guess|think|suppose)|probably|maybe|perhaps|not\s+sure)\W*$/i;
 const CONDITIONAL = /\b(if|once|after|when|unless)\b/i;
 const CONDITIONAL_START = /^(if|once|after|when|unless)\b/i;
 const MILESTONE = /\b(once|after|when)\b.*\b(launch|launches|goes\s+live|site\s+is\s+live)\b/i;
@@ -107,16 +111,15 @@ export function detectSignals(sentence: string, clause: ClauseMatch): ClauseSign
   // "If budget allows, add a blog": the condition sits in the neighbouring clause.
   const spans = clauseSpans(sentence);
   const neighbours = clause.first === -1 ? [] : [spans[clause.first - 1], spans[clause.last + 1]];
-  const attached = neighbours
-    .filter((s): s is Span => s !== undefined)
-    .map((s) => masked.slice(s.start, s.end))
-    .filter((text) => CONDITIONAL_START.test(text));
+  const neighbourTexts = neighbours.filter((s): s is Span => s !== undefined).map((s) => masked.slice(s.start, s.end));
+  const attached = neighbourTexts.filter((text) => CONDITIONAL_START.test(text));
+  const hedged = neighbourTexts.some((text) => BARE_HEDGE.test(text));
 
   const conditionText = [own, ...attached].join(" ");
   return {
     strongNegative: STRONG_NEGATIVE.some((re) => re.test(own)),
     weakNegative: WEAK_NEGATIVE.test(own),
-    tentative: TENTATIVE.test(own),
+    tentative: TENTATIVE.test(own) || hedged,
     conditional: CONDITIONAL.test(own) || attached.length > 0,
     milestoneTrigger: MILESTONE.test(conditionText),
   };

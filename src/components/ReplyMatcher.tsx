@@ -133,7 +133,7 @@ function ProposalCard({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-mono text-xs font-medium tracking-wide text-muted">
-          {topic.toUpperCase()} · {p.questionId}
+          {topic.toUpperCase()} · {p.settled ? "ALREADY SETTLED" : p.questionId}
         </span>
         <Pill tone={STATUS_TONE[p.status]}>{p.status}</Pill>
       </div>

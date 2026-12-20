@@ -251,6 +251,8 @@ describe("client reply (2E)", () => {
     const result = await matchReply("Actually we do want online payments.", matchContext(a, () => undefined), call, "m", 1, new Date(2026, 11, 20));
     const text = review(a, addMatchResult(EMPTY_REPLIES, a, "Actually we do want online payments.", result));
     expect(text).toContain("Already settled: Payment");
+    expect(text).toContain("PAYMENT · ALREADY SETTLED");
+    expect(text).not.toContain("D:payment");
     expect(text).toContain("This contradicts what the client said earlier.");
     expect(text).toContain("Earlier “We don't want online payments” S4");
     expect(text).toContain("Reply “Actually we do want online payments” R1");
