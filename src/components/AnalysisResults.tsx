@@ -5,14 +5,22 @@ const GROUPS: { status: ItemStatus; title: string }[] = [
   { status: "Confirmed", title: "Confirmed" },
   { status: "Unclear", title: "Unclear" },
   { status: "OutOfScope", title: "Out of scope" },
+  { status: "Superseded", title: "Corrected by the client" },
   { status: "Rejected", title: "Rejected (quote not found)" },
 ];
 
 function ItemLine({ item, byId }: { item: BriefItem; byId: Map<string, BriefItem> }) {
   return (
     <li>
-      <strong>{item.label}</strong> · {item.decision} ·{" "}
-      <span className="font-mono text-sm">{item.sentenceId}</span> · “{item.quote}”
+      {item.status === "Superseded" ? <s>{item.label}</s> : <strong>{item.label}</strong>} · {item.decision} ·{" "}
+      <span className="font-mono text-sm">{item.sentenceId}</span> ·{" "}
+      {item.status === "Superseded" ? <s>“{item.quote}”</s> : <>“{item.quote}”</>}
+      {item.supersededBy && (
+        <span>
+          {" "}
+          → corrected by “{byId.get(item.supersededBy)?.quote}” ({byId.get(item.supersededBy)?.sentenceId})
+        </span>
+      )}
       {item.reasons.length > 0 && <em className="text-gray-600"> ({item.reasons.join("; ")})</em>}
       {item.parsedDate && <span> · date {item.parsedDate}</span>}
       {item.conflictsWith?.map((id) => (

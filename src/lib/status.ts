@@ -9,7 +9,8 @@ import type { RejectedCandidate, VerifiedCandidate } from "./verifyQuote";
  * clause. The model's modality can only lower a status, never raise it.
  */
 
-export type ItemStatus = "Confirmed" | "Unclear" | "OutOfScope" | "Rejected";
+/** Superseded: replaced by a later correction from the client; never counted. */
+export type ItemStatus = "Confirmed" | "Unclear" | "OutOfScope" | "Rejected" | "Superseded";
 
 export interface BriefItem {
   id: string;
@@ -35,6 +36,12 @@ export interface BriefItem {
   derivedFrom?: string;
   /** online_ordering and fulfilment items: how orders reach the customer, from the clause. */
   fulfilment?: FulfilmentMode[];
+  /** Superseded items: the later item that corrected this one. */
+  supersededBy?: string;
+  /** Superseded items: the marker in the correcting sentence, as written ("Actually"). */
+  correctionMarker?: string;
+  /** Items that corrected earlier ones: their ids. */
+  supersedes?: string[];
 }
 
 export type FulfilmentMode = "pickup" | "delivery";
@@ -234,6 +241,51 @@ function markConflicts(items: BriefItem[]): void {
   }
 }
 
+const CORRECTION_MARKER = /\b(actually|instead|scratch that|on second thought|change of plan|rather)\b/i;
+
+/** The correction marker in a sentence, as written, or null. */
+export function correctionMarker(sentence: string): string | null {
+  return CORRECTION_MARKER.exec(sentence)?.[0] ?? null;
+}
+
+/** Do two items on the same decision say different things? */
+function disagree(earlier: BriefItem, later: BriefItem, marker: string): boolean {
+  const earlierPositive = isPositiveRequest(earlier);
+  const laterPositive = isPositiveRequest(later);
+  if (earlierPositive && later.status === "OutOfScope") return true;
+  if (earlier.status === "OutOfScope" && laterPositive) return true;
+  if (!earlierPositive || !laterPositive) return false;
+  // Both ask for something: a correction only when the values differ.
+  if (earlier.parsedDate && later.parsedDate) return earlier.parsedDate !== later.parsedDate;
+  if (earlier.fulfilment && later.fulfilment) return earlier.fulfilment.join() !== later.fulfilment.join();
+  return marker.toLowerCase() === "instead";
+}
+
+/**
+ * Corrections v1: an item from a sentence with a correction marker supersedes
+ * an earlier item on the same decision that it disagrees with. Runs before
+ * conflict detection, so a corrected pair is never also a conflict.
+ */
+function applyCorrections(items: BriefItem[], sentences: readonly Sentence[]): void {
+  const position = new Map(sentences.map((s, i) => [s.id, i]));
+  const live = (i: BriefItem) => i.status !== "Rejected" && i.status !== "Superseded" && !i.derivedFrom;
+  for (const later of items) {
+    if (!live(later)) continue;
+    const marker = correctionMarker(sentences.find((s) => s.id === later.sentenceId)?.text ?? "");
+    if (!marker) continue;
+    for (const earlier of items) {
+      if (!live(earlier) || earlier.decision !== later.decision) continue;
+      if ((position.get(earlier.sentenceId) ?? 0) >= (position.get(later.sentenceId) ?? 0)) continue;
+      if (!disagree(earlier, later, marker)) continue;
+      earlier.status = "Superseded";
+      earlier.supersededBy = later.id;
+      earlier.correctionMarker = marker;
+      earlier.reasons.push(`corrected by the client in ${later.sentenceId}`);
+      later.supersedes = [...(later.supersedes ?? []), earlier.id];
+    }
+  }
+}
+
 export const STANDALONE_FULFILMENT_REASON = "fulfilment without online ordering, filed as other";
 
 /** Fulfilment only attaches to online ordering when an ordering item exists. */
@@ -337,6 +389,7 @@ export function assignStatuses(input: StatusInput): StatusResult {
   for (const d of derived) items.push({ ...d, id: newId() });
 
   fileStandaloneFulfilment(items);
+  applyCorrections(items, sentences);
   markConflicts(items);
   return { project, items };
 }

@@ -14,6 +14,7 @@ export type QuestionKind =
   | "launch_vague"
   | "launch_missing"
   | "conflict"
+  | "correction_confirm"
   | "fulfilment"
   | "order_handling"
   | "pages"
@@ -50,6 +51,7 @@ const KIND_RANK: readonly QuestionKind[] = [
   "order_handling",
   "pages",
   "payment",
+  "correction_confirm",
   "visual_vague",
   "visual_missing",
   "delivery_area",
@@ -110,6 +112,21 @@ function questionFor(
   const { decision, state } = row;
   const own = items.filter((i) => row.itemIds.includes(i.id));
   const base = { decision, itemIds: row.itemIds };
+
+  // A client correction replaces the conflict question with a gentle check.
+  const corrected = items.find(
+    (i) => i.status === "Superseded" && (i.decision === decision || (decision === "online_ordering" && i.decision === "fulfilment")),
+  );
+  const correction = corrected && byId.get(corrected.supersededBy ?? "");
+  if (correction && corrected) {
+    return {
+      ...base,
+      kind: "correction_confirm",
+      priority: "Medium",
+      text: `Just to confirm: ${correction.quote}?`,
+      itemIds: [correction.id, corrected.id],
+    };
+  }
 
   if (state === "Settled") {
     if (decision === "online_ordering" && row.note === "Fulfilment not stated.") {

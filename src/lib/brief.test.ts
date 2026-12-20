@@ -329,12 +329,17 @@ describe("F2: vague terms attach only to the item whose quote contains them", ()
 });
 
 describe("F3: conflicts need a positive item against an OutOfScope item", () => {
-  const b = brief(YOGA, [...YOGA_LIVE, YOGA_S2], YOGA_VAGUE);
+  // YOGA's S3 says "Actually", which is a correction since 2C; without the marker it is a conflict.
+  const text = YOGA.replace("Actually, no online payments please.", "No online payments please.");
+  const fixtures: Fixture[] = [...YOGA_LIVE, YOGA_S2].map((f) =>
+    f[4] === "no online payments please" ? [f[0], f[1], f[2], f[3], "No online payments please"] : f,
+  );
+  const b = brief(text, fixtures, YOGA_VAGUE);
   const byQuote = (q: string) => b.items.find((i) => i.quote === q)!;
 
   it('"Add online payments" (S2) is Unclear, conflicting with S3, linked both ways', () => {
     const add = byQuote("Add online payments");
-    const no = byQuote("no online payments please");
+    const no = byQuote("No online payments please");
     expect(add).toMatchObject({ status: "Unclear", conflictsWith: [no.id] });
     expect(add.reasons).toContain("conflicting statements");
     expect(no.conflictsWith).toEqual([add.id]);
@@ -414,10 +419,10 @@ describe("client questions", () => {
     expect(b.questions[2]).toMatchObject({ decision: "pages", itemIds: [] });
   });
 
-  it("yoga (with S2): conflict first, one question per decision", () => {
+  it("yoga (with S2): the 'Actually' correction gives a Medium confirm, not a conflict", () => {
     expect(list(brief(YOGA, [...YOGA_LIVE, YOGA_S2], YOGA_VAGUE))).toEqual([
-      ["High", 'You mentioned both "Add online payments" and "no online payments please". Which should we go with?'],
       ["High", "Which pages should the site have?"],
+      ["Medium", "Just to confirm: no online payments please?"],
       ["Medium", 'What does "simple" mean to you? Are there sites you like?'],
       ["Medium", "Who will provide the photos, text and prices?"],
       ["Medium", "Do you already have a domain and hosting, or should I set them up?"],
@@ -460,5 +465,80 @@ describe("client questions", () => {
     ]);
     expect(b.questions.map((q) => q.decision)).not.toContain("launch_date");
     expect(b.questions.map((q) => q.decision)).not.toContain("blog");
+  });
+});
+
+describe("corrections v1", () => {
+  const byQuote = (b: ReturnType<typeof brief>, q: string) => b.items.find((i) => i.quote === q)!;
+
+  it('"Add online payments. Actually, no online payments please." → S1 Superseded, S2 OutOfScope, no conflict', () => {
+    const b = brief("Add online payments. Actually, no online payments please.", [
+      ["Online payments", "payment", "required", "S1", "Add online payments"],
+      ["No online payments", "payment", "excluded", "S2", "no online payments please"],
+    ]);
+    const earlier = byQuote(b, "Add online payments");
+    const later = byQuote(b, "no online payments please");
+    expect(earlier).toMatchObject({ status: "Superseded", supersededBy: later.id, correctionMarker: "Actually" });
+    expect(earlier.reasons).toContain("corrected by the client in S2");
+    expect(later).toMatchObject({ status: "OutOfScope", supersedes: [earlier.id] });
+    expect(b.items.some((i) => i.conflictsWith)).toBe(false);
+
+    const row = b.checklist.find((r) => r.decision === "payment")!;
+    expect(row.itemIds).toEqual([later.id]); // Superseded items are not counted
+    expect(row.note).toContain("Corrected in S2 (“Actually…”)");
+    expect(b.questions.find((q) => q.decision === "payment")).toMatchObject({
+      kind: "correction_confirm",
+      priority: "Medium",
+      text: "Just to confirm: no online payments please?",
+      itemIds: [later.id, earlier.id],
+    });
+    expect(b.questions.some((q) => q.kind === "conflict")).toBe(false);
+  });
+
+  it('"Add a blog. We don\'t want a blog." (no marker) → still a conflict', () => {
+    const b = brief("Add a blog. We don't want a blog.", [
+      ["Blog", "blog", "required", "S1", "Add a blog"],
+      ["No blog", "blog", "excluded", "S2", "We don't want a blog"],
+    ]);
+    expect(b.items.some((i) => i.status === "Superseded")).toBe(false);
+    expect(byQuote(b, "Add a blog").conflictsWith).toBeDefined();
+    expect(b.questions.find((q) => q.decision === "blog")?.kind).toBe("conflict");
+  });
+
+  it("the later item is evaluated by the normal rules: exclusion → positive", () => {
+    const b = brief("No blog. On second thought, add a blog.", [
+      ["No blog", "blog", "excluded", "S1", "No blog"],
+      ["Blog", "blog", "required", "S2", "add a blog"],
+    ]);
+    expect(byQuote(b, "No blog")).toMatchObject({ status: "Superseded", correctionMarker: "On second thought" });
+    expect(byQuote(b, "add a blog").status).toBe("Confirmed");
+    expect(b.checklist.find((r) => r.decision === "blog")).toMatchObject({ state: "Settled" });
+  });
+
+  it("different values: a corrected launch date", () => {
+    const b = brief("We need the site by 15 January. Change of plan, we need it by 1 February.", [
+      ["Launch", "launch_date", "required", "S1", "We need the site by 15 January"],
+      ["Launch", "launch_date", "required", "S2", "we need it by 1 February"],
+    ]);
+    expect(b.items.map((i) => [i.status, i.parsedDate])).toEqual([
+      ["Superseded", "2027-01-15"],
+      ["Confirmed", "2027-02-01"],
+    ]);
+  });
+
+  it("two positive items without differing values are not a correction", () => {
+    const b = brief("Add a gallery page. Actually, also add a contact page.", [
+      ["Gallery", "pages", "required", "S1", "Add a gallery page"],
+      ["Contact", "pages", "required", "S2", "also add a contact page"],
+    ]);
+    expect(b.items.map((i) => i.status)).toEqual(["Confirmed", "Confirmed"]);
+  });
+
+  it('"instead" replaces an earlier positive item', () => {
+    const b = brief("Add a gallery page. Add a contact page instead.", [
+      ["Gallery", "pages", "required", "S1", "Add a gallery page"],
+      ["Contact", "pages", "required", "S2", "Add a contact page instead"],
+    ]);
+    expect(b.items.map((i) => i.status)).toEqual(["Superseded", "Confirmed"]);
   });
 });

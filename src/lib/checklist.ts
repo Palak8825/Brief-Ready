@@ -73,9 +73,22 @@ function fulfilmentNote(settled: FulfilmentMode[], stated: FulfilmentMode[]): st
 }
 
 export function buildChecklist(items: readonly BriefItem[]): Checklist {
-  const evidence = items.filter((i) => i.status !== "Rejected" && i.decision !== "project");
-  const byDecision = (d: ChecklistDecision) =>
-    evidence.filter((i) => i.decision === d || (d === "online_ordering" && i.decision === "fulfilment"));
+  const inRow = (i: BriefItem, d: ChecklistDecision) =>
+    i.decision === d || (d === "online_ordering" && i.decision === "fulfilment");
+  const evidence = items.filter((i) => i.status !== "Rejected" && i.status !== "Superseded" && i.decision !== "project");
+  const byDecision = (d: ChecklistDecision) => evidence.filter((i) => inRow(i, d));
+  const byId = new Map(items.map((i) => [i.id, i]));
+  /** "Corrected in S3 (“Actually…”)" for each correction on this decision. */
+  const correctionNote = (d: ChecklistDecision): string | undefined => {
+    const notes = items
+      .filter((i) => i.status === "Superseded" && inRow(i, d))
+      .map((i) => {
+        const later = byId.get(i.supersededBy ?? "");
+        const marker = i.correctionMarker ?? "";
+        return `Corrected in ${later?.sentenceId} (“${marker[0]?.toUpperCase()}${marker.slice(1)}…”)`;
+      });
+    return notes.length ? [...new Set(notes)].join("; ") : undefined;
+  };
 
   const orderingLive = evidence.some((i) => i.decision === "online_ordering" && isPositive(i));
   const positiveOrdering = byDecision("online_ordering").filter(isPositive);
@@ -109,7 +122,8 @@ export function buildChecklist(items: readonly BriefItem[]): Checklist {
     }
 
     const itemIds = own.map((i) => i.id);
-    const note = decision === "online_ordering" ? fulfilmentNote(settledModes, statedModes) : undefined;
+    const notes = [decision === "online_ordering" ? fulfilmentNote(settledModes, statedModes) : undefined, correctionNote(decision)];
+    const note = notes.filter(Boolean).join(" ") || undefined;
 
     if (own.length === 0) {
       rows.push({ decision, state: "Missing", itemIds });
@@ -120,7 +134,7 @@ export function buildChecklist(items: readonly BriefItem[]): Checklist {
     } else {
       // Core decisions: an exclusion without a Confirmed alternative leaves the question open.
       const onlyExcluded = own.every((i) => i.status === "OutOfScope");
-      const unclearNote = onlyExcluded ? "Excluded, but no alternative stated." : note;
+      const unclearNote = onlyExcluded ? ["Excluded, but no alternative stated.", correctionNote(decision)].filter(Boolean).join(" ") : note;
       rows.push({ decision, state: "Unclear", itemIds, ...(unclearNote && { note: unclearNote }) });
     }
   }
