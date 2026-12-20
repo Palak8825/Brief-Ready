@@ -417,6 +417,38 @@ describe("client reply (2E)", () => {
     expect(html).toMatch(/aria-label="Accept: [^"]*" data-tour="accept"/);
   });
 
+  it("R10 + R11: one card listing both quotes, settled part and open part, no 'says no'", async () => {
+    const reply = "We already bought sweetcrumbs.in, but I don't know anything about hosting. You can suggest what would be best.";
+    const { a, state } = await matched(reply, [
+      { questionId: "domain_hosting", sentenceId: "R1", quote: "We already bought sweetcrumbs.in, but I don't know anything about hosting", status: "partial" },
+      { questionId: "domain_hosting", sentenceId: "R2", quote: "You can suggest what would be best", label: "Hosting setup" },
+    ]);
+    const text = review(a, state);
+    expect(text.match(/DOMAIN AND HOSTING ·/g)).toHaveLength(1);
+    expect(text).toContain("By part (checked in code) Domain: already bought (R1) · Hosting: recommendation requested (R1, R2)");
+    for (const q of ["“We already bought sweetcrumbs.in”", "“I don't know anything about hosting”", "“You can suggest what would be best”"]) expect(text).toContain(q);
+    expect(text).toContain("Domain: settled · Hosting: still to be confirmed");
+    expect(text).toContain("Follow-up question: For hosting, I'd recommend ___. Shall I go ahead and set it up?");
+    expect(text).not.toContain("Client's wording says no");
+    expect(text).not.toContain("Hosting setup");
+  });
+
+  it("a reply that contradicts itself asks which answer to use, with no Accept", async () => {
+    const { a, state } = await matched("Launch on 15 January. Actually launch on 20 January.", [
+      { questionId: "launch_date", sentenceId: "R1", quote: "Launch on 15 January" },
+      { questionId: "launch_date", sentenceId: "R2", quote: "launch on 20 January" },
+    ]);
+    const html = renderToStaticMarkup(createElement(ReviewScreen, {
+      result: withReplies(a, state), doc: buildBriefDoc(withReplies(a, state), EMPTY_EDITS), dispatch: () => {},
+      reply: { replies: state, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
+    }));
+    const text = textOf(html);
+    expect(text).toContain("The reply says two different things here. Choose which answer the brief should use.");
+    expect(html).toContain('aria-label="Use R1: Launch on 15 January"');
+    expect(html).toContain('aria-label="Use R2: launch on 20 January"');
+    expect(html).not.toMatch(/aria-label="Accept: /);
+  });
+
   it("shows a clear proposal with question, quote, status, Before → After, Accept and Reject", async () => {
     const { a, state } = await matched("15 January works for us.", [{ questionId: "launch_date", sentenceId: "R1", quote: "15 January works for us", label: "Launch on 15 January" }]);
     const text = review(a, state);

@@ -77,6 +77,11 @@ export interface ProposalDraft {
    * above describe the single passage.
    */
   passages?: Passage[];
+  /**
+   * Passages (indexes into passages) that disagree with each other ("15 January"
+   * in R2, "20 January" in R5): the freelancer must pick one before anything applies.
+   */
+  innerConflict?: number[];
 }
 
 /** One clause of a reply answer, with its own wording checks. Offsets as on ProposalDraft. */
@@ -230,6 +235,8 @@ export function delegationLabel(p: ProposalDraft): string | null {
   if (!p.reasons.some(isDelegatedReason)) return null;
   const parts = partsOf(p);
   const open = parts.filter((o) => o.passages.some((x) => x.reasons.some(isDelegatedReason)));
+  // Another part is settled too ("Domain: already bought"): the answer is about the whole decision.
+  if (parts.length > 1 && parts.some((o) => o.status === "Clear")) return decisionName(p.decision, p.label);
   const topic = open.length === 1 ? PART_NAMES[open[0].part] : decisionName(p.decision, p.label);
   return `${topic}: recommendation requested`;
 }
@@ -340,6 +347,119 @@ export function combinedStatus(passages: readonly Passage[]): MatchStatus {
   return combineStatuses(parts.length ? parts.map((x) => x.status) : passages.map((x) => x.status));
 }
 
+/** The fields a proposal shows for the answer as a whole, from its passages. */
+export function summarise(passages: readonly Passage[]): Pick<ProposalDraft, "status" | "itemStatus" | "reasons"> &
+  Partial<Pick<ProposalDraft, "hedgeOffsets" | "parsedDate" | "fulfilment">> {
+  const hedges = passages.flatMap((x) => x.hedgeOffsets ?? []);
+  const modes = [...new Set(passages.flatMap((x) => x.fulfilment ?? []))];
+  const parsedDate = passages.find((x) => x.parsedDate)?.parsedDate;
+  return {
+    status: combinedStatus(passages),
+    itemStatus: passages.every((x) => x.itemStatus === "OutOfScope")
+      ? "OutOfScope"
+      : passages.some((x) => x.itemStatus === "Unclear")
+        ? "Unclear"
+        : passages.every((x) => x.itemStatus === "Confirmed")
+          ? "Confirmed"
+          : "Unclear",
+    reasons: [...new Set(passages.flatMap((x) => x.reasons))],
+    ...(hedges.length > 0 && { hedgeOffsets: hedges }),
+    ...(parsedDate && { parsedDate }),
+    ...(modes.length > 0 && { fulfilment: modes }),
+  };
+}
+
+/** The answer rebuilt from (a subset of) its passages: summary fields and the first passage's place. */
+export function rebuild<T extends ProposalDraft>(p: T, passages: readonly Passage[]): T {
+  const [first] = passages;
+  const single = passages.length === 1 && !first.part;
+  const next: T = {
+    ...p,
+    ...summarise(passages),
+    sentenceId: first.sentenceId,
+    quote: first.quote,
+    clause: first.clause,
+    offsets: first.offsets,
+    clauseOffsets: first.clauseOffsets,
+  };
+  if (!passages.some((x) => x.hedgeOffsets)) delete next.hedgeOffsets;
+  if (!passages.some((x) => x.parsedDate)) delete next.parsedDate;
+  if (!passages.some((x) => x.fulfilment)) delete next.fulfilment;
+  delete next.innerConflict;
+  if (single) delete next.passages;
+  else next.passages = [...passages];
+  return next;
+}
+
+/** A passage as a brief item, only to compare two passages. */
+function asItem(decision: ChecklistDecision, x: Passage, i: number): BriefItem {
+  return {
+    id: `passage:${i}`,
+    label: "",
+    decision,
+    modality: x.itemStatus === "OutOfScope" ? "excluded" : "required",
+    status: x.itemStatus,
+    reasons: x.reasons,
+    sentenceId: x.sentenceId,
+    quote: x.quote,
+    clause: x.clause,
+    offsets: x.offsets,
+    clauseOffsets: x.clauseOffsets,
+    ...(x.parsedDate && { parsedDate: x.parsedDate }),
+    ...(x.fulfilment && { fulfilment: x.fulfilment }),
+    ...(x.part && { part: x.part }),
+  };
+}
+
+/** Passages of one answer that contradict each other (same part, or no parts), by code. */
+export function innerContradictions(decision: ChecklistDecision, passages: readonly Passage[]): number[] {
+  const items = passages.map((x, i) => asItem(decision, x, i));
+  const hit = new Set<number>();
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      if (passages[i].status === "Ambiguous" || passages[j].status === "Ambiguous") continue;
+      if (contradicts(items[i], items[j])) hit.add(i).add(j);
+    }
+  }
+  return [...hit];
+}
+
+/**
+ * One proposal per question: passages from several matches (R10, R11) are
+ * joined in reply order, parts re-assigned across them, statuses combined
+ * (the weakest wins) and contradictions between them flagged.
+ */
+export function groupByQuestion(drafts: readonly ProposalDraft[]): ProposalDraft[] {
+  const order: string[] = [];
+  const byQuestion = new Map<string, ProposalDraft[]>();
+  for (const d of drafts) {
+    if (!byQuestion.has(d.questionId)) {
+      order.push(d.questionId);
+      byQuestion.set(d.questionId, []);
+    }
+    byQuestion.get(d.questionId)!.push(d);
+  }
+  return order.map((id) => {
+    const list = [...byQuestion.get(id)!].sort((a, b) => a.offsets.start - b.offsets.start);
+    if (list.length === 1) return list[0];
+    const [first] = list;
+    const passages = assignParts(first.decision, list.flatMap(passagesOf));
+    const merged = rebuild(
+      {
+        ...first,
+        modelStatus: list.map((d) => d.modelStatus).reduce((a, b) => (MATCH_STATUS_RANK[a] >= MATCH_STATUS_RANK[b] ? a : b)),
+        answer: [...new Set(list.map((d) => d.answer).filter(Boolean))].join("; "),
+        aiContradiction: list.some((d) => d.aiContradiction),
+      },
+      passages,
+    );
+    // Keep the passages even when they collapse to one sentence: the card lists each quote.
+    merged.passages = passages;
+    const conflict = innerContradictions(first.decision, passages);
+    return conflict.length ? { ...merged, innerConflict: conflict } : merged;
+  });
+}
+
 const OWNED = /\balready\s+(?:have|has|own|owns|got|bought|registered|booked|paid\s+for)\b|\bwe\s+(?:have|own)\s+(?:a|the|our|one)\b/i;
 
 /** "already bought", "client doesn't know yet", … for one part. */
@@ -384,7 +504,9 @@ export function proposalItems(p: Proposal): BriefItem[] {
   const passages = passagesOf(p);
   const parts = partsOf(p);
   const statuses = passages.map((x) => acceptedStatus(p, x, parts));
-  if (parts.length === 0 && statuses.every((s) => s === statuses[0])) {
+  // One item when the answer's own quote covers every passage (one match) and they agree.
+  const covered = passages.every((x) => x.offsets.start >= p.offsets.start && x.offsets.end <= p.offsets.end);
+  if (parts.length === 0 && covered && statuses.every((s) => s === statuses[0])) {
     return [
       {
         id: `R${p.id}`,
@@ -510,7 +632,9 @@ export type ReplyAction =
   | { type: "reject"; id: string }
   | { type: "keepOpen"; id: string }
   | { type: "useReply"; id: string }
-  | { type: "keepOriginal"; id: string };
+  | { type: "keepOriginal"; id: string }
+  /** The reply contradicts itself: keep this passage (index), drop the ones it disagrees with. */
+  | { type: "choose"; id: string; passage: number };
 
 /**
  * Pure reducer. Only pending proposals change, so a rejected proposal can never
@@ -520,12 +644,20 @@ export type ReplyAction =
 export function applyReplyAction(state: ReplyState, analysis: AnalyzeResponse, action: ReplyAction): ReplyState {
   const p = state.proposals.find((x) => x.id === action.id);
   if (!p || p.state !== "pending") return state;
+  if (p.innerConflict?.length) {
+    // Nothing applies until the freelancer picks which of the client's answers stands.
+    if (action.type === "reject") return replace(state, { ...p, state: "rejected" });
+    if (action.type === "keepOpen") return replace(state, { ...p, state: "kept_open" });
+    if (action.type !== "choose" || !p.innerConflict.includes(action.passage)) return state;
+    const passages = passagesOf(p).filter((_, i) => i === action.passage || !p.innerConflict!.includes(i));
+    const chosen = rebuild(p, passages);
+    const clash = chosen.status !== "Ambiguous" && findContradictions(chosen, withReplies(analysis, state).items).length > 0;
+    // A choice that still contradicts the brief goes through the usual "Use the reply / Keep the original".
+    return replace(state, chosen.status === "Ambiguous" || clash ? chosen : { ...chosen, state: "accepted" });
+  }
   const acceptable = p.status !== "Ambiguous";
   const conflicts = acceptable ? findContradictions(p, withReplies(analysis, state).items) : [];
-  const set = (patch: Partial<Proposal>): ReplyState => ({
-    ...state,
-    proposals: state.proposals.map((x) => (x.id === p.id ? { ...x, ...patch } : x)),
-  });
+  const set = (patch: Partial<Proposal>): ReplyState => replace(state, { ...p, ...patch });
 
   switch (action.type) {
     case "accept":
@@ -538,7 +670,13 @@ export function applyReplyAction(state: ReplyState, analysis: AnalyzeResponse, a
       return acceptable && conflicts.length > 0 ? set({ state: "accepted", supersedes: conflicts.map((i) => i.id) }) : state;
     case "keepOriginal":
       return conflicts.length > 0 ? set({ state: "kept_original" }) : state;
+    case "choose":
+      return state;
   }
+}
+
+function replace(state: ReplyState, p: Proposal): ReplyState {
+  return { ...state, proposals: state.proposals.map((x) => (x.id === p.id ? p : x)) };
 }
 
 const words = (text: string, n: number) => text.trim().split(/\s+/).slice(0, n).join(" ");

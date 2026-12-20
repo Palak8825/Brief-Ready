@@ -6,6 +6,7 @@ import { ModelCallError, retryTiming } from "./gemini";
 import {
   addMatchResult,
   applyReplyAction,
+  combineStatuses,
   EMPTY_REPLIES,
   findContradictions,
   matchContext,
@@ -633,5 +634,99 @@ describe("live-test fixes: delegation is not authorisation", () => {
     expect(a.questions.find((q) => q.decision === "domain_hosting")?.text).toBe(
       "For domain and hosting, I'd recommend ___. Shall I go ahead and set it up?",
     );
+  });
+});
+
+describe("live-test fixes: one proposal per question", () => {
+  const DOMAIN = questionId(BAKERY, "domain_hosting");
+  const R10 = "We already bought sweetcrumbs.in, but I don't know anything about hosting.";
+  const R11 = "You can suggest what would be best.";
+  const act = (state: ReplyState, action: ReplyAction) => applyReplyAction(state, BAKERY, action);
+
+  it("two passages answering the same question become ONE card: partial + clarification", async () => {
+    const { result, state } = await run(BAKERY, `${R10} ${R11}`, [
+      m(DOMAIN, "R1", "We already bought sweetcrumbs.in, but I don't know anything about hosting", { status: "partial" }),
+      m(DOMAIN, "R2", "You can suggest what would be best", { label: "Hosting setup" }),
+    ]);
+    expect(result.proposals).toHaveLength(1);
+    const p = state.proposals[0];
+    expect(p.status).toBe("Partial");
+    expect(passagesOf(p).map((x) => [x.sentenceId, x.part, x.status])).toEqual([
+      ["R1", "domain", "Clear"],
+      ["R1", "hosting", "Partial"],
+      ["R2", "hosting", "Partial"],
+    ]);
+    expect(partSummary(p)).toBe("Domain: already bought (R1) · Hosting: recommendation requested (R1, R2)");
+    expect(p.label).toBe("Domain and hosting");
+    expect(state.last?.unused).toEqual([]);
+
+    const after = withReplies(BAKERY, act(state, { type: "accept", id: "P1" }));
+    const added = after.items.filter((i) => i.fromReply);
+    expect(added.map((i) => [i.label, i.status, i.sentenceId])).toEqual([
+      ["Domain: already bought", "Confirmed", "R1"],
+      ["Hosting: recommendation requested", "Unclear", "R1"],
+      ["Hosting: recommendation requested", "Unclear", "R2"],
+    ]);
+    expect(added.filter((i) => i.status === "Confirmed").map((i) => i.part)).toEqual(["domain"]);
+    expect(after.checklist.find((r) => r.decision === "domain_hosting")?.state).toBe("Unclear");
+    const followUps = after.questions.filter((q) => q.id.startsWith("F"));
+    expect(followUps.map((q) => q.text)).toEqual(["For hosting, I'd recommend ___. Shall I go ahead and set it up?"]);
+  });
+
+  it("two clear passages on one question: one card, one combined Clear status, both quotes kept", async () => {
+    const reply = "Orders should come by email. Anna will handle them.";
+    const { result, state } = await run(BAKERY, reply, [
+      m(ORDERS, "R1", "Orders should come by email"),
+      m(ORDERS, "R2", "Anna will handle them"),
+    ]);
+    expect(result.proposals).toHaveLength(1);
+    expect(result.proposals[0].status).toBe("Clear");
+    const after = withReplies(BAKERY, act(state, { type: "accept", id: "P1" }));
+    expect(after.items.filter((i) => i.fromReply).map((i) => [i.sentenceId, i.status])).toEqual([
+      ["R1", "Confirmed"],
+      ["R2", "Confirmed"],
+    ]);
+  });
+
+  it("the weakest status wins; Ambiguous with a settled part is Partial, Ambiguous alone stays Ambiguous", async () => {
+    expect(combineStatuses(["Clear", "Partial"])).toBe("Partial");
+    expect(combineStatuses(["Clear", "Ambiguous"])).toBe("Partial");
+    expect(combineStatuses(["Partial", "Ambiguous"])).toBe("Ambiguous");
+    expect(combineStatuses(["Clear", "Clear"])).toBe("Clear");
+
+    const { result } = await run(BAKERY, "Launch on 15 January. Or ASAP.", [m(LAUNCH, "R1", "Launch on 15 January"), m(LAUNCH, "R2", "Or ASAP")]);
+    expect(result.proposals).toHaveLength(1);
+    expect(result.proposals[0].status).toBe("Partial");
+  });
+
+  it("a contradiction between the passages is still flagged: nothing applies until one is chosen", async () => {
+    const { result, state } = await run(BAKERY, "Launch on 15 January. Actually launch on 20 January.", [
+      m(LAUNCH, "R1", "Launch on 15 January"),
+      m(LAUNCH, "R2", "launch on 20 January"),
+    ]);
+    expect(result.proposals).toHaveLength(1);
+    const p = state.proposals[0];
+    expect(p.innerConflict).toEqual([0, 1]);
+    expect(act(state, { type: "accept", id: "P1" })).toBe(state);
+    expect(withReplies(BAKERY, state)).toEqual(BAKERY);
+
+    const chosen = act(state, { type: "choose", id: "P1", passage: 1 });
+    expect(chosen.proposals[0]).toMatchObject({ state: "accepted", sentenceId: "R2", parsedDate: "2027-01-20" });
+    expect(chosen.proposals[0].innerConflict).toBeUndefined();
+    const after = withReplies(BAKERY, chosen);
+    expect(after.items.filter((i) => i.fromReply).map((i) => [i.sentenceId, i.parsedDate])).toEqual([["R2", "2027-01-20"]]);
+    expect(after.checklist.find((r) => r.decision === "launch_date")?.state).toBe("Settled");
+  });
+
+  it("no duplicate or contradictory updates: distinct questions stay separate, each question once", async () => {
+    const reply = `${R10} ${R11} Launch on 15 January.`;
+    const { result } = await run(BAKERY, reply, [
+      m(DOMAIN, "R1", "We already bought sweetcrumbs.in"),
+      m(DOMAIN, "R1", "I don't know anything about hosting"),
+      m(DOMAIN, "R2", "You can suggest what would be best"),
+      m(LAUNCH, "R3", "Launch on 15 January"),
+    ]);
+    expect(result.proposals.map((p) => p.questionId)).toEqual([DOMAIN, LAUNCH]);
+    expect(new Set(result.proposals.map((p) => p.questionId)).size).toBe(result.proposals.length);
   });
 });

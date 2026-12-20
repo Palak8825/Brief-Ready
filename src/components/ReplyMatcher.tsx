@@ -10,6 +10,7 @@ import {
   MAX_REPLY_CHARS,
   MIN_REPLY_CHARS,
   PART_NAMES,
+  passagesOf,
   partsOf,
   partSummary,
   type MatchStatus,
@@ -157,7 +158,17 @@ function ProposalCard({
         <span className="text-sm text-muted">Question </span>
         {p.question}
       </p>
-      <Evidence label="Client’s words" item={replyEvidence} />
+      {(p.passages?.length ?? 0) > 1 ? (
+        passagesOf(p).map((x, i) => (
+          <Evidence
+            key={`${x.sentenceId}:${x.offsets.start}`}
+            label={x.part ? PART_NAMES[x.part] : i === 0 ? "Client’s words" : "Also"}
+            item={{ id: `P:${p.id}:${i}`, quote: x.quote, sentenceId: x.sentenceId, offsets: x.offsets, label: p.label }}
+          />
+        ))
+      ) : (
+        <Evidence label="Client’s words" item={replyEvidence} />
+      )}
       <p className="text-[15px] text-ink">
         <span className="text-sm text-muted">Proposed answer (AI summary) </span>
         {p.answer || p.label}
@@ -189,7 +200,32 @@ function ProposalCard({
         </span>
       </div>
 
-      {conflicts.length > 0 ? (
+      {p.innerConflict?.length ? (
+        <div role="group" aria-label={`Reply contradicts itself: ${p.label}`} className="flex flex-col gap-2 rounded-lg border border-out-line bg-out-card p-3">
+          <p className="font-semibold text-out-fg">The reply says two different things here. Choose which answer the brief should use.</p>
+          {p.innerConflict.map((i) => {
+            const x = passagesOf(p)[i];
+            return (
+              <div key={i} className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className={`${btnSecondary} min-h-11`}
+                  aria-label={`Use ${x.sentenceId}: ${x.quote}`}
+                  onClick={() => onAction({ type: "choose", id: p.id, passage: i })}
+                >
+                  Use {x.sentenceId}
+                </button>
+                <span className="text-[15px] text-body">“{x.quote}”</span>
+              </div>
+            );
+          })}
+          <div className="pt-1">
+            <button type="button" className={`${btnSecondary} min-h-11`} aria-label={ask("Keep question open")} onClick={() => onAction({ type: "keepOpen", id: p.id })}>
+              Keep question open
+            </button>
+          </div>
+        </div>
+      ) : conflicts.length > 0 ? (
         <div role="group" aria-label={`Contradiction: ${p.label}`} className="flex flex-col gap-2 rounded-lg border border-out-line bg-out-card p-3">
           <p className="font-semibold text-out-fg">This contradicts what the client said earlier. Choose which one the brief should use.</p>
           {conflicts.map((c) => (

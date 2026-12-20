@@ -6,7 +6,9 @@ import { callWithRetry, type ModelCall } from "./gemini";
 import {
   assignParts,
   combinedStatus,
+  groupByQuestion,
   MATCH_STATUS_RANK,
+  summarise,
   type MatchQuestion,
   type Passage,
   type MatchResult,
@@ -38,7 +40,8 @@ Return one match for every open question that the reply answers:
 - contradicts: true only if it disagrees with what the client said earlier for that question.
 - vagueTerms: vague, unmeasurable words inside the quote (e.g. "ASAP", "soon", "modern", "nice"); empty if none.
 Rules:
-- A reply may answer several questions, and one passage may answer more than one question: return one match per question.
+- A reply may answer several questions, and one passage may answer more than one question: return one match per question and passage.
+- When several passages answer the same question (one says what they already have, a later one asks you to choose), return a match for each passage. Do not merge them into one quote.
 - Leave out every question the reply does not address. Never force a match when the connection is uncertain.
 - Never infer an answer from context or assumptions. Ignore passages unrelated to the questions.
 - The questions are the developer's wording, not the client's: never use them as the client's answer.
@@ -234,28 +237,6 @@ export function applyModelStatus(passages: readonly Passage[], modelStatus: Matc
   return passages.map((x) => ({ ...x, status: lower(x.status, modelStatus) }));
 }
 
-/** The fields a proposal shows for the answer as a whole, from its passages. */
-export function summarise(passages: readonly Passage[]): Pick<ProposalDraft, "status" | "itemStatus" | "reasons"> &
-  Partial<Pick<ProposalDraft, "hedgeOffsets" | "parsedDate" | "fulfilment">> {
-  const hedges = passages.flatMap((x) => x.hedgeOffsets ?? []);
-  const modes = [...new Set(passages.flatMap((x) => x.fulfilment ?? []))];
-  const parsedDate = passages.find((x) => x.parsedDate)?.parsedDate;
-  return {
-    status: combinedStatus(passages),
-    itemStatus: passages.every((x) => x.itemStatus === "OutOfScope")
-      ? "OutOfScope"
-      : passages.some((x) => x.itemStatus === "Unclear")
-        ? "Unclear"
-        : passages.every((x) => x.itemStatus === "Confirmed")
-          ? "Confirmed"
-          : "Unclear",
-    reasons: [...new Set(passages.flatMap((x) => x.reasons))],
-    ...(hedges.length > 0 && { hedgeOffsets: hedges }),
-    ...(parsedDate && { parsedDate }),
-    ...(modes.length > 0 && { fulfilment: modes }),
-  };
-}
-
 /**
  * Deterministic: keeps a match only if its question was sent and its quote is
  * an exact substring of the cited reply sentence (same normalisation as the
@@ -332,6 +313,9 @@ export function verifyMatches(
     });
   }
 
+  // Several passages answering one question make one proposal (R10 + R11), never two competing ones.
+  const grouped = groupByQuestion(proposals);
+  proposals.splice(0, proposals.length, ...grouped);
   const answered = new Set(proposals.map((p) => p.questionId));
   // Settled decisions are not questions: they are never "unanswered".
   const unanswered = questions.filter((q) => !q.settled && !answered.has(q.id)).map((q) => q.id);
