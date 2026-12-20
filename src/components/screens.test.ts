@@ -630,6 +630,36 @@ describe("client reply (2E)", () => {
     expect(textOf(row![2]).trim()).toBe("LAUNCH DATE “15 January works for us” R1 Rejected · the brief is unchanged");
   });
 
+  it("handled proposals fold into one closed 'Reviewed (n)' list; pending ones stay full cards", async () => {
+    const { a, state } = await matched("15 January works for us. Orders come by email to Anna.", [
+      { questionId: "launch_date", sentenceId: "R1", quote: "15 January works for us" },
+      { questionId: "order_handling", sentenceId: "R2", quote: "Orders come by email to Anna" },
+    ]);
+    const handled = applyReplyAction(state, a, { type: "reject", id: "P1" });
+    const effective = withReplies(a, handled);
+    const html = renderToStaticMarkup(createElement(ReviewScreen, {
+      result: effective, doc: buildBriefDoc(effective, EMPTY_EDITS), dispatch: () => {},
+      reply: { replies: handled, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
+    }));
+    const fold = html.indexOf("Reviewed (1)");
+    expect(fold).toBeGreaterThan(-1);
+    const details = html.lastIndexOf("<details", fold);
+    expect(html.slice(details, html.indexOf(">", details))).not.toContain("open");
+    // The rejected one is a row inside the fold; the pending one is a full card above it, with Accept.
+    expect(html.indexOf("data-resolved-row")).toBeGreaterThan(fold);
+    expect(html.indexOf('aria-label="Accept: Orders come by email to Anna"')).toBeLessThan(fold);
+    expect(html.match(/aria-label="Accept: /g)).toHaveLength(1);
+    expect(textOf(html)).not.toContain("Earlier replies");
+
+    // A second reply: the earlier handled one stays in the same single list.
+    const second = "Our cat is called Biscuit.";
+    const r2 = await matchReply(second, matchContext(effective, () => undefined), async () => JSON.stringify({ matches: [] }), "m", handled.sentences.length + 1, new Date(2026, 11, 20));
+    const next = addMatchResult(handled, effective, second, r2);
+    const text = review(a, next);
+    expect(text).toContain("Reviewed (1)");
+    expect(text.match(/Reviewed \(/g)).toHaveLength(1);
+  });
+
   it("next-step states: an empty reply box invites the reply; once every update is handled, it points to the Brief tab", async () => {
     const empty = review(bakery(), EMPTY_REPLIES);
     expect(empty).toContain("Sent your questions? When the client answers, paste the reply here. Nothing changes in the brief until you accept each one.");

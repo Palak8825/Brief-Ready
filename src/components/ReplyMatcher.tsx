@@ -327,7 +327,13 @@ export function ReplyMatcher({
   const allHandled = replies.proposals.some((p) => p.state !== "confirms") && pending === 0;
   const last = replies.last;
   const lastRound = replies.proposals.filter((p) => p.round === last?.round);
-  const earlier = replies.proposals.filter((p) => p.round !== last?.round);
+  // Full cards: what still needs a choice (any reply), and this reply's information-only confirmations.
+  const waiting = [
+    ...lastRound.filter((p) => p.state === "pending" || p.state === "confirms"),
+    ...replies.proposals.filter((p) => p.round !== last?.round && p.state === "pending"),
+  ];
+  // One folded list: everything already accepted, rejected or kept, from every reply.
+  const reviewed = replies.proposals.filter((p) => !waiting.includes(p) && !(p.state === "confirms" && p.round !== last?.round));
   // Only open client questions, by their text: never a decision id, a dormant decision or the NEW entry.
   const stillOpen = (last?.unanswered ?? [])
     .map((id) => effective.questions.find((q) => q.id === id && !q.answeredIn))
@@ -450,12 +456,26 @@ export function ReplyMatcher({
           </h3>
           {lastRound.length === 0 ? (
             <p className="text-body">No answers to open questions were found in this reply.</p>
-          ) : (
+          ) : waiting.length === 0 ? null : (
             <ul className="flex flex-col gap-3">
-              {lastRound.map((p) => (
+              {waiting.map((p) => (
                 <ProposalCard key={p.id} p={p} effective={effective} onAction={onAction} />
               ))}
             </ul>
+          )}
+
+          {reviewed.length > 0 && (
+            <details className="rounded-lg border border-line px-4 py-1">
+              <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-ink">
+                Reviewed ({reviewed.length})
+                <span className="ml-1 font-normal text-muted">· accepted, rejected or kept</span>
+              </summary>
+              <ul className="flex flex-col gap-2 pb-3">
+                {reviewed.map((p) => (
+                  <ProposalCard key={p.id} p={p} effective={effective} onAction={onAction} />
+                ))}
+              </ul>
+            </details>
           )}
 
           {stillOpen.length > 0 && (
@@ -503,18 +523,6 @@ export function ReplyMatcher({
             </div>
           )}
 
-          {earlier.length > 0 && (
-            <details className="rounded-lg border border-line px-4 py-1">
-              <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-ink">
-                Earlier replies ({earlier.length} {earlier.length === 1 ? "proposal" : "proposals"})
-              </summary>
-              <ul className="flex flex-col gap-2 pb-3">
-                {earlier.map((p) => (
-                  <ProposalCard key={p.id} p={p} effective={effective} onAction={onAction} />
-                ))}
-              </ul>
-            </details>
-          )}
         </div>
       )}
       {allHandled && (
