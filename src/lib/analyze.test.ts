@@ -1,0 +1,76 @@
+import { describe, expect, it, vi } from "vitest";
+import { analyzeRequest, AnalyzeError, toPublicError } from "./analyze";
+import { ModelCallError } from "./gemini";
+
+const TEXT = "We need a modern website for our bakery ASAP. Maybe a blog later.";
+
+const VALID = JSON.stringify({
+  candidates: [
+    { label: "Website", slot: "feature", modality: "required", sentenceId: "S1", quote: "a modern website for our bakery" },
+    { label: "Blog", slot: "content", modality: "tentative", sentenceId: "S2", quote: "a blog maybe later" },
+  ],
+  vagueTerms: [
+    { term: "ASAP", sentenceId: "S1" },
+    { term: "cheap", sentenceId: "S1" },
+  ],
+});
+
+describe("analyzeRequest", () => {
+  it("sends numbered sentences and verifies quotes in code", async () => {
+    const call = vi.fn(async () => VALID);
+    const result = await analyzeRequest(TEXT, call, "test-model");
+
+    expect(call).toHaveBeenCalledWith(
+      "S1: We need a modern website for our bakery ASAP.\nS2: Maybe a blog later.",
+    );
+    expect(result.sentences).toHaveLength(2);
+    expect(result.verified.map((c) => c.label)).toEqual(["Website"]);
+    expect(result.rejected).toMatchObject([{ label: "Blog", reason: "quote_not_in_sentence" }]);
+    expect(result.vagueTerms).toEqual([{ term: "ASAP", sentenceId: "S1" }]);
+    expect(result.meta.model).toBe("test-model");
+  });
+
+  it("retries once when the output is invalid", async () => {
+    const call = vi.fn().mockResolvedValueOnce("not json").mockResolvedValueOnce(VALID);
+    const result = await analyzeRequest(TEXT, call, "m");
+    expect(call).toHaveBeenCalledTimes(2);
+    expect(result.verified).toHaveLength(1);
+  });
+
+  it("fails cleanly after two invalid outputs", async () => {
+    const call = vi.fn(async () => JSON.stringify({ candidates: [{ label: "x" }], vagueTerms: [] }));
+    await expect(analyzeRequest(TEXT, call, "m")).rejects.toMatchObject({ status: 502 });
+    expect(call).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry on quota errors", async () => {
+    const call = vi.fn(async (): Promise<string> => {
+      throw new ModelCallError("quota", 429);
+    });
+    await expect(analyzeRequest(TEXT, call, "m")).rejects.toBeInstanceOf(ModelCallError);
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("toPublicError", () => {
+  it("maps model errors to user-safe messages", () => {
+    expect(toPublicError(new ModelCallError("quota", 429))).toMatchObject({
+      status: 429,
+      message: "AI quota reached, try again shortly",
+    });
+    expect(toPublicError(new ModelCallError("timeout"))).toMatchObject({
+      status: 504,
+      message: "AI took too long, try again",
+    });
+    expect(toPublicError(new ModelCallError("upstream", 403))).toMatchObject({
+      status: 500,
+      message: "Server not configured",
+    });
+  });
+
+  it("never exposes unknown error details", () => {
+    const err = toPublicError(new Error("secret stack details key=abc"));
+    expect(err).toBeInstanceOf(AnalyzeError);
+    expect(err.message).toBe("Something went wrong, try again");
+  });
+});
