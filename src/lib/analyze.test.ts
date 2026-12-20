@@ -43,11 +43,16 @@ describe("analyzeRequest", () => {
     expect(call).toHaveBeenCalledTimes(2);
   });
 
-  it("does not retry on quota errors", async () => {
+  it.each([
+    ["quota 429", new ModelCallError("quota", 429)],
+    ["busy 503", new ModelCallError("upstream", 503)],
+    ["timeout", new ModelCallError("timeout")],
+    ["other API error", new ModelCallError("upstream", 500)],
+  ])("does not retry on %s", async (_name, error) => {
     const call = vi.fn(async (): Promise<string> => {
-      throw new ModelCallError("quota", 429);
+      throw error;
     });
-    await expect(analyzeRequest(TEXT, call, "m")).rejects.toBeInstanceOf(ModelCallError);
+    await expect(analyzeRequest(TEXT, call, "m")).rejects.toBe(error);
     expect(call).toHaveBeenCalledTimes(1);
   });
 });

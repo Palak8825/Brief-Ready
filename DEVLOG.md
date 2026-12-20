@@ -11,7 +11,7 @@
 - `verifyQuote.ts`: exact substring check within the cited sentence. It normalises only whitespace and curly/straight quotes, and maps the match back to offsets in the original request.
 - `POST /api/analyze`: validates input, sends numbered sentences, calls Gemini with structured output at temperature 0 and a 25s timeout, retries once on invalid output, verifies quotes and keeps only vague terms that really occur in their sentence. User-safe error messages cover missing key, 429, 503 and timeout.
 - A plain UI with the example, loading state, error with Retry, results, a rejected list, vague terms, model and timing.
-- 31 unit tests: splitter, schema, quote verification, orchestrator retry and error mapping, route validation.
+- 37 unit tests: splitter, schema, quote verification, orchestrator retry and error mapping, route validation.
 
 **Findings**
 - **Default model: `gemini-3.5-flash-lite`** (set in `src/lib/gemini.ts`; the `GEMINI_MODEL` env var still overrides it).
