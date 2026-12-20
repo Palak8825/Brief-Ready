@@ -36,7 +36,12 @@ export interface DocQuestion {
   priority: Priority | null;
   edited: boolean;
   userAdded: boolean;
+  /** Sent in "Copy client message". */
+  included: boolean;
 }
+
+/** Generated questions included in the client message by default, by rank. */
+export const QUESTION_CAP = 5;
 
 export interface BriefDoc {
   lines: DocLine[];
@@ -50,6 +55,8 @@ export interface BriefEdits {
   hidden: string[];
   added: { id: string; text: string; checked: boolean }[];
   questionText: Record<string, string>;
+  /** Overrides of the default "include in client message". */
+  included: Record<string, boolean>;
   removedQuestions: string[];
   addedQuestions: { id: string; text: string }[];
   nextId: number;
@@ -61,6 +68,7 @@ export const EMPTY_EDITS: BriefEdits = {
   hidden: [],
   added: [],
   questionText: {},
+  included: {},
   removedQuestions: [],
   addedQuestions: [],
   nextId: 1,
@@ -160,12 +168,28 @@ export function buildBriefDoc(analysis: AnalyzeResponse, edits: BriefEdits): Bri
   const removed = new Set(edits.removedQuestions);
   const questions: DocQuestion[] = analysis.questions
     .filter((q) => !removed.has(q.id))
-    .map((q) => {
+    .map((q, rank) => {
       const text = edits.questionText[q.id] ?? q.text;
-      return { id: q.id, text, originalText: q.text, priority: q.priority, edited: text !== q.text, userAdded: false };
+      return {
+        id: q.id,
+        text,
+        originalText: q.text,
+        priority: q.priority,
+        edited: text !== q.text,
+        userAdded: false,
+        included: edits.included[q.id] ?? rank < QUESTION_CAP,
+      };
     });
   for (const q of edits.addedQuestions) {
-    questions.push({ id: q.id, text: q.text, originalText: null, priority: null, edited: false, userAdded: true });
+    questions.push({
+      id: q.id,
+      text: q.text,
+      originalText: null,
+      priority: null,
+      edited: false,
+      userAdded: true,
+      included: edits.included[q.id] ?? true,
+    });
   }
 
   return { lines, questions, notUsed: analysis.notUsed };
@@ -180,6 +204,7 @@ export type EditAction =
   | { type: "deleteLine"; id: string }
   | { type: "editQuestion"; id: string; text: string }
   | { type: "removeQuestion"; id: string }
+  | { type: "toggleQuestion"; id: string }
   | { type: "addQuestion"; text: string };
 
 const isUserId = (id: string) => id.startsWith("user:") || id.startsWith("userq:");
@@ -235,6 +260,10 @@ export function applyEdit(edits: BriefEdits, doc: BriefDoc, action: EditAction):
         return { ...edits, addedQuestions: edits.addedQuestions.filter((q) => q.id !== action.id) };
       }
       return { ...edits, removedQuestions: [...edits.removedQuestions, action.id] };
+    case "toggleQuestion": {
+      const current = doc.questions.find((q) => q.id === action.id)?.included ?? false;
+      return { ...edits, included: { ...edits.included, [action.id]: !current } };
+    }
     case "addQuestion":
       return {
         ...edits,
@@ -277,7 +306,11 @@ export function briefToMarkdown(doc: BriefDoc): string {
   out.push(
     ...(doc.questions.length
       ? doc.questions.map((q, i) => {
-          const tags = [...(q.edited ? ["edited"] : []), ...(q.userAdded ? ["Added by you"] : [])];
+          const tags = [
+            ...(q.edited ? ["edited"] : []),
+            ...(q.userAdded ? ["Added by you"] : []),
+            ...(q.included ? [] : ["not in client message"]),
+          ];
           const priority = q.priority ? `[${q.priority}] ` : "";
           return `${i + 1}. ${priority}${q.text}${tags.map((t) => ` [${t}]`).join("")}`;
         })
@@ -286,9 +319,8 @@ export function briefToMarkdown(doc: BriefDoc): string {
   return out.join("\n");
 }
 
-/** The message to send the client: ranked questions, no internal tags. */
+/** The message to send the client: the included questions in rank order, no internal tags. */
 export function clientMessage(doc: BriefDoc): string {
-  return ["Hi! A few quick questions before we start:", ...doc.questions.map((q, i) => `${i + 1}. ${q.text}`)].join(
-    "\n",
-  );
+  const included = doc.questions.filter((q) => q.included);
+  return ["Hi! A few quick questions before we start:", ...included.map((q, i) => `${i + 1}. ${q.text}`)].join("\n");
 }

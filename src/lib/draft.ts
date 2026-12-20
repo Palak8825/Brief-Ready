@@ -3,14 +3,14 @@ import type { AnalyzeResponse } from "./types";
 
 /** Autosaved work: the request, its analysis and the user's edits. */
 export interface Draft {
-  version: 1;
+  version: 2;
   request: string;
   analysis: AnalyzeResponse | null;
   edits: BriefEdits;
 }
 
 /** Bump the version (and key) when the saved shape changes; old drafts are then ignored. */
-export const DRAFT_KEY = "briefready:draft:v1";
+export const DRAFT_KEY = "briefready:draft:v2";
 
 type DraftStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -24,6 +24,7 @@ function looksLikeEdits(v: unknown): v is BriefEdits {
     Array.isArray(v.hidden) &&
     Array.isArray(v.added) &&
     isObject(v.questionText) &&
+    isObject(v.included) &&
     Array.isArray(v.removedQuestions) &&
     Array.isArray(v.addedQuestions) &&
     typeof v.nextId === "number"
@@ -47,10 +48,10 @@ export function loadDraft(storage: DraftStorage | null): Draft | null {
     const raw = storage?.getItem(DRAFT_KEY);
     if (!raw) return null;
     const v: unknown = JSON.parse(raw);
-    if (!isObject(v) || v.version !== 1 || typeof v.request !== "string") return null;
+    if (!isObject(v) || v.version !== 2 || typeof v.request !== "string") return null;
     const analysis = looksLikeAnalysis(v.analysis) ? v.analysis : null;
     const edits = analysis && looksLikeEdits(v.edits) ? v.edits : EMPTY_EDITS;
-    return { version: 1, request: v.request, analysis, edits };
+    return { version: 2, request: v.request, analysis, edits };
   } catch {
     return null;
   }
@@ -60,7 +61,7 @@ export function loadDraft(storage: DraftStorage | null): Draft | null {
 export function saveDraft(storage: DraftStorage | null, draft: Omit<Draft, "version">): boolean {
   try {
     if (!storage) return false;
-    storage.setItem(DRAFT_KEY, JSON.stringify({ version: 1, ...draft } satisfies Draft));
+    storage.setItem(DRAFT_KEY, JSON.stringify({ version: 2, ...draft } satisfies Draft));
     return true;
   } catch {
     return false;

@@ -31,8 +31,8 @@ describe("draft autosave", () => {
     const storage = memoryStorage();
     const edits = applyEdit(EMPTY_EDITS, buildBriefDoc(ANALYSIS, EMPTY_EDITS), { type: "addLine", text: "Logo" });
     expect(saveDraft(storage, { request: "We need a site.", analysis: ANALYSIS, edits })).toBe(true);
-    expect(DRAFT_KEY).toMatch(/v1$/);
-    expect(loadDraft(storage)).toEqual({ version: 1, request: "We need a site.", analysis: ANALYSIS, edits });
+    expect(DRAFT_KEY).toMatch(/v2$/);
+    expect(loadDraft(storage)).toEqual({ version: 2, request: "We need a site.", analysis: ANALYSIS, edits });
   });
 
   it("restores a request with no analysis yet", () => {
@@ -46,14 +46,16 @@ describe("draft autosave", () => {
     expect(loadDraft(storage)).toBeNull();
     storage.setItem(DRAFT_KEY, "{not json");
     expect(loadDraft(storage)).toBeNull();
-    storage.setItem(DRAFT_KEY, JSON.stringify({ version: 2, request: "x" }));
+    storage.setItem(DRAFT_KEY, JSON.stringify({ version: 1, request: "x" }));
+    expect(loadDraft(storage)).toBeNull();
+    storage.setItem(DRAFT_KEY, JSON.stringify({ version: 3, request: "x" }));
     expect(loadDraft(storage)).toBeNull();
   });
 
   it("drops a malformed analysis but keeps the request", () => {
     const storage = memoryStorage();
-    storage.setItem(DRAFT_KEY, JSON.stringify({ version: 1, request: "x", analysis: { items: "nope" }, edits: {} }));
-    expect(loadDraft(storage)).toEqual({ version: 1, request: "x", analysis: null, edits: EMPTY_EDITS });
+    storage.setItem(DRAFT_KEY, JSON.stringify({ version: 2, request: "x", analysis: { items: "nope" }, edits: {} }));
+    expect(loadDraft(storage)).toEqual({ version: 2, request: "x", analysis: null, edits: EMPTY_EDITS });
   });
 
   it("never throws when storage fails or is missing", () => {

@@ -198,7 +198,15 @@ export function BriefEditor({ doc, dispatch }: { doc: BriefDoc; dispatch: Dispat
         ) : (
           <ol className="mt-2 flex list-decimal flex-col gap-1 pl-6">
             {doc.questions.map((q) => (
-              <li key={q.id}>
+              <li key={q.id} className={q.included ? undefined : "text-gray-500"}>
+                <label className="mr-1 inline-flex items-center gap-1 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={q.included}
+                    onChange={() => dispatch({ type: "toggleQuestion", id: q.id })}
+                  />
+                  include in client message
+                </label>
                 {q.priority && <Tag>{q.priority}</Tag>}{" "}
                 <EditableText
                   value={q.text}

@@ -148,15 +148,54 @@ describe("copy", () => {
     expect(md).toContain('## Not used in the brief\n- S2: "Add online payments." — check it');
   });
 
-  it("client message lists the ranked questions without tags", () => {
+  it("client message lists the included questions, in rank order, without tags", () => {
     const { doc } = run({ type: "removeQuestion", id: "Q2" }, { type: "addQuestion", text: "Do you have a logo?" });
     const msg = clientMessage(doc);
-    expect(msg.split("\n").slice(0, 3)).toEqual([
+    // Q2 removed, so the top 5 of the rest are Q1, Q3–Q6; the added question is included too.
+    expect(msg.split("\n")).toEqual([
       "Hi! A few quick questions before we start:",
       '1. What date does "ASAP" mean for you?',
       "2. Which pages should the site have?",
+      '3. What does "modern" mean to you? Are there sites you like?',
+      "4. Who will provide the photos, text and prices?",
+      "5. Do you already have a domain and hosting, or should I set them up?",
+      "6. Do you have a logo?",
     ]);
-    expect(msg.split("\n").at(-1)).toBe("8. Do you have a logo?");
     expect(msg).not.toMatch(/\[(High|Medium|Low|edited|Added by you)\]/);
+  });
+});
+
+describe("question cap", () => {
+  it("bakery: 8 questions, top 5 included by default", () => {
+    const { doc } = run();
+    expect(doc.questions).toHaveLength(8);
+    expect(doc.questions.filter((q) => q.included).map((q) => q.text)).toEqual([
+      'What date does "ASAP" mean for you?',
+      "How should new orders reach you, and who will handle them?",
+      "Which pages should the site have?",
+      'What does "modern" mean to you? Are there sites you like?',
+      "Who will provide the photos, text and prices?",
+    ]);
+    expect(clientMessage(doc).split("\n")).toHaveLength(6);
+  });
+
+  it("the checkbox includes or excludes a question from the client message", () => {
+    const { doc } = run({ type: "toggleQuestion", id: "Q8" }, { type: "toggleQuestion", id: "Q1" });
+    expect(doc.questions.find((q) => q.id === "Q8")?.included).toBe(true);
+    expect(doc.questions.find((q) => q.id === "Q1")?.included).toBe(false);
+    const msg = clientMessage(doc);
+    expect(msg).toContain("Should blog be part of this project, or later?");
+    expect(msg).not.toContain("ASAP");
+  });
+
+  it("user-added questions are included by default and can be excluded", () => {
+    const added = run({ type: "addQuestion", text: "Do you have a logo?" });
+    expect(added.doc.questions.at(-1)?.included).toBe(true);
+    const excluded = run({ type: "addQuestion", text: "Do you have a logo?" }, { type: "toggleQuestion", id: "userq:U1" });
+    expect(clientMessage(excluded.doc)).not.toContain("logo");
+  });
+
+  it("the brief marks questions left out of the client message", () => {
+    expect(briefToMarkdown(run().doc)).toContain("8. [Low] Should blog be part of this project, or later? [not in client message]");
   });
 });
