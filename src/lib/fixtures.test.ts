@@ -406,3 +406,70 @@ describe("F10: filler", () => {
     expect(reasonLabels([])).toEqual([]);
   });
 });
+
+describe("F11 (D7): customer accounts reconsidered", () => {
+  const SHOP = analysisOf(
+    "We need an online shop for our tea company. Customers should be able to order online. We don't need customer accounts.",
+    [
+      ["Tea shop website", "project", "required", "S1", "We need an online shop for our tea company"],
+      ["Online ordering", "online_ordering", "required", "S2", "Customers should be able to order online"],
+      ["Customer accounts", "other", "excluded", "S3", "We don't need customer accounts"],
+    ],
+  );
+  const REPLY =
+    "Customers should be able to order without creating an account. Actually, maybe they should register so they can track their orders. " +
+    "But I don't want the checkout process to become complicated. Let's discuss this.";
+  const QUOTES: [string, string][] = [
+    ["R1", "Customers should be able to order without creating an account"],
+    ["R2", "maybe they should register so they can track their orders"],
+    ["R3", "I don't want the checkout process to become complicated"],
+    ["R4", "Let's discuss this"],
+  ];
+
+  for (const [name, kinds] of [
+    ["as the model is asked to mark it", ["confirms", "reopens", "reopens", "reopens"]],
+    ["even when the model calls R1 'confirms' and the rest plain answers", ["confirms", "answers", "answers", "answers"]],
+  ] as const) {
+    it(`ONE reopens proposal R1–R4, not a confirms card, nothing unmatched (${name})`, async () => {
+      expect(rowOf(SHOP, "other")?.state).toBe("Settled");
+      const { state } = await run(
+        SHOP,
+        REPLY,
+        QUOTES.map(([id, quote], i) => m("D:other", id, quote, { kind: kinds[i], modality: i === 1 ? "tentative" : "required", label: "Customer accounts" })),
+      );
+      expect(state.proposals).toHaveLength(1);
+      const p = state.proposals[0];
+      expect(p).toMatchObject({ kind: "reopens", state: "pending", label: "Customer accounts: client is reconsidering" });
+      expect(p.status).not.toBe("Clear");
+      expect([...new Set(passagesOf(p).map((x) => x.sentenceId))]).toEqual(["R1", "R2", "R3", "R4"]);
+      expect(state.last?.unused).toEqual([]);
+      expect(partSummary(p)).toBe(
+        "Earlier decision: “We don't need customer accounts” (S3) · Reconsidering: “maybe they should register so they can track their orders” (R2) · " +
+          "Constraint: “checkout must stay simple” (R3) · Client wants to discuss",
+      );
+    });
+  }
+
+  it("Accept: Unclear, not reversed; constraint kept; follow-up offers both ways; no account deliverable", async () => {
+    const { state } = await run(
+      SHOP,
+      REPLY,
+      QUOTES.map(([id, quote], i) => m("D:other", id, quote, { kind: i === 0 ? "confirms" : "reopens", label: "Customer accounts" })),
+    );
+    const after = accept(SHOP, state, "P1");
+    expect(rowOf(after, "other")?.state).toBe("Unclear");
+    expect(after.items.find((i) => i.label === "Customer accounts")?.status).toBe("OutOfScope");
+    const added = after.items.filter((i) => i.fromReply);
+    expect(added.map((i) => [i.label, i.status])).toEqual([["Customer accounts: client is reconsidering", "Unclear"]]);
+    expect(reasonLabels(added[0].reasons)).toContain("Constraint: checkout must stay simple (R3)");
+    expect(after.items.filter((i) => i.status === "Confirmed").map((i) => i.label).join(" ")).not.toMatch(/account|regist/i);
+    expect(openQuestions(after).find((q) => q.decision === "other")?.text).toBe(
+      "Would you prefer guest checkout with an order-tracking link, or optional customer accounts for order tracking?",
+    );
+  });
+
+  it("Reject: the brief is unchanged", async () => {
+    const { state } = await run(SHOP, REPLY, QUOTES.map(([id, quote]) => m("D:other", id, quote, { kind: "reopens" })));
+    expect(withReplies(SHOP, applyReplyAction(state, SHOP, { type: "reject", id: "P1" }))).toEqual(SHOP);
+  });
+});

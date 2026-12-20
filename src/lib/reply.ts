@@ -58,7 +58,7 @@ export interface MatchQuestion {
  * "confirms" only when code finds the agreement, "later" also when code sees
  * deferral wording, and "none" is never a proposal.
  */
-export const REPLY_KINDS = ["answers", "confirms", "changes", "refines", "later", "none"] as const;
+export const REPLY_KINDS = ["answers", "confirms", "changes", "refines", "later", "reopens", "none"] as const;
 export type ReplyKind = (typeof REPLY_KINDS)[number];
 
 /** The match target for requirements the brief doesn't cover yet (reservations, an Instagram link). */
@@ -234,6 +234,19 @@ export function addMatchResult(
     // "Not in the first version; maybe later": a note for later, never a contradiction of the v1 decision.
     if (p.kind === "later") {
       proposal.label = laterLabel(p);
+      proposals.push(proposal);
+      continue;
+    }
+    // "Actually, maybe they should register… Let's discuss this": the settled decision is reopened, not reversed.
+    if (p.kind === "reopens") {
+      const earlier = analysis.items.filter(
+        (i) => inRow(i, p.decision) && (i.status === "Confirmed" || i.status === "OutOfScope") && !i.fromReply,
+      );
+      const { reasons, reconsider } = reopenReasons(proposal, earlier);
+      proposal.reasons = [...new Set([...p.reasons.filter((r) => !r.startsWith("stated as ")), ...reasons])];
+      // The brief item quotes the words that reopen the decision, not a restatement of it.
+      if (reconsider) Object.assign(proposal, { sentenceId: reconsider.sentenceId, quote: reconsider.quote, clause: reconsider.clause, offsets: reconsider.offsets, clauseOffsets: reconsider.clauseOffsets });
+      proposal.label = `${earlier[0]?.label ?? decisionName(p.decision, p.label)}: client is reconsidering`;
       proposals.push(proposal);
       continue;
     }
@@ -420,6 +433,78 @@ export function markLater<T extends ProposalDraft>(p: T): T {
   return { ...p, kind: "later", status: p.status === "Clear" ? "Partial" : p.status };
 }
 
+/** "Let's discuss this", "let's talk about it", "decide later": the client wants to talk it through. */
+const DEFER = /\blet['’]?s\s+(?:discuss|talk)\b|\b(?:discuss|talk\s+about)\s+(?:it|this|that)\b|\bdecide\s+(?:it\s+|this\s+|that\s+)?later\b|\bcan\s+we\s+(?:discuss|talk)\b/i;
+
+const hedged = (x: Passage) => x.reasons.some((r) => r.startsWith("tentative wording") || isUnknownReason(r));
+
+/**
+ * A passage on a settled (or ruled-out) decision that reconsiders it: the
+ * model says so, or code sees tentative wording ("maybe", "might", "not
+ * sure") or a wish to discuss it.
+ */
+function isReopening(d: ProposalDraft): boolean {
+  if (!d.settled || d.kind === "later") return false;
+  return d.kind === "reopens" || passagesOf(d).some((x) => hedged(x) || DEFER.test(x.clause));
+}
+
+/**
+ * D7 "reopens": a settled decision the client is reconsidering. Never Clear,
+ * never a change of the decision itself: accepting makes it Unclear.
+ */
+export function markReopens<T extends ProposalDraft>(p: T): T {
+  if (p.kind === "later" || !isReopening(p)) return p;
+  const reopened: T = { ...p, kind: "reopens", status: p.status === "Clear" ? "Partial" : p.status, itemStatus: "Unclear" };
+  delete reopened.innerConflict;
+  return reopened;
+}
+
+/**
+ * "I don't want the checkout process to become complicated" → "checkout
+ * must stay simple"; any other constraint is kept in the client's words.
+ */
+function constraintText(quote: string): string {
+  const m = /\b(?:i|we)\s+(?:don['’]t|do\s+not)\s+want\s+(?:the\s+|our\s+|it\s+)?(.+?)\s+to\s+(?:become|get|be)\s+(?:too\s+)?(?:complicated|complex|difficult|long|slow)\b/i.exec(quote);
+  return m ? `${m[1].replace(/\s+process$/i, "")} must stay simple` : quote;
+}
+
+/**
+ * The roles in a reopening group, as reasons (shown on the card and the
+ * brief item): the earlier decision, the passage reconsidering it, any
+ * constraint, and "wants to discuss". Passages restating the earlier
+ * decision ("order without creating an account") are read, not repeated.
+ */
+function reopenReasons(p: ProposalDraft, earlier: readonly BriefItem[]): { reasons: string[]; reconsider?: Passage } {
+  const passages = passagesOf(p);
+  const restates = (x: Passage, i: number) => earlier.some((e) => sameThing(e, asItem(p.decision, x, i)) || restatesPart(e, asItem(p.decision, x, i)));
+  const reconsider = passages.find(hedged) ?? passages.find((x, i) => !restates(x, i) && !DEFER.test(x.clause));
+  const constraints = passages.filter((x, i) => x !== reconsider && !hedged(x) && !DEFER.test(x.clause) && !restates(x, i));
+  const reasons = [
+    "reopened",
+    ...earlier.slice(0, 1).map((e) => `earlier: "${e.quote}" (${e.sentenceId})`),
+    ...(reconsider ? [`reconsidering: "${reconsider.quote}" (${reconsider.sentenceId})`] : []),
+    ...constraints.map((x) => `constraint: "${constraintText(x.quote)}" (${x.sentenceId})`),
+    ...(passages.some((x) => DEFER.test(x.clause)) ? ["client wants to discuss"] : []),
+  ];
+  return reconsider ? { reasons, reconsider } : { reasons };
+}
+
+const REOPEN_PARTS: [RegExp, string][] = [
+  [/^earlier: (".+" \([SR]\d+\))$/, "Earlier decision"],
+  [/^reconsidering: (".+" \(R\d+\))$/, "Reconsidering"],
+  [/^constraint: (".+" \(R\d+\))$/, "Constraint"],
+];
+
+/** "Earlier decision: … · Reconsidering: … · Constraint: … · Client wants to discuss", or null. */
+export function reopenSummary(reasons: readonly string[]): string | null {
+  if (!reasons.includes("reopened")) return null;
+  const parts = reasons.flatMap((r) => REOPEN_PARTS.flatMap(([re, name]) => {
+    const m = re.exec(r);
+    return m ? [`${name}: ${m[1].replace(/^"(.+)"/, "“$1”")}`] : [];
+  }));
+  return [...parts, ...(reasons.includes("client wants to discuss") ? ["Client wants to discuss"] : [])].join(" · ");
+}
+
 /** "Blog: not in version 1; possible after launch". */
 export function laterLabel(p: Pick<ProposalDraft, "decision" | "label" | "questionId">): string {
   const topic = p.questionId === NEW_TARGET ? p.label : decisionName(p.decision, p.label);
@@ -554,9 +639,10 @@ export function innerContradictions(decision: ChecklistDecision, passages: reado
  * requirements group by the item they name ("Instagram link" ≠ "Table
  * reservations"), as the model labels them.
  */
-function groupKey(d: ProposalDraft): string {
-  // "Yes, cash at the counter is right" beside "Actually we do want online payments": a restatement is never merged into a change.
-  if (d.kind === "confirms") return `${d.questionId}|confirms|${d.sentenceId}`;
+function groupKey(d: ProposalDraft, reopening: ReadonlySet<string>): string {
+  // "Yes, cash at the counter is right" beside "Actually we do want online payments": a restatement is never merged
+  // into a change. But when a later passage reconsiders the decision, the restatement is read with it (D7).
+  if (d.kind === "confirms" && !reopening.has(d.questionId)) return `${d.questionId}|confirms|${d.sentenceId}`;
   // A refinement is its own item beside the answer ("Category filters on Projects page").
   if (d.questionId !== NEW_TARGET && d.kind !== "refines") return d.questionId;
   return `${d.questionId}|${d.label.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()}`;
@@ -570,8 +656,9 @@ function groupKey(d: ProposalDraft): string {
 export function groupByQuestion(drafts: readonly ProposalDraft[]): ProposalDraft[] {
   const order: string[] = [];
   const byQuestion = new Map<string, ProposalDraft[]>();
+  const reopening = new Set(drafts.filter(isReopening).map((d) => d.questionId));
   for (const d of drafts) {
-    const key = groupKey(d);
+    const key = groupKey(d, reopening);
     if (!byQuestion.has(key)) {
       order.push(key);
       byQuestion.set(key, []);
@@ -590,6 +677,7 @@ export function groupByQuestion(drafts: readonly ProposalDraft[]): ProposalDraft
         answer: [...new Set(list.map((d) => d.answer).filter(Boolean))].join("; "),
         aiContradiction: list.some((d) => d.aiContradiction),
         ...(list.some((d) => d.kind === "later") && { kind: "later" as const }),
+        ...(!list.some((d) => d.kind === "later") && list.some((d) => d.kind === "reopens") && { kind: "reopens" as const }),
       },
       passages,
     );
@@ -622,7 +710,7 @@ const sentenceIdsOf = (passages: readonly Passage[]) => [...new Set(passages.map
 /** "Domain: already bought (R10) · Hosting: client doesn’t know yet (R10)"; null without parts. */
 export function partSummary(p: ProposalDraft): string | null {
   const parts = partsOf(p);
-  if (parts.length === 0) return conditionSummary(p.reasons);
+  if (parts.length === 0) return conditionSummary(p.reasons) ?? reopenSummary(p.reasons);
   return parts
     .map((o) => `${PART_NAMES[o.part]}: ${partText(o)}${o.passages.length ? ` (${sentenceIdsOf(o.passages)})` : ""}`)
     .join(" · ");
@@ -651,7 +739,7 @@ export function proposalItems(p: Proposal): BriefItem[] {
   const covered = passages.every((x) => x.offsets.start >= p.offsets.start && x.offsets.end <= p.offsets.end);
   // One item: a condition with its fallback (never a deliverable of its own), and a refinement or
   // new requirement told over several sentences ("Instagram link (@lensandlight) in the footer").
-  const single = conditionSummary(p.reasons) !== null || p.kind === "refines" || p.questionId === NEW_TARGET;
+  const single = conditionSummary(p.reasons) !== null || p.kind === "refines" || p.kind === "reopens" || p.questionId === NEW_TARGET;
   if (parts.length === 0 && (single || (covered && statuses.every((s) => s === statuses[0])))) {
     return [
       {

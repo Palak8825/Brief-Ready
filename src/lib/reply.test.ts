@@ -293,9 +293,16 @@ describe("settled decisions", () => {
   });
 
   it("an answer to a settled decision that neither conflicts nor clearly agrees is dropped and listed as not matched", async () => {
-    const { state } = await run(BAKERY, "Maybe we'll take cash.", [m("D:payment", "R1", "Maybe we'll take cash")]);
+    const { state } = await run(BAKERY, "We'll print paper receipts.", [m("D:payment", "R1", "We'll print paper receipts")]);
     expect(state.proposals).toEqual([]);
     expect(state.last?.unused).toEqual(["R1"]);
+    expect(withReplies(BAKERY, state)).toEqual(BAKERY);
+  });
+
+  it("D7: a hedged answer on a settled decision ('Maybe we'll take cash') reopens it; nothing applies until Accept", async () => {
+    const { state } = await run(BAKERY, "Maybe we'll take cash.", [m("D:payment", "R1", "Maybe we'll take cash")]);
+    expect(state.proposals.map((p) => [p.kind, p.state])).toEqual([["reopens", "pending"]]);
+    expect(state.last?.unused).toEqual([]);
     expect(withReplies(BAKERY, state)).toEqual(BAKERY);
   });
 

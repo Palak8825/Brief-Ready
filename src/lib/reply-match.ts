@@ -9,6 +9,7 @@ import {
   groupByQuestion,
   markConditions,
   markLater,
+  markReopens,
   markMissingParts,
   MATCH_STATUS_RANK,
   NEW_TARGET,
@@ -58,6 +59,7 @@ Return one match for every open question that the reply answers:
   changes: contradicts what the client said earlier.
   refines: adds a new requirement or preference on top of an existing item ("the Projects page should have filters by category"); the existing item stays.
   later: not for the first version ("not in the first version", "later once the site is running", "after launch").
+  reopens: reconsiders a SETTLED or ruled-out decision without settling it: "maybe", "might", "not sure", a new constraint on it, or "let's discuss". Give every passage of that reconsideration this kind, including one that first restates the decision.
   none: context or small talk with no requirement ("I saw the first design", "It's nice").
 Rules:
 - A reply may answer several questions, and one passage may answer more than one question: return one match per question and passage.
@@ -356,7 +358,7 @@ export function verifyMatches(
   }
 
   // Several passages answering one question make one proposal (R10 + R11), never two competing ones.
-  const grouped = groupByQuestion(proposals).map(markLater).map(markMissingParts).map(markConditions);
+  const grouped = groupByQuestion(proposals).map(markLater).map(markReopens).map(markMissingParts).map(markConditions);
   proposals.splice(0, proposals.length, ...grouped);
   const answered = new Set(proposals.map((p) => p.questionId));
   // Settled, dormant and NEW entries are not questions: they are never "unanswered".

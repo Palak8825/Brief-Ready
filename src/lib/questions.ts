@@ -132,6 +132,7 @@ export interface FollowUpSource {
  * never "What does that depend on?" or "What else should we know…?".
  */
 export function followUpQuestion(decision: ChecklistDecision, label: string | undefined, s: FollowUpSource): string {
+  if (s.reasons.includes("reopened")) return reopenQuestion(s.reasons);
   const said = `You said “${s.quote}”.`;
   const topic = s.part ? PART_NAMES[s.part].toLowerCase() : decisionName(decision, label).toLowerCase();
   if (s.reasons.some(isDelegatedReason)) return `For ${topic}, I'd recommend ___. Shall I go ahead and set it up?`;
@@ -147,6 +148,27 @@ export function followUpQuestion(decision: ChecklistDecision, label: string | un
   if (s.reasons.includes("conditional")) return `${said} Shall I include it now, or wait until that's settled?`;
   if (s.reasons.includes("weak negative, not an exclusion")) return `${said} Should we include it, or leave it out?`;
   return templateQuestion(decision) ?? `Could you tell me a bit more about ${topic}?`;
+}
+
+const ACCOUNTS = /\baccounts?\b|\bregist(?:er|ration)\b|\bsign[\s-]?(?:up|in)\b|\blog[\s-]?in\b/i;
+
+/**
+ * A settled decision the client is reconsidering (D7). Customer accounts
+ * reconsidered for order tracking: offer both ways, without assuming tracking
+ * needs an account. Otherwise: keep the earlier decision, or change it?
+ */
+function reopenQuestion(reasons: readonly string[]): string {
+  const quoted = (key: string) => reasons.map((r) => new RegExp(`^${key}: "(.+)" \\(`).exec(r)?.[1]).find(Boolean);
+  const earlier = quoted("earlier");
+  const reconsider = quoted("reconsidering");
+  const words = `${earlier ?? ""} ${reconsider ?? ""}`;
+  if (ACCOUNTS.test(words)) {
+    return /\btrack/i.test(words)
+      ? "Would you prefer guest checkout with an order-tracking link, or optional customer accounts for order tracking?"
+      : "Would you prefer guest checkout, or optional customer accounts?";
+  }
+  if (earlier && reconsider) return `Earlier you said “${earlier}”, and now “${reconsider}”. Should we keep it as it was, or change it?`;
+  return "Should we keep this decision as it was, or change it?";
 }
 
 const PART_ASK: Record<DecisionPart, string> = { domain: "a domain", hosting: "hosting" };
