@@ -100,6 +100,23 @@ function vagueTerm(item: BriefItem): string | null {
   return null;
 }
 
+/** Every distinct vague term on a decision, in the order they appear in the text. */
+function vagueTermsOf(own: readonly BriefItem[]): string[] {
+  const terms: string[] = [];
+  const ordered = [...own].sort((a, b) => (a.offsets?.start ?? 0) - (b.offsets?.start ?? 0));
+  for (const item of ordered) {
+    const term = vagueTerm(item);
+    if (term !== null && !terms.some((t) => t.toLowerCase() === term.toLowerCase())) terms.push(term);
+  }
+  return terms;
+}
+
+/** '"modern"', '"modern" and "minimal"', '"a", "b" and "c"'. */
+function quotedList(terms: readonly string[]): string {
+  const q = terms.map((t) => `"${t}"`);
+  return q.length === 1 ? q[0] : `${q.slice(0, -1).join(", ")} and ${q.at(-1)}`;
+}
+
 /** "If budget allows, add a blog." → "if budget allows". */
 function conditionOf(item: BriefItem, sentences: readonly Sentence[]): string | null {
   const text = sentences.find((s) => s.id === item.sentenceId)?.text ?? "";
@@ -161,20 +178,32 @@ function questionFor(
   }
 
   // Unclear.
-  const vague = own.map((i) => [i, vagueTerm(i)] as const).find(([, t]) => t !== null);
+  // Several vague words on one decision (S1 "modern", S5 "minimal"): one question names them all.
+  const vague = vagueTermsOf(own);
   if (decision === "launch_date") {
-    if (vague) {
-      return { ...base, kind: "launch_vague", priority: "High", text: `What date does "${vague[1]}" mean for you?` };
+    if (vague.length === 1) {
+      return { ...base, kind: "launch_vague", priority: "High", text: `What date does "${vague[0]}" mean for you?` };
+    }
+    if (vague.length > 1) {
+      return {
+        ...base,
+        kind: "launch_vague",
+        priority: "High",
+        text: `You said ${quotedList(vague)}. What date do these mean for you?`,
+      };
     }
     return { ...base, kind: "launch_missing", priority: "High", text: "When do you need the site to go live?" };
   }
   if (decision === "payment") return { ...base, kind: "payment", priority: "High", text: "How should customers pay?" };
-  if (decision === "visual_style" && vague) {
+  if (decision === "visual_style" && vague.length > 0) {
     return {
       ...base,
       kind: "visual_vague",
       priority: "Medium",
-      text: `What does "${vague[1]}" mean to you? Are there sites you like?`,
+      text:
+        vague.length === 1
+          ? `What does "${vague[0]}" mean to you? Are there sites you like?`
+          : `You said ${quotedList(vague)}. What do these mean to you? Are there sites you like?`,
     };
   }
 

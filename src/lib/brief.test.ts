@@ -397,6 +397,64 @@ describe("F4: standalone fulfilment", () => {
 
 describe("client questions", () => {
   const list = (b: ReturnType<typeof brief>) => b.questions.map((q) => [q.priority, q.text]);
+  const sourcesOf = (b: ReturnType<typeof brief>, q: ReturnType<typeof brief>["questions"][number]) =>
+    [...new Set(q.itemIds.map((id) => b.items.find((i) => i.id === id)?.sentenceId))].sort();
+
+  it("several vague words on one decision: one question names them all, sources stay with each", () => {
+    const text =
+      "We need a modern website for our bakery. We sell cakes. We open at 8. We are in Leeds. The design should be minimal.";
+    const b = brief(
+      text,
+      [
+        ["Website for bakery", "project", "required", "S1", "We need a modern website for our bakery"],
+        ["Minimal design", "visual_style", "preferred", "S5", "The design should be minimal"],
+      ],
+      [
+        { term: "modern", sentenceId: "S1" },
+        { term: "minimal", sentenceId: "S5" },
+      ],
+    );
+    const visual = b.questions.filter((q) => q.decision === "visual_style");
+    expect(visual).toHaveLength(1);
+    expect(visual[0].text).toBe('You said "modern" and "minimal". What do these mean to you? Are there sites you like?');
+    expect(sourcesOf(b, visual[0])).toEqual(["S1", "S5"]);
+  });
+
+  it("the same vague word twice is named once; one word keeps the short question", () => {
+    const text = "We need a modern website for our bakery. Make the menu modern.";
+    const b = brief(
+      text,
+      [
+        ["Website for bakery", "project", "required", "S1", "We need a modern website for our bakery"],
+        ["Modern menu", "visual_style", "preferred", "S2", "Make the menu modern"],
+      ],
+      [
+        { term: "modern", sentenceId: "S1" },
+        { term: "Modern", sentenceId: "S2" },
+      ],
+    );
+    expect(b.questions.find((q) => q.decision === "visual_style")?.text).toBe(
+      'What does "modern" mean to you? Are there sites you like?',
+    );
+  });
+
+  it("several vague launch words: 'You said \"ASAP\" and \"soon\". What date do these mean for you?'", () => {
+    const text = "We need a website ASAP. Launch soon.";
+    const b = brief(
+      text,
+      [
+        ["Website", "project", "required", "S1", "We need a website ASAP"],
+        ["Launch soon", "launch_date", "required", "S2", "Launch soon"],
+      ],
+      [
+        { term: "ASAP", sentenceId: "S1" },
+        { term: "soon", sentenceId: "S2" },
+      ],
+    );
+    const launch = b.questions.find((q) => q.decision === "launch_date");
+    expect(launch?.text).toBe('You said "ASAP" and "soon". What date do these mean for you?');
+    expect(sourcesOf(b, launch!)).toEqual(["S1", "S2"]);
+  });
 
   it("bakery: the actual ranked list (8 questions)", () => {
     expect(list(bakery())).toEqual([
