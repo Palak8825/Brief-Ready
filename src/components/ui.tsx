@@ -57,7 +57,16 @@ export function EditTag() {
 }
 
 /** A small (i) button; its text shows on click, hover or focus. */
-export function InfoTip({ label, children }: { label: string; children: ReactNode }) {
+export function InfoTip({
+  label,
+  align = "right",
+  children,
+}: {
+  label: string;
+  /** Which edge the tooltip lines up with: "left" for a button near the left of the screen. */
+  align?: "left" | "right";
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
@@ -83,7 +92,7 @@ export function InfoTip({ label, children }: { label: string; children: ReactNod
         <span
           role="tooltip"
           id={id}
-          className="absolute top-full right-0 z-20 mt-1 w-64 max-w-[calc(100vw-2rem)] rounded-lg bg-ink px-3 py-2 text-sm font-normal text-paper shadow-lg"
+          className={`absolute top-full ${align === "left" ? "left-0" : "right-0"} z-20 mt-1 w-64 max-w-[calc(100vw-2rem)] rounded-lg bg-ink px-3 py-2 text-sm font-normal text-paper shadow-lg`}
         >
           {children}
         </span>

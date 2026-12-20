@@ -19,6 +19,10 @@ type Dispatch = (action: EditAction) => void;
 
 const spansOf = (item: BriefItem) => (item.offsets ? [item.offsets] : []);
 
+/** The Confirmed legend's tooltip: the one place this is said. */
+export const CONFIRMED_MEANS =
+  "Confirmed means stated in the client’s message and passed the evidence checks. It is not yet signed off by the client.";
+
 /** The four statuses in plain words: always visible under the trace title. */
 export const STATUS_LEGEND: [Tone, string, string][] = [
   ["confirmed", "Confirmed", "said clearly"],
@@ -31,10 +35,15 @@ function StatusLegend() {
   return (
     <ul aria-label="What the statuses mean" data-tour="legend" className="flex flex-wrap gap-x-5 gap-y-2">
       {STATUS_LEGEND.map(([tone, name, meaning]) => (
-        <li key={name} className="flex items-center gap-1.5 text-sm text-body">
+        <li key={name} className="flex min-h-11 items-center gap-1.5 text-sm text-body">
           <Pill tone={tone}>{name}</Pill>
           <span aria-hidden>·</span>
           {meaning}
+          {name === "Confirmed" && (
+            <InfoTip label="About Confirmed" align="left">
+              {CONFIRMED_MEANS}
+            </InfoTip>
+          )}
         </li>
       ))}
     </ul>
@@ -234,14 +243,11 @@ function Trace({ result }: { result: AnalyzeResponse }) {
       )}
 
       {missing.length > 0 && (
-        <Group title="Missing" note="needed for this project, never mentioned">
+        <Group title="Missing">
           <ul className="flex flex-col rounded-xl border border-dashed border-missing bg-white/60 px-2 py-1">
             {missing.map((row) => (
               <Card key={row.decision} ids={[`decision:${row.decision}`]} className="px-3 py-2.5">
-                <span className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-ink">{nameOf(row)}</span>
-                  <span className="text-sm text-muted">No client sentence</span>
-                </span>
+                <span className="font-semibold text-ink">{nameOf(row)}</span>
               </Card>
             ))}
           </ul>
@@ -600,10 +606,6 @@ export function ReviewScreen({
               <li><Pill tone="out">{count("OutOfScope")} Out of scope</Pill></li>
             </ul>
           </div>
-          <p className="text-sm text-body">
-            <strong className="font-semibold text-ink">Confirmed</strong> means stated in the client’s message and passed the
-            evidence checks. It is not yet signed off by the client.
-          </p>
           {review === "disabled" && (
             <p role="status" className="rounded-lg border border-line bg-white px-4 py-3 text-sm text-body">
               AI review is off: Confirmed items haven’t been double-checked.

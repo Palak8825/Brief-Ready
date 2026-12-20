@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { BriefScreen, copyText } from "@/components/BriefScreen";
-import { ReviewScreen, scoreTip } from "@/components/ReviewScreen";
+import { CONFIRMED_MEANS, ReviewScreen, scoreTip } from "@/components/ReviewScreen";
 import { StepBar } from "@/components/StepBar";
 import { InputScreen } from "@/components/InputScreen";
 import { AppHeader } from "@/components/AppHeader";
@@ -95,7 +95,7 @@ describe("review screen", () => {
     const result = analysis();
     const text = renderReview();
     expect(text).toContain(
-      "02 / What the client said, sorted Confirmed · said clearly Unclear · vague or hedged Missing · needed, never mentioned Out of scope · ruled out",
+      "02 / What the client said, sorted Confirmed · said clearly i Unclear · vague or hedged Missing · needed, never mentioned Out of scope · ruled out",
     );
     expect(text).toContain("Addressed decisions the client mentioned");
     expect(text).toContain("Settled decisions clear enough to build");
@@ -104,7 +104,12 @@ describe("review screen", () => {
     expect(html).toContain('aria-label="About Settled"');
     expect(scoreTip("addressed", { num: 6, den: 11 })).toContain("6 of 11: the client mentioned 6 of the 11 decisions a site like this needs.");
     expect(scoreTip("settled", { num: 4, den: 11 })).toContain("4 of 11: 4 of the 11 decisions are settled.");
-    expect(text).toContain("Confirmed means stated in the client’s message and passed the evidence checks. It is not yet signed off by the client.");
+    // Said once, as the Confirmed legend's tooltip; the legend's own words aren't repeated elsewhere.
+    expect(CONFIRMED_MEANS).toBe("Confirmed means stated in the client’s message and passed the evidence checks. It is not yet signed off by the client.");
+    expect(html).toMatch(/said clearly<span[^>]*><button[^>]*aria-label="About Confirmed"/);
+    expect(text).not.toContain("Confirmed means");
+    expect(text).not.toContain("needed for this project, never mentioned");
+    expect(text).not.toContain("No client sentence");
   });
 
   it("no old label remains on either screen or in the copied brief", () => {
