@@ -72,7 +72,6 @@ describe("bakery example", () => {
       online_ordering: "Settled",
       order_handling: "Missing",
       payment: "Settled",
-      fulfilment: "Settled",
       delivery_area: "Dormant",
       pages: "Missing",
       visual_style: "Unclear",
@@ -84,13 +83,41 @@ describe("bakery example", () => {
     });
   });
 
+  it("folds pickup into the online_ordering item: fulfilment settled internally, no fulfilment row", () => {
+    const ordering = b.items.find((i) => i.decision === "online_ordering");
+    expect(ordering?.fulfilment).toEqual(["pickup"]);
+    expect(b.checklist.find((r) => r.decision === "online_ordering")?.note).toBe("Fulfilment settled: pickup.");
+    expect(b.checklist.map((r) => r.decision)).not.toContain("fulfilment");
+  });
+
   it(
-    "11 active = 6 always-on + online_ordering + 3 ordering children (order_handling, payment, fulfilment) + blog; " +
-      "coverage 6/11 = 3 Settled (online_ordering, payment, fulfilment) + 3 Unclear (visual_style, launch_date, blog); " +
-      "resolution 3/11; delivery_area Dormant and project not counted",
+    "10 active = 6 always-on + online_ordering + 2 ordering children (order_handling, payment) + blog; " +
+      "coverage 5/10 = 2 Settled (online_ordering, payment) + 3 Unclear (visual_style, launch_date, blog); " +
+      "resolution 2/10; delivery_area Dormant and project not counted",
     () => {
-      expect(b.coverage).toEqual({ num: 6, den: 11 });
-      expect(b.resolution).toEqual({ num: 3, den: 11 });
+      const active = b.checklist.filter((r) => r.state !== "Dormant");
+      const settled = active.filter((r) => r.state === "Settled").map((r) => r.decision);
+      const unclear = active.filter((r) => r.state === "Unclear").map((r) => r.decision);
+      const dormant = b.checklist.filter((r) => r.state === "Dormant").map((r) => r.decision);
+
+      // The parts of the arithmetic...
+      expect(active.map((r) => r.decision).sort()).toEqual(
+        [
+          "pages", "visual_style", "launch_date", "content_owner", "domain_hosting", "done_criteria", // 6 always-on
+          "online_ordering",
+          "order_handling", "payment", // ordering children
+          "blog",
+        ].sort(),
+      );
+      expect(settled.sort()).toEqual(["online_ordering", "payment"]);
+      expect(unclear.sort()).toEqual(["blog", "launch_date", "visual_style"]);
+      expect(dormant).toEqual(["delivery_area"]);
+
+      // ...and the ratios follow from them.
+      expect(b.coverage).toEqual({ num: settled.length + unclear.length, den: active.length });
+      expect(b.resolution).toEqual({ num: settled.length, den: active.length });
+      expect(b.coverage).toEqual({ num: 5, den: 10 });
+      expect(b.resolution).toEqual({ num: 2, den: 10 });
     },
   );
 });

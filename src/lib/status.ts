@@ -33,6 +33,21 @@ export interface BriefItem {
   conflictsWith?: string[];
   /** The project item a vague-term item was derived from. */
   derivedFrom?: string;
+  /** online_ordering and fulfilment items: how orders reach the customer, from the clause. */
+  fulfilment?: FulfilmentMode[];
+}
+
+export type FulfilmentMode = "pickup" | "delivery";
+
+const PICKUP = /\bpick[\s-]?up\b/i;
+const DELIVERY = /\bdeliver(y|ies|ed|s)?\b/i;
+
+/** Fulfilment modes stated in a clause. */
+export function fulfilmentModes(clause: string): FulfilmentMode[] {
+  const modes: FulfilmentMode[] = [];
+  if (PICKUP.test(clause)) modes.push("pickup");
+  if (DELIVERY.test(clause)) modes.push("delivery");
+  return modes;
 }
 
 export interface ProjectOverview {
@@ -250,6 +265,8 @@ export function assignStatuses(input: StatusInput): StatusResult {
 
     const signals = detectSignals(sentence.text, match);
     const result = evaluate(c.decision, c.modality, signals, clause, vagueHere, referenceDate);
+    const modes =
+      c.decision === "online_ordering" || c.decision === "fulfilment" ? fulfilmentModes(clause) : [];
     items.push({
       id,
       label: c.label,
@@ -261,6 +278,7 @@ export function assignStatuses(input: StatusInput): StatusResult {
       clause,
       offsets,
       clauseOffsets,
+      ...(modes.length > 0 && { fulfilment: modes }),
     });
   }
 

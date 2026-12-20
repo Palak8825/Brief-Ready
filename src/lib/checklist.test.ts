@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { buildChecklist } from "./checklist";
 import type { Decision } from "./schema";
-import type { BriefItem, ItemStatus } from "./status";
+import { fulfilmentModes, type BriefItem, type ItemStatus } from "./status";
 
 let n = 0;
 function item(decision: Decision, status: ItemStatus, clause = "x"): BriefItem {
   n++;
+  const modes = decision === "online_ordering" || decision === "fulfilment" ? fulfilmentModes(clause) : [];
   return {
+    ...(modes.length > 0 && { fulfilment: modes }),
     id: `I${n}`,
     label: `item ${n}`,
     decision,
@@ -31,7 +33,6 @@ describe("buildChecklist", () => {
     expect(Object.fromEntries(rows.map((r) => [r.decision, r.state]))).toEqual({
       order_handling: "Dormant",
       payment: "Dormant",
-      fulfilment: "Dormant",
       delivery_area: "Dormant",
       pages: "Missing",
       visual_style: "Missing",
@@ -44,9 +45,10 @@ describe("buildChecklist", () => {
     expect(resolution).toEqual({ num: 0, den: 6 });
   });
 
-  it("online ordering activates order_handling, payment and fulfilment", () => {
+  it("online ordering activates order_handling and payment; fulfilment is never a row", () => {
     const s = states([item("online_ordering", "Unclear", "maybe online orders")]);
-    expect(s).toMatchObject({ online_ordering: "Unclear", order_handling: "Missing", payment: "Missing", fulfilment: "Missing" });
+    expect(s).toMatchObject({ online_ordering: "Unclear", order_handling: "Missing", payment: "Missing" });
+    expect(s).not.toHaveProperty("fulfilment");
   });
 
   it("an OutOfScope-only online_ordering does not activate the children", () => {
@@ -54,15 +56,30 @@ describe("buildChecklist", () => {
     expect(s).toMatchObject({ online_ordering: "Unclear", payment: "Dormant" });
   });
 
-  it("pickup stated in the ordering item settles fulfilment", () => {
+  it("pickup in the ordering item settles fulfilment internally, as a note on online_ordering", () => {
     const ordering = item("online_ordering", "Confirmed", "order cakes online for pickup");
-    const row = buildChecklist([ordering]).rows.find((r) => r.decision === "fulfilment");
+    expect(ordering.fulfilment).toEqual(["pickup"]);
+    const row = buildChecklist([ordering]).rows.find((r) => r.decision === "online_ordering");
     expect(row).toEqual({
-      decision: "fulfilment",
+      decision: "online_ordering",
       state: "Settled",
       itemIds: [ordering.id],
-      note: "Pickup, stated with online ordering.",
+      note: "Fulfilment settled: pickup.",
     });
+  });
+
+  it("notes when fulfilment is unclear or not stated", () => {
+    const note = (clause: string, status: ItemStatus) =>
+      buildChecklist([item("online_ordering", status, clause)]).rows.find((r) => r.decision === "online_ordering")?.note;
+    expect(note("maybe online orders for pickup", "Unclear")).toBe("Fulfilment unclear: pickup.");
+    expect(note("order cakes online", "Confirmed")).toBe("Fulfilment not stated.");
+  });
+
+  it("a separate fulfilment item counts as online_ordering evidence", () => {
+    const ordering = item("online_ordering", "Confirmed", "order cakes online");
+    const fulfilment = item("fulfilment", "Confirmed", "customers pick up in store");
+    const row = buildChecklist([ordering, fulfilment]).rows.find((r) => r.decision === "online_ordering");
+    expect(row).toMatchObject({ itemIds: [ordering.id, fulfilment.id], note: "Fulfilment settled: pickup." });
   });
 
   it("delivery_area is Dormant until delivery is mentioned", () => {

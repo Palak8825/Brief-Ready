@@ -1,12 +1,14 @@
 import type { Decision } from "./schema";
-import type { BriefItem } from "./status";
+import type { BriefItem, FulfilmentMode } from "./status";
 
 /**
  * The website decision checklist: which decisions are active, and whether each
  * is Settled, Unclear, Missing or Dormant. "project" is never a row.
+ * Fulfilment is not a row: it is an attribute of online ordering, and
+ * fulfilment items count as online_ordering evidence.
  */
 
-export type ChecklistDecision = Exclude<Decision, "project">;
+export type ChecklistDecision = Exclude<Decision, "project" | "fulfilment">;
 export type DecisionState = "Settled" | "Unclear" | "Missing" | "Dormant";
 
 export interface ChecklistRow {
@@ -33,7 +35,6 @@ const ROW_ORDER: readonly ChecklistDecision[] = [
   "online_ordering",
   "order_handling",
   "payment",
-  "fulfilment",
   "delivery_area",
   "pages",
   "visual_style",
@@ -54,22 +55,31 @@ const ALWAYS_ACTIVE = new Set<ChecklistDecision>([
   "domain_hosting",
   "done_criteria",
 ]);
-const ORDERING_CHILDREN = new Set<ChecklistDecision>(["order_handling", "payment", "fulfilment"]);
-const PICKUP = /\bpick[\s-]?up\b/i;
-const DELIVERY = /\bdeliver(y|ies|ed|s)?\b/i;
+const ORDERING_CHILDREN = new Set<ChecklistDecision>(["order_handling", "payment"]);
 
 const isPositive = (i: BriefItem) => i.status === "Confirmed" || i.status === "Unclear";
 
+function modesOf(items: readonly BriefItem[]): FulfilmentMode[] {
+  return [...new Set(items.flatMap((i) => i.fulfilment ?? []))];
+}
+
+/** Pickup or delivery in a Confirmed ordering item settles fulfilment internally. */
+function fulfilmentNote(settled: FulfilmentMode[], stated: FulfilmentMode[]): string {
+  if (settled.length > 0) return `Fulfilment settled: ${settled.join(", ")}.`;
+  if (stated.length > 0) return `Fulfilment unclear: ${stated.join(", ")}.`;
+  return "Fulfilment not stated.";
+}
+
 export function buildChecklist(items: readonly BriefItem[]): Checklist {
   const evidence = items.filter((i) => i.status !== "Rejected" && i.decision !== "project");
-  const byDecision = (d: Decision) => evidence.filter((i) => i.decision === d);
+  const byDecision = (d: ChecklistDecision) =>
+    evidence.filter((i) => i.decision === d || (d === "online_ordering" && i.decision === "fulfilment"));
 
-  const orderingItems = byDecision("online_ordering").filter(isPositive);
-  const orderingLive = orderingItems.length > 0;
-  const pickupInOrdering = orderingItems.filter((i) => PICKUP.test(i.clause ?? ""));
-  const deliveryMentioned = [...orderingItems, ...byDecision("fulfilment").filter(isPositive)].some((i) =>
-    DELIVERY.test(i.clause ?? ""),
-  );
+  const orderingLive = evidence.some((i) => i.decision === "online_ordering" && isPositive(i));
+  const positiveOrdering = byDecision("online_ordering").filter(isPositive);
+  const statedModes = modesOf(positiveOrdering);
+  const settledModes = modesOf(positiveOrdering.filter((i) => i.status === "Confirmed"));
+  const deliveryMentioned = statedModes.includes("delivery");
 
   const rows: ChecklistRow[] = [];
   for (const decision of ROW_ORDER) {
@@ -96,24 +106,17 @@ export function buildChecklist(items: readonly BriefItem[]): Checklist {
       continue;
     }
 
-    // Pickup stated inside the ordering item is fulfilment evidence too.
-    const extra = decision === "fulfilment" ? pickupInOrdering : [];
-    const related = [...own, ...extra];
-    const itemIds = related.map((i) => i.id);
+    const itemIds = own.map((i) => i.id);
+    const note = decision === "online_ordering" ? fulfilmentNote(settledModes, statedModes) : undefined;
 
-    if (related.length === 0) {
+    if (own.length === 0) {
       rows.push({ decision, state: "Missing", itemIds });
-    } else if (related.some((i) => i.status === "Confirmed")) {
-      const note = extra.some((i) => i.status === "Confirmed") ? "Pickup, stated with online ordering." : undefined;
+    } else if (own.some((i) => i.status === "Confirmed")) {
       rows.push({ decision, state: "Settled", itemIds, ...(note && { note }) });
     } else {
-      const onlyExcluded = related.every((i) => i.status === "OutOfScope");
-      rows.push({
-        decision,
-        state: "Unclear",
-        itemIds,
-        ...(onlyExcluded && { note: "Excluded, but no alternative stated." }),
-      });
+      const onlyExcluded = own.every((i) => i.status === "OutOfScope");
+      const unclearNote = onlyExcluded ? "Excluded, but no alternative stated." : note;
+      rows.push({ decision, state: "Unclear", itemIds, ...(unclearNote && { note: unclearNote }) });
     }
   }
 
