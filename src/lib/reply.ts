@@ -842,6 +842,20 @@ const STOP = new Set(
     "are have has should must still definitely absolutely really required").split(" "),
 );
 
+/** Every content word of the earlier item's own quote ("faculty profiles") recurs in the answer. */
+function quoteRestated(earlier: BriefItem, answer: BriefItem): boolean {
+  const said = contentWords(earlier.quote);
+  const again = contentWords(answer.clause ?? answer.quote);
+  return said.size > 0 && [...said].every((w) => again.has(w));
+}
+
+/** Some content word of the earlier item's own quote recurs in the answer. */
+function quoteOverlaps(earlier: BriefItem, answer: BriefItem): boolean {
+  const said = contentWords(earlier.quote);
+  const again = contentWords(answer.clause ?? answer.quote);
+  return [...said].some((w) => again.has(w));
+}
+
 /**
  * "The course pages and faculty profiles are definitely required" restates
  * part of "view courses, faculty profiles and contact information": every
@@ -901,7 +915,9 @@ export function findAgreements(p: Proposal, items: readonly BriefItem[]): BriefI
     return answers.some((answer) => {
       if ((earlier.status === "OutOfScope") !== (answer.status === "OutOfScope")) return false;
       if (earlier.parsedDate && answer.parsedDate) return earlier.parsedDate === answer.parsedDate;
-      return sameThing(earlier, answer) || restatesPart(earlier, answer);
+      // The item's own words must recur: items split from one clause ("courses, faculty profiles and
+      // contact information") share that clause, but a reply about courses doesn't agree with contact information.
+      return quoteOverlaps(earlier, answer) && (sameThing(earlier, answer) || restatesPart(earlier, answer) || quoteRestated(earlier, answer));
     });
   });
 }

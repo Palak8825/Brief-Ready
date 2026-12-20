@@ -541,3 +541,23 @@ describe("F6 live-shaped: the model splits the conditional feature", () => {
     expect(rowOf(after, "payment")).toBeDefined();
   });
 });
+
+describe("'Agrees with' lists only items the reply's words overlap", () => {
+  it("courses and faculty profiles: not contact information", async () => {
+    const COACHING = analysisOf(
+      "We need a website for our coaching institute. Students should be able to view courses, faculty profiles and contact information.",
+      [
+        ["Coaching institute website", "project", "required", "S1", "We need a website for our coaching institute"],
+        ["Courses page", "pages", "required", "S2", "courses"],
+        ["Faculty profiles", "pages", "required", "S2", "faculty profiles"],
+        ["Contact information", "pages", "required", "S2", "contact information"],
+      ],
+    );
+    const { state } = await run(COACHING, "The course pages and faculty profiles are definitely required.", [
+      m("D:pages", "R1", "The course pages and faculty profiles are definitely required", { kind: "confirms" }),
+    ]);
+    const p = state.proposals[0];
+    expect(p.state).toBe("confirms");
+    expect(p.agreesWith?.map((e) => e.quote)).toEqual(["courses", "faculty profiles"]);
+  });
+});
