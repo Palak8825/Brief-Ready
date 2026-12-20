@@ -46,6 +46,25 @@ describe("verifyQuote", () => {
     expect(result.candidate.matchedText).toBe("add\ta  gallery page");
   });
 
+  it("maps offsets back to the original when the request has curly quotes and double spaces", () => {
+    const request =
+      "Intro line.  The banner  should say \u201CFresh  bread\u201D and we\u2019d  like it big.";
+    const sentences = splitSentences(request);
+    // Model returns straightened quotes and single spaces.
+    const result = verifyQuote(
+      candidate("S2", 'banner should say "Fresh bread" and we\'d like it'),
+      sentences,
+      request,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const { start, end, matchedText } = result.candidate;
+    const originalQuote = "banner  should say \u201CFresh  bread\u201D and we\u2019d  like it";
+    expect(request.slice(start, end)).toBe(originalQuote);
+    expect(matchedText).toBe(originalQuote);
+    expect(request.indexOf(originalQuote)).toBe(start);
+  });
+
   it("rejects a quote taken from a different sentence", () => {
     const result = verifyQuote(candidate("S1", "Maybe a blog later"), SENTENCES, REQUEST);
     expect(result).toMatchObject({ ok: false, candidate: { reason: "quote_not_in_sentence" } });
