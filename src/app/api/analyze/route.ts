@@ -5,7 +5,8 @@ import { geminiReviewSchema, REVIEW_INSTRUCTION } from "@/lib/review";
 import { MAX_REQUEST_CHARS, MIN_REQUEST_CHARS } from "@/lib/limits";
 import type { AnalyzeErrorResponse, AnalyzeResponse } from "@/lib/types";
 
-// At most two model calls (extraction + review, or extraction + its retry) of up to 25s each.
+// Extraction (with one retry on invalid output) and the review, each with one retry on
+// 503/429/timeout, all inside ANALYZE_BUDGET_MS (55s).
 export const maxDuration = 60;
 
 const bodySchema = z.object({

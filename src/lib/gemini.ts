@@ -22,8 +22,11 @@ export class ModelCallError extends Error {
   }
 }
 
-/** Sends the prompt (numbered sentences, plus items for the review) and returns the raw JSON text. */
-export type ModelCall = (prompt: string) => Promise<string>;
+/**
+ * Sends the prompt (numbered sentences, plus items for the review) and returns the raw JSON text.
+ * `timeoutMs` is passed only when a time budget leaves less than GEMINI_TIMEOUT_MS.
+ */
+export type ModelCall = (prompt: string, timeoutMs?: number) => Promise<string>;
 
 export interface CallSpec {
   systemInstruction: string;
@@ -39,9 +42,9 @@ export const EXTRACTION_SPEC: CallSpec = {
 export function createGeminiCall(apiKey: string, model: string, spec: CallSpec = EXTRACTION_SPEC): ModelCall {
   const ai = new GoogleGenAI({ apiKey });
 
-  return async (prompt) => {
+  return async (prompt, timeoutMs = GEMINI_TIMEOUT_MS) => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, GEMINI_TIMEOUT_MS));
     try {
       const response = await ai.models.generateContent({
         model,
@@ -65,4 +68,45 @@ export function createGeminiCall(apiKey: string, model: string, spec: CallSpec =
       clearTimeout(timer);
     }
   };
+}
+
+/** Busy (503), quota (429) and timeouts are worth one more try; other errors are not. */
+export function isTransient(error: unknown): boolean {
+  if (!(error instanceof ModelCallError)) return false;
+  return error.kind === "quota" || error.kind === "timeout" || (error.kind === "upstream" && error.upstreamStatus === 503);
+}
+
+export const RETRY_BACKOFF_MS = 1_000;
+export const RETRY_JITTER_MS = 500;
+/** A retry that would get less time than this is skipped: the first error is thrown. */
+export const MIN_RETRY_MS = 5_000;
+
+/** Swappable in tests, so retries don't really wait. */
+export const retryTiming = {
+  sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+  random: () => Math.random(),
+};
+
+function attempt(call: ModelCall, prompt: string, budgetMs: number): Promise<string> {
+  return budgetMs < GEMINI_TIMEOUT_MS ? call(prompt, Math.floor(budgetMs)) : call(prompt);
+}
+
+/**
+ * One call, plus one retry after 1–1.5s when the failure is transient and the
+ * retry still fits in `budgetMs` (counted from the first attempt, backoff included).
+ * `onRetry` is told when the retry starts.
+ */
+export async function callWithRetry(call: ModelCall, prompt: string, budgetMs: number, onRetry?: () => void): Promise<string> {
+  const startedAt = performance.now();
+  try {
+    return await attempt(call, prompt, budgetMs);
+  } catch (error) {
+    if (!isTransient(error)) throw error;
+    const delay = RETRY_BACKOFF_MS + Math.round(retryTiming.random() * RETRY_JITTER_MS);
+    const left = budgetMs - (performance.now() - startedAt) - delay;
+    if (left < MIN_RETRY_MS) throw error;
+    onRetry?.();
+    await retryTiming.sleep(delay);
+    return attempt(call, prompt, left);
+  }
 }

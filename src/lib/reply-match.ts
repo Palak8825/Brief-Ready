@@ -2,7 +2,7 @@ import { Type, type Schema } from "@google/genai";
 import { z } from "zod";
 import { AnalyzeError } from "./analyze";
 import { expandToClause, detectSignals } from "./clause";
-import type { ModelCall } from "./gemini";
+import { callWithRetry, type ModelCall } from "./gemini";
 import {
   MATCH_STATUS_RANK,
   type MatchQuestion,
@@ -226,7 +226,10 @@ export function verifyMatches(
   return { proposals, unverified, unanswered };
 }
 
-/** One model call per reply: no retry and no review call. */
+/** The match call, retry included: the route's maxDuration is 30s. */
+export const MATCH_BUDGET_MS = 27_000;
+
+/** One model call per reply, plus one retry on a transient error (503, 429, timeout) if it fits. No review call. */
 export async function matchReply(
   reply: string,
   questions: readonly MatchQuestion[],
@@ -237,11 +240,13 @@ export async function matchReply(
 ): Promise<MatchResult> {
   const startedAt = performance.now();
   const sentences = replySentences(reply, firstSentence);
-  const output = parseMatchOutput(await call(formatMatchInput(questions, sentences)));
+  let retries = 0;
+  const raw = await callWithRetry(call, formatMatchInput(questions, sentences), MATCH_BUDGET_MS, () => retries++);
+  const output = parseMatchOutput(raw);
   if (!output) throw new AnalyzeError(502, "AI returned an unexpected response, try again");
   return {
     sentences,
     ...verifyMatches(reply, sentences, output, questions, referenceDate),
-    meta: { model, ms: Math.round(performance.now() - startedAt) },
+    meta: { model, ms: Math.round(performance.now() - startedAt), retries },
   };
 }

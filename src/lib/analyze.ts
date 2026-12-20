@@ -1,4 +1,4 @@
-import { ModelCallError, type ModelCall } from "./gemini";
+import { callWithRetry, GEMINI_TIMEOUT_MS, MIN_RETRY_MS, ModelCallError, type ModelCall } from "./gemini";
 import { formatSentences } from "./prompt";
 import { assessItems, finishBrief } from "./brief";
 import { modelOutputSchema, type ModelOutput } from "./schema";
@@ -24,6 +24,16 @@ export class AnalyzeError extends Error {
 
 const MAX_ATTEMPTS = 2; // first try + one retry on invalid output
 
+/** The whole analysis, retries included: the route's maxDuration is 60s. */
+export const ANALYZE_BUDGET_MS = 55_000;
+/** The review keeps its 25s cap, its retry included. */
+export const REVIEW_BUDGET_MS = GEMINI_TIMEOUT_MS;
+
+/** Counts transient retries (503, 429, timeout) for the timing line. */
+interface Retries {
+  count: number;
+}
+
 function parseModelOutput(raw: string): ModelOutput | null {
   let json: unknown;
   try {
@@ -35,44 +45,67 @@ function parseModelOutput(raw: string): ModelOutput | null {
   return parsed.success ? parsed.data : null;
 }
 
-async function getValidOutput(call: ModelCall, prompt: string): Promise<{ output: ModelOutput; attempts: number }> {
+const INVALID_OUTPUT = "AI returned an unexpected response, try again";
+
+async function getValidOutput(
+  call: ModelCall,
+  prompt: string,
+  deadline: number,
+  retries: Retries,
+): Promise<{ output: ModelOutput; attempts: number }> {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    const output = parseModelOutput(await call(prompt));
+    const left = deadline - performance.now();
+    if (attempt > 1 && left < MIN_RETRY_MS) break;
+    const output = parseModelOutput(await callWithRetry(call, prompt, left, () => retries.count++));
     if (output) return { output, attempts: attempt };
   }
-  throw new AnalyzeError(502, "AI returned an unexpected response, try again");
+  throw new AnalyzeError(502, INVALID_OUTPUT);
 }
 
 interface ReviewRun {
   items: BriefItem[];
   status: ReviewStatus;
   ms: number | null;
+  retries: number;
 }
 
 /**
- * At most 2 model calls per analysis: an extraction retry uses the review's
- * slot. When the review can't run, Confirmed items become "not reviewed".
+ * An extraction retry on invalid output uses the review's slot. The review gets
+ * one retry on a transient error within its 25s cap, and only runs when at
+ * least MIN_RETRY_MS of the analysis budget is left. When it can't run,
+ * Confirmed items become "not reviewed".
  */
 async function runReview(
   review: ModelCall | null,
   sentences: readonly Sentence[],
   items: BriefItem[],
   extractionAttempts: number,
+  deadline: number,
 ): Promise<ReviewRun> {
-  if (!review) return { items, status: "disabled", ms: null };
+  if (!review) return { items, status: "disabled", ms: null, retries: 0 };
   const toReview = reviewableItems(items);
-  if (toReview.length === 0) return { items, status: "skipped_no_items", ms: null };
-  if (extractionAttempts > 1) return { items: markNotReviewed(items), status: "skipped_retry", ms: null };
+  if (toReview.length === 0) return { items, status: "skipped_no_items", ms: null, retries: 0 };
+  const budget = Math.min(REVIEW_BUDGET_MS, deadline - performance.now());
+  if (extractionAttempts > 1 || budget < MIN_RETRY_MS) {
+    return { items: markNotReviewed(items), status: "skipped_retry", ms: null, retries: 0 };
+  }
 
   const startedAt = performance.now();
-  const elapsed = () => Math.round(performance.now() - startedAt);
+  const retries: Retries = { count: 0 };
+  const run = (status: ReviewStatus, reviewed: BriefItem[]): ReviewRun => ({
+    items: reviewed,
+    status,
+    ms: Math.round(performance.now() - startedAt),
+    retries: retries.count,
+  });
   try {
-    const parsed = parseReviewOutput(await review(formatReviewInput(sentences, toReview)));
-    if (!parsed) return { items: markNotReviewed(items), status: "failed", ms: elapsed() };
-    return { items: applyReview(items, parsed), status: "done", ms: elapsed() };
+    const raw = await callWithRetry(review, formatReviewInput(sentences, toReview), budget, () => retries.count++);
+    const parsed = parseReviewOutput(raw);
+    if (!parsed) return run("failed", markNotReviewed(items));
+    return run("done", applyReview(items, parsed));
   } catch {
-    // Timeout, quota or any API error: no retry, fall back.
-    return { items: markNotReviewed(items), status: "failed", ms: elapsed() };
+    // Still failing after the retry, or any other API error: fall back.
+    return run("failed", markNotReviewed(items));
   }
 }
 
@@ -85,10 +118,12 @@ export async function analyzeRequest(
   review: ModelCall | null = null,
 ): Promise<AnalyzeResponse> {
   const startedAt = performance.now();
+  const deadline = startedAt + ANALYZE_BUDGET_MS;
+  const retries: Retries = { count: 0 };
   const sentences = splitSentences(text);
-  const { output, attempts } = await getValidOutput(call, formatSentences(sentences));
+  const { output, attempts } = await getValidOutput(call, formatSentences(sentences), deadline, retries);
   const assessed = assessItems(text, sentences, output, referenceDate);
-  const reviewed = await runReview(review, sentences, assessed.items, attempts);
+  const reviewed = await runReview(review, sentences, assessed.items, attempts, deadline);
 
   return {
     sentences,
@@ -98,6 +133,8 @@ export async function analyzeRequest(
       ms: Math.round(performance.now() - startedAt),
       reviewMs: reviewed.ms,
       reviewStatus: reviewed.status,
+      retries: retries.count,
+      reviewRetries: reviewed.retries,
     },
   };
 }

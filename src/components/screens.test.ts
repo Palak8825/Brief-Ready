@@ -81,6 +81,13 @@ describe("review screen", () => {
     for (const re of INTERNAL) expect(text).not.toMatch(re);
   });
 
+  it("the timing line shows retries only when there were any", () => {
+    expect(renderReview()).toContain("Model: test-model · 3000 ms · AI review: done (800 ms)");
+    const result = { ...analysis(), meta: { ...analysis().meta, retries: 1, reviewRetries: 1 } };
+    const text = textOf(renderToStaticMarkup(createElement(ReviewScreen, { result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {} })));
+    expect(text).toContain("Model: test-model · 3000 ms (1 retry) · AI review: done (800 ms, 1 retry)");
+  });
+
   it("shows the review notices", () => {
     expect(renderReview(EMPTY_EDITS, "disabled")).toContain("AI review is off: Confirmed items haven’t been double-checked.");
     expect(renderReview(EMPTY_EDITS, "failed")).toContain("AI review didn’t run");

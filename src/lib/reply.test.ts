@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AnalyzeError, toPublicError } from "./analyze";
 import { buildBrief } from "./brief";
 import { briefToMarkdown, buildBriefDoc, clientMessage, EMPTY_EDITS } from "./brief-doc";
-import { ModelCallError } from "./gemini";
+import { ModelCallError, retryTiming } from "./gemini";
 import {
   addMatchResult,
   applyReplyAction,
@@ -86,6 +86,14 @@ const LAUNCH = questionId(BAKERY, "launch_date");
 const ORDERS = questionId(BAKERY, "order_handling");
 const PAGES = questionId(BAKERY, "pages");
 const VISUAL = questionId(BAKERY, "visual_style");
+
+// Retries wait 1–1.5s for real; tests skip the wait.
+beforeEach(() => {
+  vi.spyOn(retryTiming, "sleep").mockResolvedValue();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("matching", () => {
   it("1. one reply clearly answers one open question", async () => {
@@ -289,8 +297,26 @@ describe("evidence", () => {
 
   it("makes exactly one model call per reply", async () => {
     const call = fakeModel([]);
-    await matchReply("15 January.", context(BAKERY), call, "m");
+    const result = await matchReply("15 January.", context(BAKERY), call, "m");
     expect(call).toHaveBeenCalledTimes(1);
+    expect(result.meta.retries).toBe(0);
+  });
+
+  it("retries once on 503: success the second time is a normal result; twice is the busy error", async () => {
+    const ok = JSON.stringify({ matches: [] });
+    const once = vi.fn<(prompt: string) => Promise<string>>()
+      .mockRejectedValueOnce(new ModelCallError("upstream", 503))
+      .mockResolvedValueOnce(ok);
+    const result = await matchReply("15 January.", context(BAKERY), once, "m");
+    expect(once).toHaveBeenCalledTimes(2);
+    expect(result.meta.retries).toBe(1);
+
+    const twice = vi.fn(async (): Promise<string> => {
+      throw new ModelCallError("upstream", 503);
+    });
+    const error = await matchReply("15 January.", context(BAKERY), twice, "m").catch((e: unknown) => e);
+    expect(twice).toHaveBeenCalledTimes(2);
+    expect(toPublicError(error)).toMatchObject({ status: 503, message: "AI service is busy, try again shortly" });
   });
 });
 

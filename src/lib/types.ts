@@ -12,6 +12,9 @@ export interface AnalyzeResponse extends Brief {
     /** The review call alone; null when it didn't run. */
     reviewMs: number | null;
     reviewStatus: ReviewStatus;
+    /** Transient-error retries (503, 429, timeout). Absent in results saved before retries existed. */
+    retries?: number;
+    reviewRetries?: number;
   };
 }
 

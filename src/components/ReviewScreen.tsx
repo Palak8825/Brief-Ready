@@ -99,6 +99,11 @@ function ReplyTag({ item }: { item: BriefItem }) {
   );
 }
 
+/** "1 retry", "2 retries": transient model errors absorbed by an automatic retry. */
+function retryCount(n: number): string {
+  return `${n} ${n === 1 ? "retry" : "retries"}`;
+}
+
 function checksLine(item: BriefItem, review: AnalyzeResponse["meta"]["reviewStatus"]): string {
   const parts = [item.fromReply ? "Exact quote found in the client’s reply" : "Exact quote found"];
   parts.push(item.reasons.includes("milestone condition") ? reasonLabel("milestone condition") : "no negation or hedging");
@@ -523,8 +528,10 @@ export function ReviewScreen({
         </div>
 
         <p className="border-t border-line pt-4 font-mono text-xs text-muted">
-          Model: {result.meta.model} · {result.meta.ms} ms · AI review: {REVIEW_STATUS_NAMES[review]}
-          {result.meta.reviewMs !== null && ` (${result.meta.reviewMs} ms)`}
+          Model: {result.meta.model} · {result.meta.ms} ms{result.meta.retries ? ` (${retryCount(result.meta.retries)})` : ""} · AI
+          review: {REVIEW_STATUS_NAMES[review]}
+          {result.meta.reviewMs !== null &&
+            ` (${result.meta.reviewMs} ms${result.meta.reviewRetries ? `, ${retryCount(result.meta.reviewRetries)}` : ""})`}
         </p>
       </div>
     </SourceProvider>

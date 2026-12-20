@@ -5,7 +5,7 @@ import { createGeminiCall, DEFAULT_GEMINI_MODEL } from "@/lib/gemini";
 import { MAX_REPLY_CHARS, MIN_REPLY_CHARS, type MatchErrorResponse, type MatchResult } from "@/lib/reply";
 import { geminiMatchSchema, MATCH_INSTRUCTION, matchReply } from "@/lib/reply-match";
 
-// One model call of up to 25s.
+// One model call, plus one retry on 503/429/timeout, inside MATCH_BUDGET_MS (27s).
 export const maxDuration = 30;
 
 const MAX_QUESTIONS = 60;
