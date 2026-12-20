@@ -58,12 +58,11 @@ describe("buildBriefDoc", () => {
       ["Launch date", 'vague: "ASAP"', ["S1"]],
       ["Content owner", "not mentioned", []],
       ["Domain and hosting", "not mentioned", []],
-      ["Done criteria", "not mentioned", []],
       ["Blog", 'tentative wording: "maybe"', ["S3"]],
     ]);
     expect(section(doc, "outOfScope")).toEqual([["Online payments", '"We don\'t want online payments"', ["S4"]]]);
     expect(section(doc, "added")).toEqual([]);
-    expect(doc.questions).toHaveLength(8);
+    expect(doc.questions).toHaveLength(7);
   });
 });
 
@@ -92,7 +91,7 @@ describe("editing keeps provenance", () => {
     const added = doc.lines.filter((l) => l.section === "added");
     expect(added).toMatchObject([{ id: "user:U1", text: "Instagram feed", userAdded: true, sources: [], originalText: null }]);
     expect(doc.lines.filter((l) => l.section === "deliverables").map((l) => l.text)).not.toContain("Instagram feed");
-    expect(analysis.coverage).toEqual({ num: 5, den: 10 });
+    expect(analysis.coverage).toEqual({ num: 5, den: 9 });
   });
 
   it("user lines can be edited, toggled and deleted", () => {
@@ -116,11 +115,11 @@ describe("editing keeps provenance", () => {
   it("questions can be edited, removed and added", () => {
     const { doc } = run(
       { type: "editQuestion", id: "Q1", text: "Is there a launch event we should hit?" },
-      { type: "removeQuestion", id: "Q8" },
+      { type: "removeQuestion", id: "Q7" },
       { type: "addQuestion", text: "Do you have a logo?" },
     );
     expect(doc.questions[0]).toMatchObject({ text: "Is there a launch event we should hit?", edited: true, priority: "High" });
-    expect(doc.questions.map((q) => q.id)).not.toContain("Q8");
+    expect(doc.questions.map((q) => q.id)).not.toContain("Q7");
     expect(doc.questions.at(-1)).toMatchObject({ text: "Do you have a logo?", userAdded: true, priority: null });
   });
 });
@@ -166,9 +165,9 @@ describe("copy", () => {
 });
 
 describe("question cap", () => {
-  it("bakery: 8 questions, top 5 included by default", () => {
+  it("bakery: 7 questions, top 5 included by default", () => {
     const { doc } = run();
-    expect(doc.questions).toHaveLength(8);
+    expect(doc.questions).toHaveLength(7);
     expect(doc.questions.filter((q) => q.included).map((q) => q.text)).toEqual([
       'What date does "ASAP" mean for you?',
       "How should new orders reach you, and who will handle them?",
@@ -180,8 +179,8 @@ describe("question cap", () => {
   });
 
   it("the checkbox includes or excludes a question from the client message", () => {
-    const { doc } = run({ type: "toggleQuestion", id: "Q8" }, { type: "toggleQuestion", id: "Q1" });
-    expect(doc.questions.find((q) => q.id === "Q8")?.included).toBe(true);
+    const { doc } = run({ type: "toggleQuestion", id: "Q7" }, { type: "toggleQuestion", id: "Q1" });
+    expect(doc.questions.find((q) => q.id === "Q7")?.included).toBe(true);
     expect(doc.questions.find((q) => q.id === "Q1")?.included).toBe(false);
     const msg = clientMessage(doc);
     expect(msg).toContain("Should blog be part of this project, or later?");
@@ -196,7 +195,7 @@ describe("question cap", () => {
   });
 
   it("the brief marks questions left out of the client message", () => {
-    expect(briefToMarkdown(run().doc)).toContain("8. [Low] Should blog be part of this project, or later? [not in client message]");
+    expect(briefToMarkdown(run().doc)).toContain("7. [Low] Should blog be part of this project, or later? [not in client message]");
   });
 });
 

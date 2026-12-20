@@ -285,7 +285,7 @@ describe("brief screen", () => {
     const result = analysis();
     const doc = buildBriefDoc(result, EMPTY_EDITS);
     let edits = applyEdit(EMPTY_EDITS, doc, { type: "editLine", id: "tbc:order_handling", text: "Order handling via WhatsApp" });
-    edits = applyEdit(edits, buildBriefDoc(result, edits), { type: "hideLine", id: "tbc:done_criteria" });
+    edits = applyEdit(edits, buildBriefDoc(result, edits), { type: "hideLine", id: "tbc:content_owner" });
     edits = applyEdit(edits, buildBriefDoc(result, edits), { type: "addLine", text: "Mobile-friendly layout" });
     const { text } = renderBrief(result, edits);
     expect(text).toContain("YOUR EDIT");

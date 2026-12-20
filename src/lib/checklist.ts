@@ -49,14 +49,8 @@ export const CHECKLIST_DECISIONS = [
 ] as const satisfies readonly ChecklistDecision[];
 const ROW_ORDER: readonly ChecklistDecision[] = CHECKLIST_DECISIONS;
 
-const ALWAYS_ACTIVE = new Set<ChecklistDecision>([
-  "pages",
-  "visual_style",
-  "launch_date",
-  "content_owner",
-  "domain_hosting",
-  "done_criteria",
-]);
+/** Core decisions every website needs. done_criteria is not one: it counts only when the client raises it. */
+const ALWAYS_ACTIVE = new Set<ChecklistDecision>(["pages", "visual_style", "launch_date", "content_owner", "domain_hosting"]);
 const ORDERING_CHILDREN = new Set<ChecklistDecision>(["order_handling", "payment"]);
 /** Optional features: a plain "no" is a complete answer. */
 const OPTIONAL = new Set<ChecklistDecision>(["blog", "analytics", "other"]);
