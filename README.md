@@ -9,11 +9,13 @@ Built for the CodeUnited India 2026 hackathon (Round 2).
 **AI proposes, code decides.**
 
 1. The request is split into numbered sentences (`S1`, `S2`, …) by a deterministic splitter that keeps character offsets ([src/lib/sentences.ts](src/lib/sentences.ts)).
-2. Google Gemini receives the numbered sentences and returns requirement *candidates* as structured JSON. Each candidate has a label, slot, modality, sentence id and an exact quote. The model never assigns a status.
+2. Google Gemini receives the numbered sentences and returns requirement *candidates* as structured JSON. Each candidate has a label, decision, modality, sentence id and an exact quote. The model never assigns a status.
 3. The response is validated with Zod ([src/lib/schema.ts](src/lib/schema.ts)). If it is invalid, the server retries once, then fails cleanly.
 4. TypeScript checks every quote against the cited sentence ([src/lib/verifyQuote.ts](src/lib/verifyQuote.ts)). Only whitespace and curly/straight quotes are normalised; there is no fuzzy matching. A candidate whose quote isn't an exact substring of its sentence is rejected and shown separately.
+5. The Evidence Lock ([src/lib/status.ts](src/lib/status.ts)) expands each quote to its clause ([src/lib/clause.ts](src/lib/clause.ts)) and assigns Confirmed / Unclear / OutOfScope from the wording: negation, tentative or conditional words, vague terms and concrete dates. The model's modality can only lower a status.
+6. The decision checklist ([src/lib/checklist.ts](src/lib/checklist.ts)) marks each website decision Settled, Unclear, Missing or Dormant, and computes coverage and resolution.
 
-Milestone 1 status: paste a request, click Analyze, and see the verified candidates with their source quotes. Statuses (Confirmed / Unclear / Missing), the checklist, questions and editing come in later milestones.
+Status (Milestone 2A): paste a request, click Analyze, and see the project overview, items grouped by status with their quotes and reasons, the decision checklist, and coverage and resolution. Clarifying questions and editing come in later milestones.
 
 ## Run locally
 
@@ -40,7 +42,7 @@ npm run build                # production build
 
 `POST /api/analyze` with body `{ "text": "..." }` (20–4000 characters).
 
-The response is `{ sentences, verified[], rejected[], vagueTerms[], meta: { model, ms } }`. Errors return `{ "error": "..." }` with status 400, 429, 500, 502, 503 or 504.
+The response is `{ sentences, project[], items[], checklist[], coverage: { num, den }, resolution: { num, den }, vagueTerms[], meta: { model, ms } }`. Each item is `{ id, label, decision, modality, status, reasons[], sentenceId, quote, clause, offsets, clauseOffsets, parsedDate?, conflictsWith?, derivedFrom? }`, with offsets into the original request. Errors return `{ "error": "..." }` with status 400, 429, 500, 502, 503 or 504.
 
 ## Privacy
 
