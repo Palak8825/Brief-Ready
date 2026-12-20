@@ -157,9 +157,22 @@ describe("matching", () => {
   });
 
   it("matches against every open question: unticked and removed ones too, never answered ones", () => {
-    const ids = context(BAKERY).map((q) => q.id);
+    const ids = context(BAKERY).filter((q) => !q.settled).map((q) => q.id);
     expect(ids).toEqual(BAKERY.questions.filter((q) => q.decision).map((q) => q.id));
     expect(ids.length).toBeGreaterThan(5); // more than the 5 ticked by default
+  });
+
+  it("also sends settled decisions, marked settled, with their current evidence", () => {
+    const settled = context(BAKERY).filter((q) => q.settled);
+    expect(settled.map((q) => q.id)).toEqual(["D:online_ordering", "D:payment"]);
+    expect(settled.find((q) => q.id === "D:payment")).toMatchObject({
+      decision: "payment",
+      state: "Settled",
+      evidence: [
+        { sentenceId: "S4", quote: "We don't want online payments", status: "OutOfScope" },
+        { sentenceId: "S4", quote: "we'll take cash at the counter", status: "Confirmed" },
+      ],
+    });
   });
 
   it("sends the wording the client saw when the freelancer edited a question", () => {
@@ -175,6 +188,63 @@ describe("matching", () => {
       ["P1", "R1", 1],
       ["P2", "R3", 2],
     ]);
+  });
+});
+
+describe("settled decisions", () => {
+  const act = (state: ReplyState, action: ReplyAction) => applyReplyAction(state, BAKERY, action);
+
+  it("'Actually we do want online payments' after 'We don't want online payments' is a conflict, applied only by choice", async () => {
+    const { result, state } = await run(BAKERY, "Actually we do want online payments.", [
+      m("D:payment", "R1", "Actually we do want online payments", { label: "Online payments" }),
+    ]);
+    expect(result.unanswered).not.toContain("D:payment");
+    const p = state.proposals[0];
+    expect(p).toMatchObject({ settled: true, state: "pending", status: "Clear" });
+    expect(findContradictions(p, BAKERY.items).map((i) => [i.sentenceId, i.quote])).toEqual([["S4", "We don't want online payments"]]);
+    // Nothing changes until the freelancer chooses; Accept alone is refused.
+    expect(withReplies(BAKERY, state)).toEqual(BAKERY);
+    expect(act(state, { type: "accept", id: "P1" })).toBe(state);
+    expect(withReplies(BAKERY, act(state, { type: "keepOriginal", id: "P1" }))).toEqual(BAKERY);
+    const used = withReplies(BAKERY, act(state, { type: "useReply", id: "P1" }));
+    expect(used.items.find((i) => i.quote === "We don't want online payments")).toMatchObject({ status: "Superseded", supersededBy: "RP1" });
+    expect(used.items.find((i) => i.quote === "we'll take cash at the counter")?.status).toBe("Confirmed");
+  });
+
+  it("'Yes, cash at the counter is right' confirms the existing decision: information only", async () => {
+    const { state } = await run(BAKERY, "Yes, cash at the counter is right.", [
+      m("D:payment", "R1", "cash at the counter is right", { label: "Cash at the counter" }),
+    ]);
+    expect(state.proposals[0]).toMatchObject({
+      state: "confirms",
+      agreesWith: [{ sentenceId: "S4", quote: "we'll take cash at the counter" }],
+    });
+    expect(state.last?.unused).toEqual([]);
+    expect(withReplies(BAKERY, state)).toEqual(BAKERY);
+    for (const type of ["accept", "useReply", "reject", "keepOriginal"] as const) {
+      expect(act(state, { type, id: "P1" })).toBe(state);
+    }
+  });
+
+  it("an answer to a settled decision that neither conflicts nor clearly agrees is dropped and listed as not matched", async () => {
+    const { state } = await run(BAKERY, "Maybe we'll take cash.", [m("D:payment", "R1", "Maybe we'll take cash")]);
+    expect(state.proposals).toEqual([]);
+    expect(state.last?.unused).toEqual(["R1"]);
+    expect(withReplies(BAKERY, state)).toEqual(BAKERY);
+  });
+
+  it("a decision settled by an accepted reply answer is matched as settled next time", async () => {
+    const { state } = await run(BAKERY, "Launch on 15 January.", [m(LAUNCH, "R1", "Launch on 15 January")]);
+    const after = withReplies(BAKERY, applyReplyAction(state, BAKERY, { type: "accept", id: "P1" }));
+    const ctx = matchContext(after, () => undefined);
+    expect(ctx.find((q) => q.id === LAUNCH)).toBeUndefined();
+    expect(ctx.find((q) => q.id === "D:launch_date")?.evidence.map((e) => e.sentenceId)).toEqual(["R1"]);
+  });
+
+  it("'after all' no longer makes a reply answer Partial", async () => {
+    const payment = questionId(YOGA, "payment");
+    const { result } = await run(YOGA, "We do want online payments after all.", [m(payment, "R1", "We do want online payments after all")]);
+    expect(result.proposals[0]).toMatchObject({ status: "Clear", itemStatus: "Confirmed" });
   });
 });
 

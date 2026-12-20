@@ -237,6 +237,32 @@ describe("client reply (2E)", () => {
     for (const re of INTERNAL) expect(text).not.toMatch(re);
   });
 
+  it("a reply that changes a settled decision shows the conflict card with both quotes", async () => {
+    const a = bakery();
+    const call = async () =>
+      JSON.stringify({ matches: [{ questionId: "D:payment", sentenceId: "R1", quote: "Actually we do want online payments", answer: "Wants online payments", label: "Online payments", modality: "required", status: "clear", contradicts: true, vagueTerms: [] }] });
+    const result = await matchReply("Actually we do want online payments.", matchContext(a, () => undefined), call, "m", 1, new Date(2026, 11, 20));
+    const text = review(a, addMatchResult(EMPTY_REPLIES, a, "Actually we do want online payments.", result));
+    expect(text).toContain("Already settled: Payment");
+    expect(text).toContain("This contradicts what the client said earlier.");
+    expect(text).toContain("Earlier “We don't want online payments” S4");
+    expect(text).toContain("Reply “Actually we do want online payments” R1");
+    expect(text).toMatch(/Use the reply\s+Keep the original/);
+    expect(text).not.toMatch(/\bAccept\b/);
+  });
+
+  it("a reply that restates a settled decision shows 'Confirms existing decision' with no actions", async () => {
+    const a = bakery();
+    const call = async () =>
+      JSON.stringify({ matches: [{ questionId: "D:payment", sentenceId: "R1", quote: "cash at the counter is right", answer: "Cash", label: "Cash", modality: "required", status: "clear", contradicts: false, vagueTerms: [] }] });
+    const result = await matchReply("Yes, cash at the counter is right.", matchContext(a, () => undefined), call, "m", 1, new Date(2026, 11, 20));
+    const text = review(a, addMatchResult(EMPTY_REPLIES, a, "Yes, cash at the counter is right.", result));
+    expect(text).toContain("Confirms existing decision");
+    expect(text).toContain("Agrees with “we'll take cash at the counter” S4");
+    expect(text).not.toMatch(/\bAccept\b|Use the reply|Keep question open/);
+    for (const re of INTERNAL) expect(text).not.toMatch(re);
+  });
+
   it("lists reply sentences that answer no open question, so nothing the client said disappears", async () => {
     const { a, state } = await matched("Actually we do want online payments. 15 January works.", [{ questionId: "launch_date", sentenceId: "R2", quote: "15 January works" }]);
     expect(review(a, state)).toContain("Not matched to an open question (1) · check these yourself; nothing was changed R1 “Actually we do want online payments.”");

@@ -39,6 +39,7 @@ Rules:
 - Leave out every question the reply does not address. Never force a match when the connection is uncertain.
 - Never infer an answer from context or assumptions. Ignore passages unrelated to the questions.
 - The questions are the developer's wording, not the client's: never use them as the client's answer.
+- Entries marked SETTLED are decisions the client already settled. Match a passage to one only if it clearly restates or changes that decision; otherwise leave it out.
 - If the reply answers nothing, return an empty list.`;
 
 export const matchOutputSchema = z.object({
@@ -96,7 +97,7 @@ export function formatMatchInput(questions: readonly MatchQuestion[], sentences:
     const earlier = q.evidence.length
       ? q.evidence.map((e) => `${e.sentenceId} "${e.quote}"`).join("; ")
       : "nothing yet";
-    return `${q.id} [${q.decision}] ${q.text}\n   Client said earlier: ${earlier}`;
+    return `${q.id} [${q.decision}]${q.settled ? " SETTLED" : ""} ${q.text}\n   Client said earlier: ${earlier}`;
   });
   return [
     "Open questions:",
@@ -214,11 +215,13 @@ export function verifyMatches(
       ...(evaluated.parsedDate && { parsedDate: evaluated.parsedDate }),
       ...(modes.length > 0 && { fulfilment: modes }),
       aiContradiction: m.contradicts,
+      ...(question.settled && { settled: true }),
     });
   }
 
   const answered = new Set(proposals.map((p) => p.questionId));
-  const unanswered = questions.filter((q) => !answered.has(q.id)).map((q) => q.id);
+  // Settled decisions are not questions: they are never "unanswered".
+  const unanswered = questions.filter((q) => !q.settled && !answered.has(q.id)).map((q) => q.id);
   return { proposals, unverified, unanswered };
 }
 

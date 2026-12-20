@@ -32,6 +32,11 @@ export interface MatchQuestion {
   state: ChecklistRow["state"];
   /** What the client said about this decision so far (original request or earlier replies). */
   evidence: { sentenceId: string; quote: string; status: BriefItem["status"] }[];
+  /**
+   * A decision that is already settled (no open question), id "D:<decision>".
+   * Sent so a reply that changes it is caught; it is never "unanswered".
+   */
+  settled?: boolean;
 }
 
 /** A verified match, before it gets an id in the reply state. */
@@ -61,9 +66,12 @@ export interface ProposalDraft {
   fulfilment?: FulfilmentMode[];
   /** The model thinks this disagrees with an earlier statement (a hint; code decides). */
   aiContradiction: boolean;
+  /** Matched to a settled decision rather than an open question. */
+  settled?: boolean;
 }
 
-export type ProposalState = "pending" | "accepted" | "rejected" | "kept_open" | "kept_original";
+/** "confirms": a reply that restates a settled decision. Information only: nothing to accept. */
+export type ProposalState = "pending" | "accepted" | "rejected" | "kept_open" | "kept_original" | "confirms";
 
 export interface Proposal extends ProposalDraft {
   id: string;
@@ -71,6 +79,8 @@ export interface Proposal extends ProposalDraft {
   state: ProposalState;
   /** Set when the freelancer chose "Use the reply" over an earlier statement. */
   supersedes?: string[];
+  /** "confirms" proposals: the earlier evidence the reply agrees with. */
+  agreesWith?: { sentenceId: string; quote: string }[];
 }
 
 export type UnverifiedReason = "unknown_question" | "sentence_not_found" | "quote_not_in_sentence";
@@ -122,10 +132,17 @@ export function replyBase(analysis: Pick<AnalyzeResponse, "sentences">): number 
   return (analysis.sentences.at(-1)?.end ?? 0) + 2;
 }
 
-/** Adds one matched reply: its sentences, its proposals (pending) and its unanswered list. */
+/**
+ * Adds one matched reply: its sentences, its proposals and its unanswered list.
+ * `analysis` is the effective analysis (accepted answers included).
+ * Answers to open questions are pending. Answers to settled decisions are
+ * checked by code: a disagreement becomes a pending conflict (never applied
+ * without a choice); a clear agreement is kept as "confirms" (information
+ * only); anything else is dropped and its sentence listed as not matched.
+ */
 export function addMatchResult(
   state: ReplyState,
-  analysis: Pick<AnalyzeResponse, "sentences">,
+  analysis: Pick<AnalyzeResponse, "sentences" | "items">,
   reply: string,
   result: Pick<MatchResult, "sentences" | "proposals" | "unverified" | "unanswered">,
 ): ReplyState {
@@ -133,16 +150,24 @@ export function addMatchResult(
   const offset = replyBase(analysis) + state.logLength + gap;
   const shift = (s: Span): Span => ({ start: s.start + offset, end: s.end + offset });
   const round = state.texts.length + 1;
-  const proposals = result.proposals.map(
-    (p, i): Proposal => ({
+  const proposals: Proposal[] = [];
+  for (const p of result.proposals) {
+    const proposal: Proposal = {
       ...p,
       offsets: shift(p.offsets),
       clauseOffsets: shift(p.clauseOffsets),
-      id: `P${state.nextProposal + i}`,
+      id: `P${state.nextProposal + proposals.length}`,
       round,
       state: "pending",
-    }),
-  );
+    };
+    if (p.settled && findContradictions(proposal, analysis.items).length === 0) {
+      const agrees = findAgreements(proposal, analysis.items);
+      if (agrees.length === 0) continue;
+      proposal.state = "confirms";
+      proposal.agreesWith = agrees.map((i) => ({ sentenceId: i.sentenceId, quote: i.quote }));
+    }
+    proposals.push(proposal);
+  }
   return {
     texts: [...state.texts, reply],
     sentences: [...state.sentences, ...result.sentences.map((s) => ({ ...s, ...shift(s) }))],
@@ -151,7 +176,7 @@ export function addMatchResult(
       round,
       unanswered: result.unanswered,
       unverified: result.unverified,
-      unused: result.sentences.map((s) => s.id).filter((id) => !result.proposals.some((p) => p.sentenceId === id)),
+      unused: result.sentences.map((s) => s.id).filter((id) => !proposals.some((p) => p.sentenceId === id)),
     },
     logLength: state.logLength + gap + reply.length,
     nextProposal: state.nextProposal + proposals.length,
@@ -230,6 +255,21 @@ export function findContradictions(p: Proposal, items: readonly BriefItem[]): Br
     if (earlier.status === "OutOfScope") return sameThing(earlier, answer);
     if (answer.status === "OutOfScope") return sameThing(answer, earlier);
     return true; // both ask for something, with a different date or fulfilment
+  });
+}
+
+/**
+ * A clear answer that restates a settled decision: same side (wanted / ruled
+ * out) and the same date, or the same thing in the same words.
+ */
+export function findAgreements(p: Proposal, items: readonly BriefItem[]): BriefItem[] {
+  if (p.status !== "Clear") return [];
+  const answer = proposalItem(p);
+  return items.filter((earlier) => {
+    if (earlier.status !== "Confirmed" && earlier.status !== "OutOfScope") return false;
+    if (!inRow(earlier, p.decision) || (earlier.status === "OutOfScope") !== (answer.status === "OutOfScope")) return false;
+    if (earlier.parsedDate && answer.parsedDate) return earlier.parsedDate === answer.parsedDate;
+    return sameThing(earlier, answer);
   });
 }
 
@@ -350,6 +390,10 @@ export function withReplies(analysis: AnalyzeResponse, state: ReplyState): Analy
  * `shownText` gives the wording the client saw, when the freelancer edited it.
  */
 export function matchContext(effective: AnalyzeResponse, shownText: (questionId: string) => string | undefined): MatchQuestion[] {
+  return [...openContext(effective, shownText), ...settledContext(effective)];
+}
+
+function openContext(effective: AnalyzeResponse, shownText: (questionId: string) => string | undefined): MatchQuestion[] {
   const byId = new Map(effective.items.map((i) => [i.id, i]));
   return effective.questions
     .filter((q): q is Question & { decision: ChecklistDecision } => q.decision !== null && !q.answeredIn)
@@ -360,5 +404,24 @@ export function matchContext(effective: AnalyzeResponse, shownText: (questionId:
         .filter((i) => i !== undefined)
         .map((i) => ({ sentenceId: i.sentenceId, quote: i.quote, status: i.status }));
       return { id: q.id, decision: q.decision, text: shownText(q.id) ?? q.text, state: row?.state ?? "Missing", evidence };
+    });
+}
+
+/** Settled decisions with no open question, with their current evidence. */
+function settledContext(effective: AnalyzeResponse): MatchQuestion[] {
+  const byId = new Map(effective.items.map((i) => [i.id, i]));
+  const asked = new Set(effective.questions.filter((q) => q.decision && !q.answeredIn).map((q) => q.decision));
+  return effective.checklist
+    .filter((row) => row.state === "Settled" && !asked.has(row.decision))
+    .map((row) => {
+      const items = row.itemIds.map((id) => byId.get(id)).filter((i) => i !== undefined);
+      return {
+        id: `D:${row.decision}`,
+        decision: row.decision,
+        text: `Already settled: ${decisionName(row.decision, items[0]?.label)}${row.note ? ` (${row.note})` : ""}`,
+        state: row.state,
+        evidence: items.map((i) => ({ sentenceId: i.sentenceId, quote: i.quote, status: i.status })),
+        settled: true,
+      };
     });
 }

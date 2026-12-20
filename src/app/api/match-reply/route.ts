@@ -31,6 +31,7 @@ const bodySchema = z.object({
             }),
           )
           .max(20),
+        settled: z.boolean().optional(),
       }),
     )
     .min(1, { error: "There are no open questions to match" })

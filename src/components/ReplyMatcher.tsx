@@ -31,6 +31,7 @@ const DECIDED_TEXT: Record<Exclude<Proposal["state"], "pending">, string> = {
   rejected: "Rejected · the brief is unchanged",
   kept_open: "Kept open · the question stays open",
   kept_original: "Kept the original · the brief is unchanged",
+  confirms: "Confirms existing decision · nothing to change",
 };
 
 /** What the decision looks like now, in one line. */
@@ -87,6 +88,25 @@ function ProposalCard({
 }) {
   const topic = decisionName(p.decision, p.label);
   const replyEvidence = { id: `P:${p.id}`, quote: p.quote, sentenceId: p.sentenceId, offsets: p.offsets, label: p.label };
+
+  if (p.state === "confirms") {
+    return (
+      <li className="flex flex-col gap-1 rounded-xl border border-ok-bg bg-white px-5 py-3 text-sm">
+        <span className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-mono text-xs font-medium tracking-wide text-muted">{topic.toUpperCase()} · ALREADY SETTLED</span>
+          <Pill tone="confirmed">Confirms existing decision</Pill>
+        </span>
+        <Evidence label="Reply" item={replyEvidence} />
+        {(p.agreesWith ?? []).map((e) => (
+          <p key={e.sentenceId + e.quote} className="text-[15px] text-body">
+            <span className="mr-1 text-sm text-muted">Agrees with</span>“{e.quote}”{" "}
+            <span className="font-mono text-[13px] text-teal">{e.sentenceId}</span>
+          </p>
+        ))}
+        <p className="text-muted">Information only: the brief already says this, so there is nothing to accept.</p>
+      </li>
+    );
+  }
 
   if (p.state !== "pending") {
     return (

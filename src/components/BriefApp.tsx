@@ -106,7 +106,7 @@ export default function BriefApp() {
     const questions = matchContext(effective, (id) => shown.get(id));
     if (questions.length === 0) throw new Error("There are no open questions to match this reply against.");
     const matched = await requestMatch(reply, questions, replies.sentences.length + 1);
-    setReplies((prev) => addMatchResult(prev, result, reply, matched));
+    setReplies((prev) => addMatchResult(prev, effective, reply, matched));
   }
 
   function replyAction(action: ReplyAction) {
