@@ -105,8 +105,8 @@ export interface ReplyState {
   /** All reply sentences, R1…Rn across replies, in the shared offset space (after the request). */
   sentences: Sentence[];
   proposals: Proposal[];
-  /** Results of the latest reply only. */
-  last: { round: number; unanswered: string[]; unverified: UnverifiedMatch[] } | null;
+  /** Results of the latest reply only. `unused`: its sentences no verified match quotes. */
+  last: { round: number; unanswered: string[]; unverified: UnverifiedMatch[]; unused: string[] } | null;
   /** Length of the reply log (replies joined by a blank line). */
   logLength: number;
   nextProposal: number;
@@ -147,7 +147,12 @@ export function addMatchResult(
     texts: [...state.texts, reply],
     sentences: [...state.sentences, ...result.sentences.map((s) => ({ ...s, ...shift(s) }))],
     proposals: [...state.proposals, ...proposals],
-    last: { round, unanswered: result.unanswered, unverified: result.unverified },
+    last: {
+      round,
+      unanswered: result.unanswered,
+      unverified: result.unverified,
+      unused: result.sentences.map((s) => s.id).filter((id) => !result.proposals.some((p) => p.sentenceId === id)),
+    },
     logLength: state.logLength + gap + reply.length,
     nextProposal: state.nextProposal + proposals.length,
   };

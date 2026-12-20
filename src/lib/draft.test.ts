@@ -92,7 +92,7 @@ describe("draft v3: client replies and migration from v2", () => {
     texts: ["15 January works."],
     sentences: [{ id: "R1", text: "15 January works.", start: 2, end: 19 }],
     proposals: [],
-    last: { round: 1, unanswered: [], unverified: [] },
+    last: { round: 1, unanswered: [], unverified: [], unused: [] },
     logLength: 17,
     nextProposal: 1,
   };

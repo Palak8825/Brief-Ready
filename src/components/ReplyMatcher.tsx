@@ -337,6 +337,22 @@ export function ReplyMatcher({
             </div>
           )}
 
+          {(last.unused ?? []).length > 0 && (
+            <div className="flex flex-col gap-2">
+              <h4 className="text-sm font-semibold text-ink">
+                Not matched to an open question ({last.unused.length}){" "}
+                <span className="font-normal text-muted">· check these yourself; nothing was changed</span>
+              </h4>
+              <ul className="flex flex-col gap-1 text-sm text-body">
+                {last.unused.map((id) => (
+                  <li key={id}>
+                    <span className="font-mono text-xs text-teal">{id}</span> “{replies.sentences.find((s) => s.id === id)?.text}”
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {last.unverified.length > 0 && (
             <div className="flex flex-col gap-2">
               <h4 className="text-sm font-semibold text-ink">

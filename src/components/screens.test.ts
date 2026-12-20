@@ -237,6 +237,11 @@ describe("client reply (2E)", () => {
     for (const re of INTERNAL) expect(text).not.toMatch(re);
   });
 
+  it("lists reply sentences that answer no open question, so nothing the client said disappears", async () => {
+    const { a, state } = await matched("Actually we do want online payments. 15 January works.", [{ questionId: "launch_date", sentenceId: "R2", quote: "15 January works" }]);
+    expect(review(a, state)).toContain("Not matched to an open question (1) · check these yourself; nothing was changed R1 “Actually we do want online payments.”");
+  });
+
   it("an ambiguous proposal can only keep the question open", async () => {
     const { a, state } = await matched("ASAP again.", [{ questionId: "launch_date", sentenceId: "R1", quote: "ASAP again" }]);
     const text = review(a, state);

@@ -139,9 +139,10 @@ describe("matching", () => {
     expect(result.unanswered).not.toContain(LAUNCH);
   });
 
-  it("6. unrelated information produces no proposal; a match to an unknown question is unverified", async () => {
+  it("6. unrelated information produces no proposal and is listed as not matched; a match to an unknown question is unverified", async () => {
     const reply = "Our cat is called Biscuit. 15 January works.";
-    const { result } = await run(BAKERY, reply, [m(LAUNCH, "R2", "15 January works"), m("Q99", "R1", "Our cat is called Biscuit")]);
+    const { result, state } = await run(BAKERY, reply, [m(LAUNCH, "R2", "15 January works"), m("Q99", "R1", "Our cat is called Biscuit")]);
+    expect(state.last?.unused).toEqual(["R1"]);
     expect(result.proposals.map((p) => p.sentenceId)).toEqual(["R2"]);
     expect(result.unverified).toEqual([expect.objectContaining({ questionId: "Q99", reason: "unknown_question" })]);
   });
