@@ -349,7 +349,7 @@ describe("client reply (2E)", () => {
 
   async function matched(reply: string, matches: Record<string, unknown>[]) {
     const a = bakery();
-    const q = (d: string) => (d.startsWith("D:") ? d : a.questions.find((x) => x.decision === d)!.id);
+    const q = (d: string) => (d.startsWith("D:") || d === "NEW" ? d : a.questions.find((x) => x.decision === d)!.id);
     const full = matches.map((m) => ({
       answer: String(m.quote), label: String(m.quote), modality: "required", status: "clear", contradicts: false, vagueTerms: [],
       ...m, questionId: q(String(m.questionId)),
@@ -365,6 +365,19 @@ describe("client reply (2E)", () => {
     const reply = { replies: state, replyOpen: open, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} };
     return textOf(renderToStaticMarkup(createElement(ReviewScreen, { result: effective, doc, dispatch: () => {}, reply })));
   }
+
+  it("'Not answered in this reply' lists only open client questions: no 'D:' or 'NEW' anywhere", async () => {
+    const { a, state } = await matched("15 January works. Please add an Instagram link in the footer.", [
+      { questionId: "launch_date", sentenceId: "R1", quote: "15 January works" },
+      { questionId: "NEW", sentenceId: "R2", quote: "Please add an Instagram link in the footer", label: "Instagram link in the footer" },
+    ]);
+    // As the live server returned it before the request schema kept the dormant/NEW flags.
+    const live = { ...state, last: { ...state.last!, unanswered: [...state.last!.unanswered, "D:delivery_area", "D:analytics", "NEW"] } };
+    const text = review(a, live, true);
+    expect(text).toContain("Not answered in this reply");
+    expect(text).toContain("Which pages should the site have?");
+    expect(text).not.toMatch(/\bD:|\bNEW\b/);
+  });
 
   it("offers Match client reply and explains that nothing changes without approval", () => {
     const text = review(bakery(), EMPTY_REPLIES);

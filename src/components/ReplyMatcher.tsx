@@ -324,7 +324,10 @@ export function ReplyMatcher({
   const last = replies.last;
   const lastRound = replies.proposals.filter((p) => p.round === last?.round);
   const earlier = replies.proposals.filter((p) => p.round !== last?.round);
-  const questionText = (id: string) => effective.questions.find((q) => q.id === id)?.text ?? id;
+  // Only open client questions, by their text: never a decision id, a dormant decision or the NEW entry.
+  const stillOpen = (last?.unanswered ?? [])
+    .map((id) => effective.questions.find((q) => q.id === id && !q.answeredIn))
+    .filter((q) => q !== undefined);
 
   useEffect(() => {
     if (!focusRequested) return;
@@ -451,14 +454,14 @@ export function ReplyMatcher({
             </ul>
           )}
 
-          {last.unanswered.length > 0 && (
+          {stillOpen.length > 0 && (
             <div className="flex flex-col gap-2">
               <h4 className="text-sm font-semibold text-ink">
-                Not answered in this reply ({last.unanswered.length}) <span className="font-normal text-muted">· still open</span>
+                Not answered in this reply ({stillOpen.length}) <span className="font-normal text-muted">· still open</span>
               </h4>
               <ul className="flex flex-col gap-1 rounded-lg border border-dashed border-missing px-4 py-2 text-sm text-body">
-                {last.unanswered.map((id) => (
-                  <li key={id}>{questionText(id)}</li>
+                {stillOpen.map((q) => (
+                  <li key={q.id}>{q.text}</li>
                 ))}
               </ul>
             </div>
@@ -533,7 +536,7 @@ function targetTag(p: Proposal): string {
   if (p.kind === "reopens") return "REOPENS A SETTLED DECISION";
   if (p.kind === "refines") return "REFINES";
   if (p.settled) return "ALREADY SETTLED";
-  if (p.questionId === NEW_TARGET) return "NEW REQUIREMENT";
+  if (p.questionId === NEW_TARGET) return "ADDED BY THE CLIENT";
   if (p.questionId.startsWith("D:")) return "NOT YET IN BRIEF";
   return p.questionId;
 }
