@@ -1,0 +1,364 @@
+import { describe, expect, it, vi } from "vitest";
+import { AnalyzeError, toPublicError } from "./analyze";
+import { buildBrief } from "./brief";
+import { briefToMarkdown, buildBriefDoc, clientMessage, EMPTY_EDITS } from "./brief-doc";
+import { ModelCallError } from "./gemini";
+import {
+  addMatchResult,
+  applyReplyAction,
+  EMPTY_REPLIES,
+  findContradictions,
+  matchContext,
+  replyBase,
+  withReplies,
+  type MatchQuestion,
+  type ReplyAction,
+  type ReplyState,
+} from "./reply";
+import { matchReply, type MatchOutput } from "./reply-match";
+import type { Candidate } from "./schema";
+import { splitSentences } from "./sentences";
+import type { AnalyzeResponse } from "./types";
+
+const DAY = new Date(2026, 11, 20); // 20 Dec 2026
+
+function analysisOf(text: string, rows: [string, Candidate["decision"], Candidate["modality"], string, string][], vague: [string, string][] = []): AnalyzeResponse {
+  const sentences = splitSentences(text);
+  const candidates = rows.map(([label, decision, modality, sentenceId, quote]) => ({ label, decision, modality, sentenceId, quote }));
+  const vagueTerms = vague.map(([term, sentenceId]) => ({ term, sentenceId }));
+  const brief = buildBrief(text, sentences, { candidates, vagueTerms }, DAY);
+  return { ...brief, sentences, meta: { model: "m", ms: 1, reviewMs: null, reviewStatus: "disabled" } };
+}
+
+const BAKERY = analysisOf(
+  "We need a modern website for our bakery ASAP. Customers should be able to order cakes online for pickup. " +
+    "Maybe a blog later. We don't want online payments, we'll take cash at the counter.",
+  [
+    ["Website for bakery", "project", "required", "S1", "We need a modern website for our bakery"],
+    ["Online cake ordering for pickup", "online_ordering", "required", "S2", "Customers should be able to order cakes online for pickup"],
+    ["Blog", "blog", "tentative", "S3", "Maybe a blog later"],
+    ["Online payments", "payment", "excluded", "S4", "We don't want online payments"],
+    ["Cash payment at the counter", "payment", "required", "S4", "we'll take cash at the counter"],
+  ],
+  [
+    ["modern", "S1"],
+    ["ASAP", "S1"],
+  ],
+);
+
+const YOGA = analysisOf(
+  "We need a simple site for our yoga studio by 15 January. Add online payments. Actually, no online payments please. " +
+    "Payments are not a priority anyway.",
+  [
+    ["Yoga studio website", "project", "required", "S1", "We need a simple site for our yoga studio"],
+    ["Launch by 15 January", "launch_date", "required", "S1", "by 15 January"],
+    ["Online payments", "payment", "required", "S2", "Add online payments"],
+    ["Online payments", "payment", "excluded", "S3", "no online payments please"],
+    ["Payments priority", "payment", "weak_negative", "S4", "Payments are not a priority anyway"],
+  ],
+  [["simple", "S1"]],
+);
+
+const context = (a: AnalyzeResponse): MatchQuestion[] => matchContext(a, () => undefined);
+const questionId = (a: AnalyzeResponse, decision: string) => a.questions.find((q) => q.decision === decision)!.id;
+
+type Match = MatchOutput["matches"][number];
+const m = (questionId: string, sentenceId: string, quote: string, extra: Partial<Match> = {}): Match => ({
+  questionId,
+  sentenceId,
+  quote,
+  answer: quote,
+  label: quote,
+  modality: "required",
+  status: "clear",
+  contradicts: false,
+  vagueTerms: [],
+  ...extra,
+});
+const fakeModel = (matches: Match[]) => vi.fn(async () => JSON.stringify({ matches }));
+
+async function run(a: AnalyzeResponse, reply: string, matches: Match[], state: ReplyState = EMPTY_REPLIES) {
+  const result = await matchReply(reply, context(a), fakeModel(matches), "m", state.sentences.length + 1, DAY);
+  return { result, state: addMatchResult(state, a, reply, result) };
+}
+
+const LAUNCH = questionId(BAKERY, "launch_date");
+const ORDERS = questionId(BAKERY, "order_handling");
+const PAGES = questionId(BAKERY, "pages");
+const VISUAL = questionId(BAKERY, "visual_style");
+
+describe("matching", () => {
+  it("1. one reply clearly answers one open question", async () => {
+    const { result } = await run(BAKERY, "15 January works for us.", [m(LAUNCH, "R1", "15 January works for us")]);
+    expect(result.sentences.map((s) => s.id)).toEqual(["R1"]);
+    expect(result.proposals).toHaveLength(1);
+    expect(result.proposals[0]).toMatchObject({ questionId: LAUNCH, decision: "launch_date", status: "Clear", parsedDate: "2027-01-15", sentenceId: "R1" });
+  });
+
+  it("2. one reply answers several questions, and one passage may serve two", async () => {
+    const reply = "Launch on 15 January. Orders should come to our email and Anna handles them.";
+    const { result } = await run(BAKERY, reply, [
+      m(LAUNCH, "R1", "Launch on 15 January"),
+      m(ORDERS, "R2", "Orders should come to our email and Anna handles them"),
+      m(VISUAL, "R1", "Launch on 15 January", { status: "ambiguous" }),
+    ]);
+    expect(result.proposals.map((p) => [p.questionId, p.sentenceId, p.status])).toEqual([
+      [LAUNCH, "R1", "Clear"],
+      [ORDERS, "R2", "Clear"],
+      [VISUAL, "R1", "Ambiguous"],
+    ]);
+  });
+
+  it("3. a partial answer: the model's own Partial, and code downgrading tentative and dateless wording", async () => {
+    const reply = "Maybe next month. We want a few pages.";
+    const { result } = await run(BAKERY, reply, [
+      m(LAUNCH, "R1", "Maybe next month"),
+      m(PAGES, "R2", "We want a few pages", { status: "partial" }),
+    ]);
+    expect(result.proposals[0]).toMatchObject({ modelStatus: "Clear", status: "Partial" });
+    expect(result.proposals[0].reasons).toEqual(expect.arrayContaining(["tentative wording", "no concrete date"]));
+    expect(result.proposals[0].parsedDate).toBeUndefined();
+    expect(result.proposals[1]).toMatchObject({ modelStatus: "Partial", status: "Partial" });
+  });
+
+  it("4. an ambiguous answer: 'ASAP again' stays Ambiguous even when the model says clear", async () => {
+    const { result } = await run(BAKERY, "ASAP again, honestly.", [m(LAUNCH, "R1", "ASAP again")]);
+    expect(result.proposals[0]).toMatchObject({ modelStatus: "Clear", status: "Ambiguous" });
+    expect(result.proposals[0].reasons).toContain('vague: "asap"');
+  });
+
+  it("code never raises the model's status", async () => {
+    const { result } = await run(BAKERY, "15 January works for us.", [m(LAUNCH, "R1", "15 January works for us", { status: "ambiguous" })]);
+    expect(result.proposals[0].status).toBe("Ambiguous");
+  });
+
+  it("5. questions the reply doesn't address are listed as unanswered", async () => {
+    const { result } = await run(BAKERY, "15 January works for us.", [m(LAUNCH, "R1", "15 January works for us")]);
+    expect(result.unanswered).toContain(PAGES);
+    expect(result.unanswered).toContain(ORDERS);
+    expect(result.unanswered).not.toContain(LAUNCH);
+  });
+
+  it("6. unrelated information produces no proposal; a match to an unknown question is unverified", async () => {
+    const reply = "Our cat is called Biscuit. 15 January works.";
+    const { result } = await run(BAKERY, reply, [m(LAUNCH, "R2", "15 January works"), m("Q99", "R1", "Our cat is called Biscuit")]);
+    expect(result.proposals.map((p) => p.sentenceId)).toEqual(["R2"]);
+    expect(result.unverified).toEqual([expect.objectContaining({ questionId: "Q99", reason: "unknown_question" })]);
+  });
+
+  it("7. a reply that contradicts an earlier statement is detected by code", async () => {
+    const payment = questionId(YOGA, "payment");
+    const { state } = await run(YOGA, "We do want online payments now.", [
+      m(payment, "R1", "We do want online payments now", { contradicts: true }),
+    ]);
+    const conflicts = findContradictions(state.proposals[0], withReplies(YOGA, state).items);
+    expect(conflicts.map((i) => [i.sentenceId, i.status])).toEqual([["S3", "OutOfScope"]]);
+  });
+
+  it("matches against every open question: unticked and removed ones too, never answered ones", () => {
+    const ids = context(BAKERY).map((q) => q.id);
+    expect(ids).toEqual(BAKERY.questions.filter((q) => q.decision).map((q) => q.id));
+    expect(ids.length).toBeGreaterThan(5); // more than the 5 ticked by default
+  });
+
+  it("sends the wording the client saw when the freelancer edited a question", () => {
+    const ctx = matchContext(BAKERY, (id) => (id === LAUNCH ? "When should the site go live?" : undefined));
+    expect(ctx.find((q) => q.id === LAUNCH)?.text).toBe("When should the site go live?");
+  });
+
+  it("numbers reply sentences after earlier replies (R…, never S…)", async () => {
+    const first = await run(BAKERY, "15 January works for us.", [m(LAUNCH, "R1", "15 January works for us")]);
+    const second = await run(BAKERY, "Hi again. Anna takes the orders.", [m(ORDERS, "R3", "Anna takes the orders")], first.state);
+    expect(second.state.sentences.map((s) => s.id)).toEqual(["R1", "R2", "R3"]);
+    expect(second.state.proposals.map((p) => [p.id, p.sentenceId, p.round])).toEqual([
+      ["P1", "R1", 1],
+      ["P2", "R3", 2],
+    ]);
+  });
+});
+
+describe("evidence", () => {
+  it("8. an exact quote is accepted (curly vs straight apostrophes and spacing are the only leeway)", async () => {
+    const { result } = await run(BAKERY, "We’ll launch on  15 January.", [m(LAUNCH, "R1", "We'll launch on 15 January")]);
+    expect(result.proposals).toHaveLength(1);
+    expect(result.proposals[0].quote).toBe("We’ll launch on  15 January");
+  });
+
+  it("9. a paraphrased quote is rejected", async () => {
+    const { result } = await run(BAKERY, "15 January works for us.", [m(LAUNCH, "R1", "Launch is on 15 January")]);
+    expect(result.proposals).toEqual([]);
+    expect(result.unverified).toEqual([expect.objectContaining({ reason: "quote_not_in_sentence" })]);
+  });
+
+  it("10. a quote absent from the reply is rejected, and so is an empty one", async () => {
+    const { result } = await run(BAKERY, "15 January works for us.", [m(PAGES, "R1", "We want a shop page"), m(LAUNCH, "R1", "  ")]);
+    expect(result.proposals).toEqual([]);
+    expect(result.unverified.map((u) => u.reason)).toEqual(["quote_not_in_sentence", "quote_not_in_sentence"]);
+  });
+
+  it("11. a quote cited from the wrong passage is rejected", async () => {
+    const { result } = await run(BAKERY, "Hello there. 15 January works for us.", [m(LAUNCH, "R1", "15 January works for us")]);
+    expect(result.proposals).toEqual([]);
+    expect(result.unverified[0]).toMatchObject({ sentenceId: "R1", reason: "quote_not_in_sentence" });
+    const missing = await run(BAKERY, "15 January works for us.", [m(LAUNCH, "R7", "15 January works for us")]);
+    expect(missing.result.unverified[0].reason).toBe("sentence_not_found");
+  });
+
+  it("12. invalid model output is a safe error, never a proposal; provider errors map to safe messages", async () => {
+    const q = context(BAKERY);
+    await expect(matchReply("15 January.", q, vi.fn(async () => "not json"), "m")).rejects.toMatchObject({ status: 502 });
+    const wrong = vi.fn(async () => JSON.stringify({ matches: [{ questionId: LAUNCH, status: "sure" }] }));
+    await expect(matchReply("15 January.", q, wrong, "m")).rejects.toBeInstanceOf(AnalyzeError);
+    const quota = vi.fn(async (): Promise<string> => {
+      throw new ModelCallError("quota", 429);
+    });
+    const error = await matchReply("15 January.", q, quota, "m").catch((e: unknown) => e);
+    expect(toPublicError(error)).toMatchObject({ status: 429, message: "AI quota reached, try again shortly" });
+  });
+
+  it("makes exactly one model call per reply", async () => {
+    const call = fakeModel([]);
+    await matchReply("15 January.", context(BAKERY), call, "m");
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("acceptance", () => {
+  async function twoProposals() {
+    return (
+      await run(BAKERY, "Launch on 15 January. Orders come by email to Anna.", [
+        m(LAUNCH, "R1", "Launch on 15 January", { label: "Launch on 15 January" }),
+        m(ORDERS, "R2", "Orders come by email to Anna", { label: "Orders by email to Anna" }),
+      ])
+    ).state;
+  }
+  const act = (state: ReplyState, action: ReplyAction, a = BAKERY) => applyReplyAction(state, a, action);
+
+  it("13. accepting a proposal updates only its own decision", async () => {
+    const state = act(await twoProposals(), { type: "accept", id: "P1" });
+    const after = withReplies(BAKERY, state);
+    const before = new Map(BAKERY.checklist.map((r) => [r.decision, r]));
+    for (const row of after.checklist) {
+      if (row.decision === "launch_date") expect(row.state).toBe("Settled");
+      else expect(row).toEqual(before.get(row.decision));
+    }
+    expect(after.resolution.num).toBe(BAKERY.resolution.num + 1);
+    expect(after.items.filter((i) => i.fromReply).map((i) => [i.id, i.status, i.sentenceId])).toEqual([["RP1", "Confirmed", "R1"]]);
+    expect(after.questions.find((q) => q.id === LAUNCH)?.answeredIn).toBe("R1");
+  });
+
+  it("14. rejecting a proposal changes nothing, and it can never be applied later", async () => {
+    const state = act(await twoProposals(), { type: "reject", id: "P1" });
+    expect(withReplies(BAKERY, state)).toEqual(BAKERY);
+    for (const type of ["accept", "useReply", "keepOpen"] as const) {
+      expect(act(state, { type, id: "P1" })).toBe(state);
+    }
+  });
+
+  it("15. accepting one proposal leaves the others pending", async () => {
+    const state = act(await twoProposals(), { type: "accept", id: "P1" });
+    expect(state.proposals.map((p) => p.state)).toEqual(["accepted", "pending"]);
+  });
+
+  it("16. an unanswered question stays open, with its priority and inclusion unchanged", async () => {
+    const state = act(await twoProposals(), { type: "accept", id: "P1" });
+    const after = withReplies(BAKERY, state);
+    const pages = after.questions.find((q) => q.id === PAGES)!;
+    expect(pages).toEqual(BAKERY.questions.find((q) => q.id === PAGES));
+    const doc = buildBriefDoc(after, EMPTY_EDITS);
+    const docBefore = buildBriefDoc(BAKERY, EMPTY_EDITS);
+    expect(doc.questions.find((q) => q.id === PAGES)).toEqual(docBefore.questions.find((q) => q.id === PAGES));
+    // The answered question leaves the client message; the others keep their inclusion.
+    expect(doc.questions.find((q) => q.id === LAUNCH)).toMatchObject({ included: false, answeredIn: "R1" });
+    for (const q of doc.questions.filter((q) => q.id !== LAUNCH)) {
+      expect(q.included).toBe(docBefore.questions.find((x) => x.id === q.id)?.included);
+    }
+    expect(clientMessage(doc)).not.toContain("ASAP");
+  });
+
+  it("17. the original client evidence is kept after acceptance, beside the reply's", async () => {
+    const state = act(await twoProposals(), { type: "accept", id: "P1" });
+    const after = withReplies(BAKERY, state);
+    // Every original item is still there with its own words and source; the vague "ASAP" one is marked clarified.
+    for (const original of BAKERY.items) {
+      expect(after.items.find((i) => i.id === original.id)).toMatchObject({
+        quote: original.quote,
+        sentenceId: original.sentenceId,
+        offsets: original.offsets,
+        label: original.label,
+      });
+    }
+    const asap = after.items.find((i) => i.quote === "ASAP")!;
+    expect(asap).toMatchObject({ status: "Superseded", supersededBy: "RP1" });
+    expect(asap.reasons).toEqual(['vague: "ASAP"', "clarified by the client in R1"]);
+    const reply = after.items.find((i) => i.id === "RP1")!;
+    expect(reply.offsets!.start).toBeGreaterThanOrEqual(replyBase(BAKERY));
+    expect(reply.clarifies).toEqual([BAKERY.items.find((i) => i.quote === "ASAP")!.id]);
+    expect(state.texts).toEqual(["Launch on 15 January. Orders come by email to Anna."]);
+    const md = briefToMarkdown(buildBriefDoc(after, EMPTY_EDITS));
+    expect(md).toContain('- [ ] Launch on 15 January (2027-01-15) — "Launch on 15 January" (S1, R1) (clarified in reply)');
+  });
+
+  it("18. contradictory evidence can't silently overwrite an earlier statement", async () => {
+    const payment = questionId(YOGA, "payment");
+    const { state } = await run(YOGA, "We do want online payments now.", [m(payment, "R1", "We do want online payments now")]);
+    expect(act(state, { type: "accept", id: "P1" }, YOGA)).toBe(state);
+
+    const kept = act(state, { type: "keepOriginal", id: "P1" }, YOGA);
+    expect(kept.proposals[0].state).toBe("kept_original");
+    expect(withReplies(YOGA, kept)).toEqual(YOGA);
+
+    const used = act(state, { type: "useReply", id: "P1" }, YOGA);
+    const after = withReplies(YOGA, used);
+    const earlier = after.items.find((i) => i.sentenceId === "S3")!;
+    expect(earlier).toMatchObject({ status: "Superseded", supersededBy: "RP1", quote: "no online payments please" });
+    expect(earlier.reasons).toContain("corrected by the client in R1");
+    const weak = after.items.find((i) => i.sentenceId === "S4")!;
+    expect(weak.reasons).toContain("clarified by the client in R1");
+    expect(after.items.find((i) => i.id === "RP1")).toMatchObject({ status: "Confirmed", supersedes: [earlier.id, weak.id] });
+    expect(after.checklist.find((r) => r.decision === "payment")?.state).toBe("Settled");
+  });
+
+  it("a different date is a contradiction with a Confirmed launch date", () => {
+    const state: ReplyState = {
+      ...EMPTY_REPLIES,
+      proposals: [
+        {
+          id: "P1", round: 1, state: "pending", questionId: "Q9", decision: "launch_date", question: "When?", label: "Launch 1 February",
+          answer: "1 February", modality: "required", status: "Clear", modelStatus: "Clear", itemStatus: "Confirmed",
+          reasons: ["stated as required"], sentenceId: "R1", quote: "1 February", clause: "1 February",
+          offsets: { start: 500, end: 510 }, clauseOffsets: { start: 500, end: 510 }, parsedDate: "2027-02-01", aiContradiction: false,
+        },
+      ],
+    };
+    expect(findContradictions(state.proposals[0], YOGA.items).map((i) => i.parsedDate)).toEqual(["2027-01-15"]);
+    expect(applyReplyAction(state, YOGA, { type: "accept", id: "P1" })).toBe(state);
+  });
+
+  it("a Partial answer stays Unclear, gains the reply evidence and a narrower follow-up question", async () => {
+    const { state } = await run(BAKERY, "Maybe next month.", [m(LAUNCH, "R1", "Maybe next month")]);
+    const after = withReplies(BAKERY, act(state, { type: "accept", id: "P1" }));
+    expect(after.checklist.find((r) => r.decision === "launch_date")?.state).toBe("Unclear");
+    const followUp = after.questions.at(-1)!;
+    expect(followUp).toMatchObject({ id: "FP1", priority: "High", decision: "launch_date", defaultIncluded: true });
+    expect(followUp.text).toBe("You said “Maybe next month”. Which exact date should we plan for?");
+    expect(after.coverage).toEqual(BAKERY.coverage);
+    const doc = buildBriefDoc(after, EMPTY_EDITS);
+    expect(doc.questions.find((q) => q.id === "FP1")?.included).toBe(true);
+  });
+
+  it("an Ambiguous answer can't be accepted; it can only keep the question open", async () => {
+    const { state } = await run(BAKERY, "ASAP again.", [m(LAUNCH, "R1", "ASAP again")]);
+    expect(act(state, { type: "accept", id: "P1" })).toBe(state);
+    const open = act(state, { type: "keepOpen", id: "P1" });
+    expect(open.proposals[0].state).toBe("kept_open");
+    expect(withReplies(BAKERY, open)).toEqual(BAKERY);
+  });
+
+  it("an accepted 'no' settles an optional decision as Not wanted", async () => {
+    const blog = questionId(BAKERY, "blog");
+    const { state } = await run(BAKERY, "We don't want a blog.", [m(blog, "R1", "We don't want a blog", { modality: "excluded" })]);
+    const after = withReplies(BAKERY, act(state, { type: "accept", id: "P1" }));
+    expect(after.checklist.find((r) => r.decision === "blog")).toMatchObject({ state: "Settled", note: "Not wanted" });
+  });
+});

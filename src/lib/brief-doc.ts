@@ -29,6 +29,8 @@ export interface DocLine {
   edited: boolean;
   hidden: boolean;
   userAdded: boolean;
+  /** Comes from an accepted client-reply answer. */
+  clarified: boolean;
 }
 
 export interface DocQuestion {
@@ -41,8 +43,10 @@ export interface DocQuestion {
   spans: Span[];
   edited: boolean;
   userAdded: boolean;
-  /** Sent in "Copy client message". */
+  /** Sent in "Copy client message". Always false once answered. */
   included: boolean;
+  /** The reply sentence that answered it, e.g. "R2"; null while open. */
+  answeredIn: string | null;
 }
 
 /** Generated questions included in the client message by default, by rank. */
@@ -111,8 +115,8 @@ function openReasons(reasons: readonly string[]): string[] {
 /** Lines as the analysis produced them, before edits. */
 function baseLines(analysis: AnalyzeResponse): Omit<DocLine, "edited" | "hidden" | "checked">[] {
   const lines: Omit<DocLine, "edited" | "hidden" | "checked">[] = [];
-  const line = (l: Omit<DocLine, "edited" | "hidden" | "checked" | "originalText" | "userAdded">) =>
-    lines.push({ ...l, originalText: l.text, userAdded: false });
+  const line = (l: Omit<DocLine, "edited" | "hidden" | "checked" | "originalText" | "userAdded" | "clarified">, clarified = false) =>
+    lines.push({ ...l, originalText: l.text, userAdded: false, clarified });
 
   const spansOf = (items: readonly { offsets: Span | null }[]) =>
     items.map((i) => i.offsets).filter((s): s is Span => s !== null);
@@ -120,11 +124,18 @@ function baseLines(analysis: AnalyzeResponse): Omit<DocLine, "edited" | "hidden"
   for (const p of analysis.project) {
     line({ id: `overview:${p.id}`, section: "overview", text: p.label, detail: `"${p.quote}"`, sources: [p.sentenceId], spans: [p.offsets], checkable: false });
   }
+  const byId = new Map(analysis.items.map((i) => [i.id, i]));
+  /** A reply answer keeps the original request's sources beside its own. */
+  const sourcesOf = (i: (typeof analysis.items)[number]) => [
+    ...new Set([...(i.clarifies ?? []).map((id) => byId.get(id)?.sentenceId).filter((s) => s !== undefined), i.sentenceId]),
+  ];
   for (const i of analysis.items.filter((i) => i.status === "Confirmed")) {
     const date = i.parsedDate ? ` (${i.parsedDate})` : "";
-    line({ id: `item:${i.id}`, section: "deliverables", text: `${i.label}${date}`, detail: `"${i.quote}"`, sources: [i.sentenceId], spans: spansOf([i]), checkable: true });
+    line(
+      { id: `item:${i.id}`, section: "deliverables", text: `${i.label}${date}`, detail: `"${i.quote}"`, sources: sourcesOf(i), spans: spansOf([i]), checkable: true },
+      !!i.fromReply,
+    );
   }
-  const byId = new Map(analysis.items.map((i) => [i.id, i]));
   for (const row of analysis.checklist.filter((r) => r.state === "Unclear" || r.state === "Missing")) {
     const items = row.itemIds.map((id) => byId.get(id)).filter((i) => i !== undefined);
     const reasons =
@@ -142,7 +153,10 @@ function baseLines(analysis: AnalyzeResponse): Omit<DocLine, "edited" | "hidden"
     });
   }
   for (const i of analysis.items.filter((i) => i.status === "OutOfScope")) {
-    line({ id: `item:${i.id}`, section: "outOfScope", text: i.label, detail: `"${i.quote}"`, sources: [i.sentenceId], spans: spansOf([i]), checkable: false });
+    line(
+      { id: `item:${i.id}`, section: "outOfScope", text: i.label, detail: `"${i.quote}"`, sources: sourcesOf(i), spans: spansOf([i]), checkable: false },
+      !!i.fromReply,
+    );
   }
   return lines;
 }
@@ -172,6 +186,7 @@ export function buildBriefDoc(analysis: AnalyzeResponse, edits: BriefEdits): Bri
       edited: false,
       hidden: false,
       userAdded: true,
+      clarified: false,
     });
   }
 
@@ -194,7 +209,8 @@ export function buildBriefDoc(analysis: AnalyzeResponse, edits: BriefEdits): Bri
         spans: questionSpans(q),
         edited: text !== q.text,
         userAdded: false,
-        included: edits.included[q.id] ?? rank < QUESTION_CAP,
+        included: q.answeredIn ? false : (edits.included[q.id] ?? q.defaultIncluded ?? rank < QUESTION_CAP),
+        answeredIn: q.answeredIn ?? null,
       };
     });
   for (const q of edits.addedQuestions) {
@@ -207,6 +223,7 @@ export function buildBriefDoc(analysis: AnalyzeResponse, edits: BriefEdits): Bri
       edited: false,
       userAdded: true,
       included: edits.included[q.id] ?? true,
+      answeredIn: null,
     });
   }
 
@@ -304,7 +321,8 @@ function lineToMarkdown(l: DocLine): string {
   const box = l.checkable ? (l.checked ? "[x] " : "[ ] ") : "";
   const detail = l.detail ? ` — ${l.detail}` : "";
   const sources = l.sources.length ? ` (${l.sources.join(", ")})` : "";
-  return `- ${box}${l.text}${detail}${sources}${lineTags(l)}`;
+  const clarified = l.clarified ? " (clarified in reply)" : "";
+  return `- ${box}${l.text}${detail}${sources}${clarified}${lineTags(l)}`;
 }
 
 /** Plain-text/markdown brief: headings, source refs and tags. Hidden lines are left out. */
@@ -327,7 +345,7 @@ export function briefToMarkdown(doc: BriefDoc): string {
           const tags = [
             ...(q.edited ? ["edited"] : []),
             ...(q.userAdded ? ["Added by you"] : []),
-            ...(q.included ? [] : ["not in client message"]),
+            ...(q.answeredIn ? [`answered in ${q.answeredIn}`] : q.included ? [] : ["not in client message"]),
           ];
           const priority = q.priority ? `[${q.priority}] ` : "";
           return `${i + 1}. ${priority}${q.text}${tags.map((t) => ` [${t}]`).join("")}`;

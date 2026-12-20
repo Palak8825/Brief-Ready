@@ -19,6 +19,7 @@ function literalReasons(): string[] {
   for (const m of rejection.matchAll(/: "([^"]+)"/g)) found.add(m[1]);
   collect("status.ts", /lower\("([^"]+)"\)/g, /reasons\.push\("([^"]+)"\)/g, /reasons: \["([^"]+)"\]/g, /REASON = "([^"]+)"/g);
   collect("review.ts", /REASON = "([^"]+)"/g);
+  collect("reply.ts", /REASON = "([^"]+)"/g);
   // Checklist notes.
   collect("checklist.ts", /note: "([^"]+)"/g, /Note = "([^"]+)"/g, /return "([^"]+)"/g, /\["([^"]+)", correctionNote/g);
   // brief-doc's reason for Missing lines.
@@ -61,6 +62,9 @@ describe("reason labels", () => {
       ...MODALITIES.map((m) => `model marked ${m}, no supporting wording`),
       'vague: "modern"',
       "corrected by the client in S3",
+      "corrected by the client in R2",
+      "clarified by the client in R2",
+      "Corrected in R2 (“We do want…”)",
       "AI review: client only hinted at this",
       "Fulfilment settled: pickup.",
       "Fulfilment unclear: pickup, delivery.",

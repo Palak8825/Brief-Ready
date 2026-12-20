@@ -40,6 +40,10 @@ export interface Question {
   decision: ChecklistDecision | null;
   itemIds: string[];
   sentenceId?: string;
+  /** Set when an accepted client-reply answer covers it, e.g. "R2". It then leaves the client message. */
+  answeredIn?: string;
+  /** Overrides the rank-based default for "include in client message" (follow-up questions). */
+  defaultIncluded?: boolean;
 }
 
 /** Template order: ties within a priority are broken by this, then checklist order. */

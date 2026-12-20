@@ -42,6 +42,10 @@ export interface BriefItem {
   correctionMarker?: string;
   /** Items that corrected earlier ones: their ids. */
   supersedes?: string[];
+  /** Accepted from a client reply: sentenceId is then a reply sentence (R…) and offsets are reply offsets. */
+  fromReply?: boolean;
+  /** Reply items: the original-request items on the same decision this answer clarifies. */
+  clarifies?: string[];
 }
 
 export type FulfilmentMode = "pickup" | "delivery";
@@ -88,7 +92,7 @@ const REJECTION_TEXT: Record<RejectedCandidate["reason"], string> = {
 };
 
 /** Vague words in the project statement that become their own Unclear items. */
-const PROJECT_VAGUE_DECISIONS: Record<string, Decision> = {
+export const PROJECT_VAGUE_DECISIONS: Record<string, Decision> = {
   modern: "visual_style",
   simple: "visual_style",
   clean: "visual_style",
@@ -129,14 +133,14 @@ export function parseConcreteDate(text: string, referenceDate: Date): string | n
   return null;
 }
 
-interface Evaluated {
+export interface Evaluated {
   status: Exclude<ItemStatus, "Rejected">;
   reasons: string[];
   parsedDate?: string;
 }
 
-/** Rules b–h, in order. */
-function evaluate(
+/** Rules b–h, in order. Also run on quotes from client replies. */
+export function evaluate(
   decision: Decision,
   modality: Modality,
   signals: ClauseSignals,
@@ -249,7 +253,7 @@ export function correctionMarker(sentence: string): string | null {
 }
 
 /** Do two items on the same decision say different things? */
-function disagree(earlier: BriefItem, later: BriefItem, marker: string): boolean {
+export function disagree(earlier: BriefItem, later: BriefItem, marker: string): boolean {
   const earlierPositive = isPositiveRequest(earlier);
   const laterPositive = isPositiveRequest(later);
   if (earlierPositive && later.status === "OutOfScope") return true;

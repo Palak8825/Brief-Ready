@@ -8,6 +8,7 @@ import { InputScreen } from "@/components/InputScreen";
 import { ReviewScreen } from "@/components/ReviewScreen";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction } from "@/lib/brief-doc";
 import { browserStorage, clearDraft, loadDraft, saveDraft } from "@/lib/draft";
+import { EMPTY_REPLIES, type ReplyState } from "@/lib/reply";
 import type { AnalyzeErrorResponse, AnalyzeResponse } from "@/lib/types";
 
 const EXAMPLE =
@@ -35,6 +36,7 @@ export default function BriefApp() {
   const [text, setText] = useState(initial?.request ?? "");
   const [result, setResult] = useState<AnalyzeResponse | null>(initial?.analysis ?? null);
   const [edits, setEdits] = useState<BriefEdits>(initial?.edits ?? EMPTY_EDITS);
+  const [replies, setReplies] = useState<ReplyState>(initial?.replies ?? EMPTY_REPLIES);
   const [restored, setRestored] = useState(Boolean(initial && (initial.request || initial.analysis)));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,8 +44,8 @@ export default function BriefApp() {
 
   // Autosave: localStorage is the external system being synchronised.
   useEffect(() => {
-    saveDraft(browserStorage(), { request: text, analysis: result, edits });
-  }, [text, result, edits]);
+    saveDraft(browserStorage(), { request: text, analysis: result, edits, replies });
+  }, [text, result, edits, replies]);
 
   const doc = useMemo(() => (result ? buildBriefDoc(result, edits) : null), [result, edits]);
 
@@ -54,6 +56,7 @@ export default function BriefApp() {
       const analysis = await requestAnalysis(text);
       setResult(analysis);
       setEdits(EMPTY_EDITS);
+      setReplies(EMPTY_REPLIES);
       setRestored(false);
       setView("review");
     } catch (e) {
@@ -73,6 +76,7 @@ export default function BriefApp() {
     setText("");
     setResult(null);
     setEdits(EMPTY_EDITS);
+    setReplies(EMPTY_REPLIES);
     setError(null);
     setRestored(false);
   }

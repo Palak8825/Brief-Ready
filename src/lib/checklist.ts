@@ -31,7 +31,8 @@ export interface Checklist {
   resolution: Ratio;
 }
 
-const ROW_ORDER: readonly ChecklistDecision[] = [
+/** Every checklist decision, in row order. */
+export const CHECKLIST_DECISIONS = [
   "online_ordering",
   "order_handling",
   "payment",
@@ -45,7 +46,8 @@ const ROW_ORDER: readonly ChecklistDecision[] = [
   "blog",
   "analytics",
   "other",
-];
+] as const satisfies readonly ChecklistDecision[];
+const ROW_ORDER: readonly ChecklistDecision[] = CHECKLIST_DECISIONS;
 
 const ALWAYS_ACTIVE = new Set<ChecklistDecision>([
   "pages",

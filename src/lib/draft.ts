@@ -1,16 +1,20 @@
 import { EMPTY_EDITS, type BriefEdits } from "./brief-doc";
+import { EMPTY_REPLIES, type ReplyState } from "./reply";
 import type { AnalyzeResponse } from "./types";
 
-/** Autosaved work: the request, its analysis and the user's edits. */
+/** Autosaved work: the request, its analysis, the user's edits and matched client replies. */
 export interface Draft {
-  version: 2;
+  version: 3;
   request: string;
   analysis: AnalyzeResponse | null;
   edits: BriefEdits;
+  replies: ReplyState;
 }
 
-/** Bump the version (and key) when the saved shape changes; old drafts are then ignored. */
-export const DRAFT_KEY = "briefready:draft:v2";
+/** Bump the version (and key) when the saved shape changes; migrate or ignore older drafts. */
+export const DRAFT_KEY = "briefready:draft:v3";
+/** v2 (2C–2D): same as v3 without replies. Migrated on load, removed on the next save. */
+export const LEGACY_DRAFT_KEY = "briefready:draft:v2";
 
 type DraftStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -42,16 +46,37 @@ function looksLikeAnalysis(v: unknown): v is AnalyzeResponse {
   );
 }
 
-/** Returns null when there is no draft, or it is unreadable or from another version. */
+function looksLikeReplies(v: unknown): v is ReplyState {
+  return (
+    isObject(v) &&
+    Array.isArray(v.texts) &&
+    v.texts.every((t) => typeof t === "string") &&
+    Array.isArray(v.sentences) &&
+    Array.isArray(v.proposals) &&
+    v.proposals.every((p) => isObject(p) && typeof p.id === "string" && typeof p.state === "string" && isObject(p.offsets)) &&
+    (v.last === null || isObject(v.last)) &&
+    typeof v.logLength === "number" &&
+    typeof v.nextProposal === "number"
+  );
+}
+
+function parse(raw: string | null | undefined, version: 2 | 3): Draft | null {
+  if (!raw) return null;
+  const v: unknown = JSON.parse(raw);
+  if (!isObject(v) || v.version !== version || typeof v.request !== "string") return null;
+  const analysis = looksLikeAnalysis(v.analysis) ? v.analysis : null;
+  const edits = analysis && looksLikeEdits(v.edits) ? v.edits : EMPTY_EDITS;
+  const replies = version === 3 && analysis && looksLikeReplies(v.replies) ? v.replies : EMPTY_REPLIES;
+  return { version: 3, request: v.request, analysis, edits, replies };
+}
+
+/**
+ * Returns null when there is no draft, or it is unreadable or from an unknown
+ * version. A v2 draft is migrated (no replies yet).
+ */
 export function loadDraft(storage: DraftStorage | null): Draft | null {
   try {
-    const raw = storage?.getItem(DRAFT_KEY);
-    if (!raw) return null;
-    const v: unknown = JSON.parse(raw);
-    if (!isObject(v) || v.version !== 2 || typeof v.request !== "string") return null;
-    const analysis = looksLikeAnalysis(v.analysis) ? v.analysis : null;
-    const edits = analysis && looksLikeEdits(v.edits) ? v.edits : EMPTY_EDITS;
-    return { version: 2, request: v.request, analysis, edits };
+    return parse(storage?.getItem(DRAFT_KEY), 3) ?? parse(storage?.getItem(LEGACY_DRAFT_KEY), 2);
   } catch {
     return null;
   }
@@ -61,7 +86,8 @@ export function loadDraft(storage: DraftStorage | null): Draft | null {
 export function saveDraft(storage: DraftStorage | null, draft: Omit<Draft, "version">): boolean {
   try {
     if (!storage) return false;
-    storage.setItem(DRAFT_KEY, JSON.stringify({ version: 2, ...draft } satisfies Draft));
+    storage.setItem(DRAFT_KEY, JSON.stringify({ version: 3, ...draft } satisfies Draft));
+    storage.removeItem(LEGACY_DRAFT_KEY);
     return true;
   } catch {
     return false;
@@ -71,6 +97,7 @@ export function saveDraft(storage: DraftStorage | null, draft: Omit<Draft, "vers
 export function clearDraft(storage: DraftStorage | null): void {
   try {
     storage?.removeItem(DRAFT_KEY);
+    storage?.removeItem(LEGACY_DRAFT_KEY);
   } catch {
     // Nothing to do: the draft simply stays.
   }
