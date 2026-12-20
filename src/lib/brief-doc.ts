@@ -148,12 +148,20 @@ function baseLines(analysis: AnalyzeResponse): Omit<DocLine, "edited" | "hidden"
       row.state === "Missing"
         ? ["not mentioned"]
         : [...new Set(items.flatMap((i) => openReasons(i.reasons)).concat(row.note ? [row.note] : []))];
+    // An accepted reply answer on an open decision: cite the reply only, the request sentences as "replaces S1".
+    const answers = items.filter((i) => i.fromReply);
+    const request = [
+      ...items.filter((i) => !i.fromReply).map((i) => i.sentenceId),
+      ...answers.flatMap((i) => replacesOf(i).replaces ?? []),
+    ];
+    const replaced = answers.length ? [...new Set(request)].filter((s) => !answers.some((a) => a.sentenceId === s)) : [];
     line({
       id: `tbc:${row.decision}`,
       section: "tbc",
       text: DECISION_LABELS[row.decision],
       detail: reasons.join("; "),
-      sources: [...new Set(items.map((i) => i.sentenceId))],
+      sources: [...new Set((answers.length ? answers : items).map((i) => i.sentenceId))],
+      ...(replaced.length ? { replaces: replaced } : {}),
       spans: spansOf(items),
       checkable: false,
     });

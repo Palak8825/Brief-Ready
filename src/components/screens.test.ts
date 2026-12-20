@@ -762,6 +762,23 @@ describe("client reply (2E)", () => {
     expect(textOf(briefHtml)).toContain("Online payments");
   });
 
+  it("an accepted partial answer cites only the reply, with 'replaces S1', on screen and in the copied/downloaded brief", async () => {
+    const { a, state } = await matched("Sometime in January, maybe.", [
+      { questionId: "launch_date", sentenceId: "R1", quote: "Sometime in January, maybe", status: "partial", modality: "tentative" },
+    ]);
+    const accepted = applyReplyAction(state, a, { type: "accept", id: "P1" });
+    expect(accepted.proposals[0].state).toBe("accepted");
+    const effective = withReplies(a, accepted);
+    const doc = buildBriefDoc(effective, EMPTY_EDITS);
+    const line = doc.lines.find((l) => l.id === "tbc:launch_date")!;
+    expect([line.sources, line.replaces]).toEqual([["R1"], ["S1"]]);
+    const md = copyText(doc, effective);
+    expect(md).toMatch(/^- Launch date — .*\(R1; replaces S1\)/m);
+    expect(md).not.toMatch(/S1, R1|R1, S1/);
+    const brief = renderToStaticMarkup(createElement(BriefScreen, { result: effective, doc, dispatch: () => {} }));
+    expect(brief).toContain('<span class="font-mono text-[13px] text-teal">R1</span><span class="ml-2 font-mono text-xs text-muted">replaces S1</span>');
+  });
+
   it("after Accept: the question moves to Answered, the trace marks the reply evidence, the brief says clarified", async () => {
     const { a, state } = await matched("15 January works for us.", [{ questionId: "launch_date", sentenceId: "R1", quote: "15 January works for us", label: "Launch on 15 January" }]);
     const accepted = applyReplyAction(state, a, { type: "accept", id: "P1" });
