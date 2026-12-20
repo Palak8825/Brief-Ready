@@ -3,9 +3,11 @@
 import type { ReactNode } from "react";
 import { projectName } from "@/components/AppHeader";
 import { CopyButton } from "@/components/CopyButton";
+import { downloadMarkdown, printBrief } from "@/components/export";
 import { AddForm, btnMuted, btnQuiet, btnSecondary, EditableText, EditTag, monoLabel, Pill } from "@/components/ui";
 import { briefToMarkdown, clientMessage, type BriefDoc, type DocLine, type EditAction } from "@/lib/brief-doc";
 import { humanDetail, primaryReason } from "@/lib/copy";
+import { BRIEF_COPIED_TOAST, BRIEF_COPY_HINT } from "@/lib/export";
 import type { AnalyzeResponse } from "@/lib/types";
 
 type Dispatch = (action: EditAction) => void;
@@ -42,6 +44,7 @@ function Section({
   colour,
   helper,
   tour,
+  printHidden = false,
   children,
 }: {
   title: string;
@@ -49,12 +52,14 @@ function Section({
   helper?: string;
   /** data-tour anchor for the Brief tour. */
   tour?: string;
+  /** Left out of the printed brief (e.g. "Hidden by you"). */
+  printHidden?: boolean;
   children: ReactNode;
 }) {
   return (
-    <section data-tour={tour} className="flex min-w-0 flex-col gap-2">
+    <section data-tour={tour} className={`flex min-w-0 flex-col gap-2${printHidden ? " print:hidden" : ""}`}>
       <h2 className={`${monoLabel} ${colour}`}>{title}</h2>
-      {helper && <p className="text-sm text-muted">{helper}</p>}
+      {helper && <p className="text-sm text-muted print:hidden">{helper}</p>}
       {children}
     </section>
   );
@@ -106,7 +111,7 @@ function HideButton({ line, dispatch }: { line: DocLine; dispatch: Dispatch }) {
 
 function DoneBox({ line, dispatch }: { line: DocLine; dispatch: Dispatch }) {
   return (
-    <label className="-my-1.5 flex size-11 shrink-0 cursor-pointer items-center justify-center">
+    <label className="-my-1.5 flex size-11 shrink-0 cursor-pointer items-center justify-center print:hidden">
       <input
         type="checkbox"
         className="size-5 accent-teal"
@@ -153,11 +158,15 @@ export function BriefScreen({
 
   return (
     <div className="flex flex-col gap-4">
-      <p data-tour="brief" className="text-[15px] text-body">
+      <p data-tour="brief" className="text-[15px] text-body print:hidden">
         This is what you send or keep: confirmed items, open questions, and your edits, marked as yours.
       </p>
       <div className="flex flex-col gap-8 min-[1100px]:flex-row min-[1100px]:items-start">
-        <article className="flex min-w-0 flex-1 flex-col gap-9 rounded-[14px] border border-line bg-white px-5 py-7 sm:px-[52px] sm:py-11">
+        {/* Printed alone (Download PDF): no buttons, inputs or side cards. */}
+        <article
+          data-print-brief
+          className="flex min-w-0 flex-1 flex-col gap-9 rounded-[14px] border border-line bg-white px-5 py-7 sm:px-[52px] sm:py-11 print:gap-6 print:border-0 print:p-0"
+        >
           <header className="flex flex-col gap-3 border-b-2 border-ink pb-6">
             <p className={`${monoLabel} text-muted`}>Project brief · Draft 01 · Editable</p>
             {title ? (
@@ -277,7 +286,7 @@ export function BriefScreen({
               )}
             </Section>
 
-            <Section title="Added by you" colour="text-teal" helper="Never shown as client-confirmed.">
+            <Section title="Added by you" colour="text-teal" helper="Never shown as client-confirmed." printHidden={added.length === 0}>
               {added.length > 0 && (
                 <ul>
                   {added.map((line) => (
@@ -311,7 +320,7 @@ export function BriefScreen({
           </div>
 
           {hidden.length > 0 && (
-            <Section title="Hidden by you" colour="text-muted" helper="Left out of the copied brief.">
+            <Section title="Hidden by you" colour="text-muted" helper="Left out of the copied brief." printHidden>
               <ul>
                 {hidden.map((line) => (
                   <li key={line.id} className={`${rowClass} items-center`}>
@@ -333,7 +342,7 @@ export function BriefScreen({
           )}
         </article>
 
-        <aside className="flex min-w-0 flex-col gap-4 min-[1100px]:sticky min-[1100px]:top-4 min-[1100px]:w-[340px] min-[1100px]:shrink-0">
+        <aside className="flex min-w-0 flex-col gap-4 print:hidden min-[1100px]:sticky min-[1100px]:top-4 min-[1100px]:w-[340px] min-[1100px]:shrink-0">
           {/* The Brief tour's last step: both ways of sending, together. */}
           <div data-tour="brief-send" className="flex flex-col gap-4">
             <section aria-labelledby="message-heading" className="flex flex-col gap-4 rounded-xl border border-line bg-white p-5">
@@ -356,7 +365,20 @@ export function BriefScreen({
               <h2 id="export-heading" className={`${monoLabel} text-teal`}>
                 The brief
               </h2>
-              <CopyButton label="Copy brief" getText={() => copyText(doc, result)} />
+              <CopyButton label="Copy brief" getText={() => copyText(doc, result)} toast={BRIEF_COPIED_TOAST} />
+              <p className="text-sm text-muted">{BRIEF_COPY_HINT}</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={`${btnSecondary} min-h-11 px-4`} onClick={() => printBrief(projectName(doc))}>
+                  Download PDF
+                </button>
+                <button
+                  type="button"
+                  className={`${btnSecondary} min-h-11 px-4`}
+                  onClick={() => downloadMarkdown(projectName(doc), copyText(doc, result))}
+                >
+                  Download .md
+                </button>
+              </div>
             </section>
           </div>
           {onMatchReply && (

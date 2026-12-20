@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -234,6 +236,25 @@ describe("guided tour", () => {
     const result = analysis();
     const doc = buildBriefDoc(result, EMPTY_EDITS);
     expect(renderToStaticMarkup(createElement(BriefScreen, { result, doc, dispatch: () => {} }))).toContain('data-tour="brief"');
+  });
+
+  it("export: Copy brief with its hint and toast, Download PDF and Download .md; print shows the brief alone", () => {
+    const result = analysis();
+    const html = renderToStaticMarkup(createElement(BriefScreen, { result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {}, onMatchReply: () => {} }));
+    expect(textOf(html)).toMatch(/Copy brief Paste into email, Google Docs or Notion\. Download PDF Download \.md/);
+    // The toast's live region is in the page, empty until the copy.
+    expect(html).toMatch(/<p aria-live="polite" data-toast="true" class="fixed [^"]*print:hidden"><\/p>/);
+    // Print: the article alone. The intro line and the side cards are hidden; inside the brief, so are
+    // the tick boxes, the helper lines and the "Hidden by you" list (buttons and inputs go by CSS).
+    expect(html).toMatch(/<article data-print-brief="true" class="[^"]*print:border-0/);
+    expect(html).toMatch(/<aside class="[^"]*print:hidden/);
+    expect(html).toMatch(/data-tour="brief" class="[^"]*print:hidden/);
+    expect(html).not.toMatch(/<label class="(?![^"]*print:hidden)[^"]*size-11/);
+    const header = textOf(renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "brief", onView: () => {}, hasEdits: false, onNewRequest: () => {} })));
+    expect(header).toContain("New request");
+    expect(renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "brief", onView: () => {}, hasEdits: false, onNewRequest: () => {} }))).toMatch(/^<header class="[^"]*print:hidden/);
+    const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+    expect(css).toMatch(/@media print \{[\s\S]*\[data-print-brief\] :is\(button, form, input, textarea, \[data-row-actions\]\)[\s\S]*display: none !important/);
   });
 
   it("the Brief tour's anchors are on the Brief screen; the last one holds the client message and Copy brief", () => {

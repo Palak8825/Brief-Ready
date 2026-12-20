@@ -121,3 +121,24 @@ body {
   outline: 2px solid var(--color-teal);
   outline-offset: 2px;
 }
+
+/* Download PDF (window.print on the Brief tab): the brief alone, no UI chrome. */
+@media print {
+  @page {
+    margin: 16mm;
+  }
+  body {
+    background: #fff;
+  }
+  [data-print-brief] :is(button, form, input, textarea, [data-row-actions]),
+  .driver-popover,
+  .driver-overlay {
+    display: none !important;
+  }
+  [data-print-brief] {
+    break-inside: auto;
+  }
+  [data-print-brief] li {
+    break-inside: avoid;
+  }
+}

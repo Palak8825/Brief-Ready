@@ -36,7 +36,7 @@ export function AppHeader({
   const [confirming, setConfirming] = useState(false);
 
   return (
-    <header className="on-dark bg-header text-paper">
+    <header className="on-dark bg-header text-paper print:hidden">
       <div className="mx-auto flex w-full max-w-[1360px] flex-wrap items-center gap-x-6 gap-y-2 px-[3%] py-3">
         <Wordmark size="md" dark />
         <span className="hidden min-w-0 flex-1 truncate text-base text-header-text sm:block">{project}</span>

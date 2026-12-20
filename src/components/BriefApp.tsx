@@ -185,7 +185,7 @@ export default function BriefApp() {
   }
 
   const restoredNotice = restored && (
-    <p role="status" className="mt-6 flex flex-wrap items-center gap-3 self-start rounded-xl border border-line bg-white px-4 py-2 text-body">
+    <p role="status" className="mt-6 flex flex-wrap items-center gap-3 self-start rounded-xl print:hidden border border-line bg-white px-4 py-2 text-body">
       Restored your last draft from this browser.
       <button type="button" className="min-h-11 px-2 font-medium text-teal underline-offset-4 hover:underline" onClick={() => setRestored(false)}>
         Dismiss
