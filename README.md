@@ -13,7 +13,7 @@ Built for the CodeUnited India 2026 hackathon (Round 2).
 3. The response is validated with Zod ([src/lib/schema.ts](src/lib/schema.ts)). If it is invalid, the server retries once, then fails cleanly. Separately, a busy (503), quota (429) or timed-out call is retried once after 1–1.5s, if the retry still fits in the time budget (55s for the whole analysis).
 4. TypeScript checks every quote against the cited sentence ([src/lib/verifyQuote.ts](src/lib/verifyQuote.ts)). Only whitespace and curly/straight quotes are normalised; there is no fuzzy matching. A candidate whose quote isn't an exact substring of its sentence is rejected and shown separately.
 5. The Evidence Lock ([src/lib/status.ts](src/lib/status.ts)) expands each quote to its clause ([src/lib/clause.ts](src/lib/clause.ts)) and assigns Confirmed / Unclear / OutOfScope from the wording: negation, tentative or conditional words, vague terms and concrete dates. The model's modality can only lower a status.
-6. The decision checklist ([src/lib/checklist.ts](src/lib/checklist.ts)) marks each website decision Settled, Unclear, Missing or Dormant, and computes coverage and resolution. Any sentence that produced nothing is listed as "Not used in the brief", so nothing disappears silently.
+6. The decision checklist ([src/lib/checklist.ts](src/lib/checklist.ts)) marks each website decision Settled, Unclear, Missing or "Not needed yet" (dormant), and computes two scores. **Addressed** counts the decisions the client mentioned at all; **Settled** counts those stated clearly enough to build from. Any sentence that produced nothing is listed under "Sentences with no requirement", so nothing disappears silently.
 7. Client questions ([src/lib/questions.ts](src/lib/questions.ts)) come from fixed templates, one per unresolved decision, ranked High → Low. There is no extra AI call.
 8. The editable brief ([src/lib/brief-doc.ts](src/lib/brief-doc.ts)) is rebuilt from the analysis plus your edits, so every line keeps its source. Edited client lines are tagged "edited", and your own lines "Added by you". Your own lines never count as Confirmed. The draft autosaves to localStorage ([src/lib/draft.ts](src/lib/draft.ts)).
 9. Corrections ("actually", "instead", "scratch that", …): a later item that disagrees with an earlier one on the same decision marks the earlier one Superseded. Superseded items are not counted.
@@ -28,9 +28,25 @@ Built for the CodeUnited India 2026 hackathon (Round 2).
       - An Ambiguous answer can only "Keep question open".
       - Reject changes nothing, and a rejected proposal can never be applied later.
     - If the decision already has a Confirmed or Out-of-scope item that the answer disagrees with (wanted vs ruled out, a different date, pickup vs delivery), code shows both quotes. You must choose "Use the reply", which supersedes the earlier item the same way corrections do, or "Keep the original".
-    - Answered questions move to an Answered list and leave the client message. Questions the reply doesn't address stay open, unchanged. Reply sentences that match no open question are listed, so nothing is dropped. Coverage and resolution are recomputed.
+    - Answered questions move to an Answered list and leave the client message. Questions the reply doesn't address stay open, unchanged. Reply sentences that match no open question are listed, so nothing is dropped. Addressed and Settled are recomputed.
 
-Status (Milestone 2E): paste a request and click Analyze. The Review tab shows the source, the requirement trace and the ranked client questions; the top 5 go into "Copy client message" by default. The Brief tab is the editable document. "Match client reply" on the Review tab (or from the Brief tab) matches the client's answer as described above. Your work, including matched replies and your decisions on them, autosaves in this browser; "New request" clears it.
+Status (Milestone 2F-UX): paste a request and click Analyze. The Review tab shows a "What happens next" step bar, the source, "What the client said, sorted" with a status legend, and the ranked client questions; the top 5 go into "Copy client message" by default. The Brief tab is the editable document. "Match client reply" on the Review tab (or from the Brief tab) matches the client's answer as described above. Your work, including matched replies and your decisions on them, autosaves in this browser; "New request" clears it.
+
+## First visit
+
+- **Example flow.** "Try an example" fills in a real bakery request ([src/lib/example.ts](src/lib/example.ts)). After analysis, the Client reply box offers "Try a sample reply", so you can see the whole loop (questions → reply → accept → final brief) without writing anything.
+- **Step bar.** "What happens next" shows four steps: review what the client said, send questions, paste their reply, copy the final brief. The current step comes from what you have done (edited, copied the message, matched a reply, opened the Brief tab). Clicking a step scrolls to its section. On wider screens the bar stays at the top while you scroll.
+- **Guided tour.** After the first analysis a small toast offers "New here? Take a 30-second tour". The tour has six steps: the client's message, exact words, the statuses, Addressed and Settled, client questions, and client reply. Steps whose element isn't on the page are skipped. Esc closes it, focus moves into each popover, and animation is off when the system asks for reduced motion. Your choice is remembered in this browser; "How it works" in the header replays the tour at any time. Two one-time hints appear later: on the first proposed update ("Accept or reject each update…") and the first time you open the Brief tab.
+- **Plain labels.** A legend explains Confirmed, Unclear, Missing and Out of scope, and the (i) next to each score says what it counts.
+
+## Libraries used
+
+- [Next.js](https://nextjs.org/) (MIT), React (MIT), Tailwind CSS (MIT)
+- [@google/genai](https://www.npmjs.com/package/@google/genai) (Apache-2.0): Gemini API client, server only
+- [Zod](https://zod.dev/) (MIT): validation of model output and request bodies
+- [chrono-node](https://github.com/wanasit/chrono) (MIT): parsing concrete dates, server only
+- [driver.js](https://driverjs.com/) (MIT): the guided tour and one-time hints
+- [Vitest](https://vitest.dev/) (MIT): tests
 
 ## Run locally
 
@@ -58,7 +74,7 @@ npm run build                # production build
 
 `POST /api/analyze` with body `{ "text": "..." }` (20–4000 characters).
 
-The response is `{ sentences, project[], items[], checklist[], coverage: { num, den }, resolution: { num, den }, vagueTerms[], notUsed[], questions[], meta: { model, ms, reviewMs, reviewStatus, retries, reviewRetries } }`. `reviewStatus` is one of `done`, `skipped_no_items`, `skipped_retry`, `failed` or `disabled`. Each question is `{ id, kind, priority, text, decision, itemIds[], sentenceId? }`. Each item is `{ id, label, decision, modality, status, reasons[], sentenceId, quote, clause, offsets, clauseOffsets, parsedDate?, conflictsWith?, derivedFrom?, fulfilment?, supersededBy?, correctionMarker?, supersedes? }`, with offsets into the original request. Fulfilment (pickup or delivery) is an attribute of online ordering items, not a checklist row. Errors return `{ "error": "..." }` with status 400, 429, 500, 502, 503 or 504.
+The response is `{ sentences, project[], items[], checklist[], coverage: { num, den }, resolution: { num, den }, vagueTerms[], notUsed[], questions[], meta: { model, ms, reviewMs, reviewStatus, retries, reviewRetries, cached? } }`. `reviewStatus` is one of `done`, `skipped_no_items`, `skipped_retry`, `failed` or `disabled`. Each question is `{ id, kind, priority, text, decision, itemIds[], sentenceId? }`. Each item is `{ id, label, decision, modality, status, reasons[], sentenceId, quote, clause, offsets, clauseOffsets, parsedDate?, conflictsWith?, derivedFrom?, fulfilment?, supersededBy?, correctionMarker?, supersedes? }`, with offsets into the original request. Fulfilment (pickup or delivery) is an attribute of online ordering items, not a checklist row. Errors return `{ "error": "..." }` with status 400, 429, 500, 502, 503 or 504.
 
 `POST /api/match-reply` takes the body `{ "reply": "...", "questions": [{ id, decision, text, state, evidence: [{ sentenceId, quote, status }] }], "firstSentence": 1 }`.
 - `reply`: 2–4000 characters.
@@ -67,7 +83,9 @@ The response is `{ sentences, project[], items[], checklist[], coverage: { num, 
 
 It makes one model call, plus one retry on a 503, 429 or timeout if it fits in 27s.
 
-The response is `{ sentences, proposals[], unverified[], unanswered[], meta: { model, ms, retries } }`. Offsets are into the reply. Errors use the same mapping as `/api/analyze`.
+**Result cache.** Both routes keep results in memory (LRU, 100 entries, 24h) so a repeated request, such as the example, returns at once and costs no quota. The key is a SHA-256 of the exact text, the model, `PROMPT_VERSION` ([src/lib/prompt-version.ts](src/lib/prompt-version.ts)), the review setting and today's date (relative dates like "next month" depend on it); for a match it also includes a hash of the open questions and the first sentence number. Identical requests in flight at the same time share one model call. Results with a failed or skipped review are not cached. A cached response has `meta.cached: true`, and the timing line shows "cached". The cache lives in one server instance's memory, so on Vercel it is per instance and is lost on a cold start. A test fingerprints every prompt and schema, and fails until `PROMPT_VERSION` is bumped when they change.
+
+The response is `{ sentences, proposals[], unverified[], unanswered[], meta: { model, ms, retries, cached? } }`. Offsets are into the reply. Errors use the same mapping as `/api/analyze`.
 
 ## Privacy
 

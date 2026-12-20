@@ -1,5 +1,27 @@
 # DEVLOG
 
+## 2026-12-20: Milestone 2F-UX, a self-explaining site for first-time visitors
+
+No changes to analysis or matching logic.
+
+**Done**
+- **Plain labels (item 4).** "Requirement trace" → "What the client said, sorted", with an always-visible status legend. Scores read "Addressed · decisions the client mentioned" and "Settled · decisions clear enough to build", and their tooltips say what N of D means. "Dormant" → "Not needed yet"; "Not used in the brief" → "Sentences with no requirement" (also in the copied markdown).
+- **Empty and next-step states (item 5).** The reply card explains itself before any reply. Once every update is handled it says "All updates reviewed." with a button to the Brief tab. The Brief tab has a one-line intro. The 429 message reads "Free AI quota reached for this minute. Try again in about a minute."
+- **Step bar (item 1).** "What happens next" ([src/lib/steps.ts](src/lib/steps.ts), [src/components/StepBar.tsx](src/components/StepBar.tsx)): four steps, the active one derived from what the user has done. Clicking scrolls to the section. It is sticky from 768px up and static on phones.
+- **Example flow and cache (item 2).** "Try an example" plus "Try a sample reply" run the full loop. In-memory LRU result cache on both routes (100 entries, 24h) with `PROMPT_VERSION` in the key and shared in-flight requests. Analyze and Match ignore double clicks while a request is running.
+- **Guided tour (item 3).** driver.js 1.14 (MIT, no runtime dependencies). The content is pure and tested ([src/lib/tour.ts](src/lib/tour.ts)), with a thin adapter ([src/components/tour.ts](src/components/tour.ts)). There is a toast after the first analysis, a "How it works" replay in the header, six steps on `data-tour` anchors, and two one-time hints.
+
+**Decisions made during implementation**
+- The cache key uses the exact text, not whitespace-normalised text, because item offsets index into it. Today's date is in the key because relative dates resolve against it. Degraded results (review failed or skipped for time) are not cached. The cache is per server instance.
+- A test fingerprints all prompts and schemas (sha256), so a prompt change fails until `PROMPT_VERSION` is bumped.
+- Step 2 becomes active once the user edits anything in the brief or questions; "message copied" and "brief opened" are session-only and are not saved in the draft.
+- The tour stores its choice in localStorage. If storage is unavailable the toast is not shown, so it can never nag on every visit.
+
+**Checks**
+- 357 tests in 25 files; lint and build clean.
+- Real headless Edge against the dev server at 390×844 and 1440×900: no horizontal overflow on landing, review, after the tour, proposals or brief. Every tour popover stayed inside the viewport with focus inside. "How it works" replays and Esc closes. The sample reply matched, and both hints showed once. The step bar was sticky at 1440 and static at 390, and a repeated example showed "cached".
+- Not checked: real touch devices, screen readers, and browsers other than Edge/Chromium. At 1440 the questions column is taller than the screen, so on tour step 5 the sticky step bar covers the top edge of the highlight; the popover stays fully visible.
+
 ## 2026-12-20: Milestone 2E, client-reply matching v1
 
 **Done**
