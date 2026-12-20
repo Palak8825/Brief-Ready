@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildChecklist } from "./checklist";
-import { decisionName, DECISION_NAMES, formatIsoDate, hasReasonLabel, humanDetail, primaryReason, reasonLabel, reasonLabels } from "./copy";
+import { decisionName, DECISION_NAMES, formatIsoDate, fulfilmentLabel, hasReasonLabel, humanDetail, primaryReason, reasonLabel, reasonLabels } from "./copy";
 import { DECISIONS, MODALITIES } from "./schema";
 
 const source = (file: string) => readFileSync(join(__dirname, file), "utf8");
@@ -121,5 +121,12 @@ describe("formatIsoDate", () => {
   it("writes dates the way people read them", () => {
     expect(formatIsoDate("2027-01-15")).toBe("15 Jan 2027");
     expect(formatIsoDate("soon")).toBe("soon");
+  });
+});
+
+describe("fulfilmentLabel", () => {
+  it("names fulfilment instead of a bare mode", () => {
+    expect(fulfilmentLabel(["pickup"])).toBe("Fulfilment: pickup");
+    expect(fulfilmentLabel(["pickup", "delivery"])).toBe("Fulfilment: pickup and delivery");
   });
 });

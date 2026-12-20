@@ -6,7 +6,7 @@ import { SourceButton, SourcePanel, SourceProvider, useIsTarget } from "@/compon
 import { AddForm, btnMuted, EditableText, EditTag, InfoTip, monoLabel, Pill } from "@/components/ui";
 import { clientMessage, type BriefDoc, type DocQuestion, type EditAction } from "@/lib/brief-doc";
 import type { ChecklistRow } from "@/lib/checklist";
-import { decisionName, formatIsoDate, REVIEW_STATUS_NAMES, reasonLabel, reasonLabels } from "@/lib/copy";
+import { decisionName, formatIsoDate, fulfilmentLabel, REVIEW_STATUS_NAMES, reasonLabel, reasonLabels } from "@/lib/copy";
 import { wavySpans } from "@/lib/highlight";
 import type { BriefItem } from "@/lib/status";
 import type { AnalyzeResponse } from "@/lib/types";
@@ -93,7 +93,7 @@ function checksLine(item: BriefItem, review: AnalyzeResponse["meta"]["reviewStat
   if (review === "done") parts.push("AI check: no doubts");
   if (review === "disabled") parts.push("AI check: off");
   if (item.parsedDate) parts.push(`date: ${formatIsoDate(item.parsedDate)}`);
-  if (item.fulfilment?.length) parts.push(item.fulfilment.join(" and "));
+  if (item.fulfilment?.length) parts.push(fulfilmentLabel(item.fulfilment));
   if (item.reasons.includes("stated as preferred")) parts.push("a preference");
   return parts.join(" · ");
 }
@@ -318,19 +318,23 @@ function QuestionRow({ q, result, dispatch }: { q: DocQuestion; result: AnalyzeR
             value={q.text}
             label={`Edit question: ${q.text}`}
             onSave={(text) => dispatch({ type: "editQuestion", id: q.id, text })}
+            actions={
+              <button
+                type="button"
+                className={btnMuted}
+                aria-label={`Remove question: ${q.text}`}
+                onClick={() => dispatch({ type: "removeQuestion", id: q.id })}
+              >
+                Remove
+              </button>
+            }
           />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {q.edited && <EditTag />}
-          <button
-            type="button"
-            className={btnMuted}
-            aria-label={`Remove question: ${q.text}`}
-            onClick={() => dispatch({ type: "removeQuestion", id: q.id })}
-          >
-            Remove
-          </button>
-        </div>
+        {q.edited && (
+          <div className="flex flex-wrap items-center gap-2">
+            <EditTag />
+          </div>
+        )}
       </div>
     </li>
   );

@@ -136,3 +136,8 @@ export function formatIsoDate(iso: string): string {
   if (!m || +m[2] < 1 || +m[2] > 12) return iso;
   return `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}`;
 }
+
+/** How orders reach the customer, as shown in the Confirmed checks line: "Fulfilment: pickup". */
+export function fulfilmentLabel(modes: readonly string[]): string {
+  return `Fulfilment: ${modes.join(" and ")}`;
+}

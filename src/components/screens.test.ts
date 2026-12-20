@@ -150,3 +150,24 @@ describe("brief screen", () => {
     for (const re of INTERNAL) expect(copied).not.toMatch(re);
   });
 });
+
+describe("2E polish", () => {
+  it("ends the Confirmed checks line with 'Fulfilment: pickup', not a bare mode", () => {
+    const text = renderReview();
+    expect(text).toContain("AI check: no doubts · Fulfilment: pickup");
+    expect(text).not.toMatch(/no doubts · pickup/);
+  });
+
+  it("puts each question's Edit and Remove inline as 'Edit · Remove', both real buttons", () => {
+    const result = analysis();
+    const doc = buildBriefDoc(result, EMPTY_EDITS);
+    const html = renderToStaticMarkup(createElement(ReviewScreen, { result, doc, dispatch: () => {} }));
+    const groups = [...html.matchAll(/<span class="[^"]*" data-row-actions="[^"]*">(.*?)<\/span><\/span>/g)].map((m) => m[1]);
+    const questionGroups = groups.filter((g) => g.includes("Remove question:"));
+    expect(questionGroups).toHaveLength(doc.questions.length);
+    for (const g of questionGroups) {
+      expect(textOf(g).trim()).toBe("Edit · Remove");
+      expect(g.match(/<button type="button"/g)).toHaveLength(2);
+    }
+  });
+});

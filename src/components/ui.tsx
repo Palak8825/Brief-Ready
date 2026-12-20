@@ -99,6 +99,7 @@ export function EditableText({
   onSave,
   className = "",
   as: Tag = "span",
+  actions,
 }: {
   value: string;
   label: string;
@@ -106,6 +107,8 @@ export function EditableText({
   className?: string;
   /** The element the value is shown in, e.g. h1 for the brief's title. */
   as?: "span" | "h1";
+  /** More row actions shown inline after Edit, as "Edit · Remove". */
+  actions?: ReactNode;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
 
@@ -113,9 +116,19 @@ export function EditableText({
     return (
       <span className="inline-flex flex-wrap items-baseline gap-x-1">
         <Tag className={className}>{value}</Tag>
-        <button type="button" className={btnQuiet} aria-label={`Edit: ${value}`} onClick={() => setDraft(value)}>
-          Edit
-        </button>
+        <span className="inline-flex flex-wrap items-center" data-row-actions>
+          <button type="button" className={btnQuiet} aria-label={`Edit: ${value}`} onClick={() => setDraft(value)}>
+            Edit
+          </button>
+          {actions && (
+            <>
+              <span aria-hidden className="text-sm text-muted">
+                ·
+              </span>
+              {actions}
+            </>
+          )}
+        </span>
       </span>
     );
   }
