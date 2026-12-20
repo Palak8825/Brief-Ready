@@ -2,7 +2,7 @@
 
 import { driver, type Config, type Driver, type DriveStep } from "driver.js";
 import "driver.js/dist/driver.css";
-import { presentSteps, tourSelector, type TourStep } from "@/lib/tour";
+import { presentSteps, tourScrollTop, tourSelector, type TourStep } from "@/lib/tour";
 
 /** driver.js adapter: browser only. Content and rules live in lib/tour.ts. */
 
@@ -12,13 +12,39 @@ const media = (query: string) => typeof window !== "undefined" && window.matchMe
 /** Phones: the popover goes above or below the element, never beside it (it would leave the screen). */
 const narrow = () => media("(max-width: 639px)");
 
+/** The step bar's height while it sticks to the top (md and up); 0 when it scrolls away with the page. */
+function stickyBarHeight(): number {
+  const bar = document.querySelector<HTMLElement>('[data-tour="steps"]');
+  if (!bar || getComputedStyle(bar).position !== "sticky") return 0;
+  return bar.getBoundingClientRect().height;
+}
+
+/**
+ * Scrolls the step's element so it isn't hidden by the sticky step bar: a tall
+ * element, or one under the bar, gets its top just below the bar. driver.js
+ * then follows the scroll and places the popover.
+ */
+function scrollForStep(element: Element | undefined, smooth: boolean): void {
+  if (!element) return;
+  const r = element.getBoundingClientRect();
+  const top = tourScrollTop({
+    top: r.top,
+    height: r.height,
+    viewportHeight: window.innerHeight,
+    scrollY: window.scrollY,
+    barHeight: stickyBarHeight(),
+  });
+  if (top !== null) window.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
+}
+
 function baseConfig(): Config {
   const still = media("(prefers-reduced-motion: reduce)");
   return {
     animate: !still,
     smoothScroll: !still,
-    // The element is scrolled into view before the popover is placed.
-    scrollIntoView: { block: "center" },
+    // Our own scroll replaces driver.js's (which ignores the sticky step bar).
+    scrollIntoView: false,
+    onHighlightStarted: (element) => scrollForStep(element, !still),
     allowClose: true, // Esc and a click outside close it
     allowKeyboardControl: true, // ← → move between steps
     focus: "popover", // keyboard focus moves into the popover

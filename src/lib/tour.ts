@@ -106,3 +106,33 @@ export function tourSteps({ isExample, confirmedSentenceId }: { isExample: boole
 export function presentSteps(steps: readonly TourStep[], has: (selector: string) => boolean): TourStep[] {
   return steps.filter((s) => has(tourSelector(s.anchor)));
 }
+
+/** Space between the sticky step bar and a highlighted element's top edge. */
+export const TOUR_BAR_GAP = 8;
+
+export interface TourScrollInput {
+  /** Element's top and height, in viewport pixels (getBoundingClientRect). */
+  top: number;
+  height: number;
+  viewportHeight: number;
+  scrollY: number;
+  /** Height of the step bar while it is sticky at the top; 0 when it scrolls with the page (phones). */
+  barHeight: number;
+}
+
+/**
+ * Where to scroll before highlighting a tour step, or null to stay put.
+ * - Fully visible and clear of the step bar: no scroll.
+ * - Taller than the space below the bar, or (partly) under the bar: its top
+ *   lands just below the bar (bar height + 8px).
+ * - Otherwise off-screen: centred, but never higher than just below the bar.
+ */
+export function tourScrollTop({ top, height, viewportHeight, scrollY, barHeight }: TourScrollInput): number | null {
+  const offset = barHeight + TOUR_BAR_GAP;
+  const room = viewportHeight - offset;
+  const clear = top >= offset && top + height <= viewportHeight;
+  if (clear) return null;
+  const targetTop = height > room || top < offset ? offset : Math.max(offset, (viewportHeight - height) / 2);
+  const next = Math.max(0, Math.round(scrollY + top - targetTop));
+  return next === Math.round(scrollY) ? null : next;
+}
