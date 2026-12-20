@@ -290,6 +290,19 @@ describe("settled decisions", () => {
     }
   });
 
+  it("reason de-dup in replies: no Vague “guess” beside Tentative (\"I guess\"); the status stays as before", async () => {
+    const visual = await run(BAKERY, "For the look, something modern I guess.", [
+      m(VISUAL, "R1", "something modern I guess", { vagueTerms: ["modern", "guess"] }),
+    ]);
+    expect(visual.result.proposals[0].reasons).toEqual(['tentative wording: "I guess"', 'vague: "modern"']);
+    expect(visual.result.proposals[0].status).toBe("Ambiguous");
+
+    // Only the hedge word was flagged vague: still Ambiguous, as when "Vague: guess" was listed.
+    const launch = await run(BAKERY, "15 January, I guess.", [m(LAUNCH, "R1", "15 January, I guess", { vagueTerms: ["guess"] })]);
+    expect(launch.result.proposals[0].reasons).toEqual(['tentative wording: "I guess"']);
+    expect(launch.result.proposals[0].status).toBe("Ambiguous");
+  });
+
   it("'after all' no longer makes a reply answer Partial", async () => {
     const payment = questionId(YOGA, "payment");
     const { result } = await run(YOGA, "We do want online payments after all.", [m(payment, "R1", "We do want online payments after all")]);

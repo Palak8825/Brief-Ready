@@ -42,6 +42,11 @@ export interface BriefItem {
   correctionMarker?: string;
   /** Items lowered for tentative wording: where the tentative words are, for the wavy underline. */
   hedgeOffsets?: Span[];
+  /**
+   * Vague words not listed as reasons because a hedge on this item already
+   * covers them ("guess" in "I guess"). They still count as vague.
+   */
+  coveredVague?: string[];
   /** Items that corrected earlier ones: their ids. */
   supersedes?: string[];
   /** Accepted from a client reply: sentenceId is then a reply sentence (R…) and offsets are reply offsets. */
@@ -141,6 +146,17 @@ export interface Evaluated {
   parsedDate?: string;
   /** Lowered for tentative wording: the words found, offsets into the sentence. */
   hedges?: Span[];
+  /** Vague words left out of the reasons because the tentative reason covers them. Still lower the status. */
+  coveredVague?: string[];
+}
+
+const wordsOf = (text: string) => text.toLowerCase().split(/[^a-z0-9']+/).filter(Boolean);
+
+/** A vague word is covered when each of its words is in a hedge found on the item ("guess" in "I guess"). */
+function coveredByHedges(term: string, hedges: readonly { text: string }[]): boolean {
+  const hedgeWords = new Set(hedges.flatMap((h) => wordsOf(h.text)));
+  const words = wordsOf(term);
+  return words.length > 0 && words.every((w) => hedgeWords.has(w));
 }
 
 /** "I guess", "not sure", "probably": collapsed spaces, lower case except a leading "I". */
@@ -187,7 +203,18 @@ export function evaluate(
     lower(`model marked ${modality}, no supporting wording`);
   }
 
-  for (const term of vagueInQuote) lower(`vague: "${term}"`);
+  // Reason de-dup: a vague word inside a hedge already named (Tentative ("I guess")) is not
+  // listed again as Vague: "guess". It still lowers the status, so nothing else changes.
+  const tentativeListed = reasons.some(isTentativeReason);
+  const coveredVague: string[] = [];
+  for (const term of vagueInQuote) {
+    if (tentativeListed && coveredByHedges(term, signals.hedges)) {
+      unclear = true;
+      coveredVague.push(term);
+    } else {
+      lower(`vague: "${term}"`);
+    }
+  }
 
   let parsedDate: string | undefined;
   if (decision === "launch_date") {
@@ -201,6 +228,7 @@ export function evaluate(
     reasons,
     ...(parsedDate && { parsedDate }),
     ...(hedges.length > 0 && { hedges }),
+    ...(coveredVague.length > 0 && { coveredVague }),
   };
 }
 

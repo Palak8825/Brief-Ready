@@ -139,7 +139,9 @@ const CODE_VAGUE_WORDS = Object.keys(PROJECT_VAGUE_DECISIONS);
 /** What the wording checks allow: code can only lower the model's status. */
 export function codeStatus(evaluated: Evaluated): MatchStatus {
   if (evaluated.status !== "Unclear") return "Clear";
-  const ambiguous = evaluated.reasons.some((r) => r.startsWith("vague: ") || r === "negation in clause");
+  const ambiguous =
+    Boolean(evaluated.coveredVague?.length) ||
+    evaluated.reasons.some((r) => r.startsWith("vague: ") || r === "negation in clause");
   return ambiguous ? "Ambiguous" : "Partial";
 }
 

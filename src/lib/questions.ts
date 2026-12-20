@@ -97,7 +97,8 @@ function vagueTerm(item: BriefItem): string | null {
     const m = /^vague: "(.*)"$/.exec(r);
     if (m) return m[1];
   }
-  return null;
+  // Not listed as a reason (a hedge covers it), but still vague.
+  return item.coveredVague?.[0] ?? null;
 }
 
 /** Every distinct vague term on a decision, in the order they appear in the text. */

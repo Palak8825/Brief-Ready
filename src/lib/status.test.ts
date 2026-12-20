@@ -80,6 +80,32 @@ describe("assignStatuses: rules b–h", () => {
     expect(reasonLabel(item.reasons[0])).toBe(`Tentative ("${word}")`);
   });
 
+  it("reason de-dup: 'later' is not listed as vague when the item's hedges already cover it", () => {
+    const item = only("Maybe a blog later.", ["blog", "required", "S1", "Maybe a blog later"], [{ term: "later", sentenceId: "S1" }]);
+    expect(item.status).toBe("Unclear");
+    expect(item.reasons).toEqual(['tentative wording: "maybe"']);
+    expect(item.coveredVague).toEqual(["later"]);
+  });
+
+  it("reason de-dup: 'guess' inside 'I guess' is dropped; 'modern' stays", () => {
+    const item = only(
+      "Something modern I guess.",
+      ["visual_style", "preferred", "S1", "Something modern I guess"],
+      [{ term: "modern", sentenceId: "S1" }, { term: "guess", sentenceId: "S1" }],
+    );
+    expect(item.status).toBe("Unclear");
+    expect(item.reasons).toEqual(['tentative wording: "I guess"', 'vague: "modern"']);
+    expect(item.coveredVague).toEqual(["guess"]);
+  });
+
+  it("reason de-dup: a vague word no hedge covers stays listed", () => {
+    const plain = only("We need a nice menu page.", ["pages", "required", "S1", "We need a nice menu page"], [{ term: "nice", sentenceId: "S1" }]);
+    expect(plain.reasons).toEqual(["stated as required", 'vague: "nice"']);
+    expect(plain.coveredVague).toBeUndefined();
+    const hedged = only("Maybe a nice blog.", ["blog", "required", "S1", "Maybe a nice blog"], [{ term: "nice", sentenceId: "S1" }]);
+    expect(hedged.reasons).toEqual(['tentative wording: "maybe"', 'vague: "nice"']);
+  });
+
   it("d: a hedge in the neighbouring clause gets the wavy underline too", () => {
     const text = "Something modern, I guess.";
     const sentences = splitSentences(text);
