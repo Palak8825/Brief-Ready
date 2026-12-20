@@ -1,0 +1,129 @@
+import type { ReviewStatus } from "./review";
+import type { Decision } from "./schema";
+import type { ItemStatus } from "./status";
+
+/**
+ * Plain-English labels for everything the analysis produces as a code.
+ * Display only: the analysis keeps its codes, the UI never shows them.
+ */
+
+export const DECISION_NAMES: Record<Decision, string> = {
+  project: "Project",
+  online_ordering: "Online ordering",
+  order_handling: "Order handling",
+  payment: "Payment",
+  fulfilment: "Pickup or delivery",
+  delivery_area: "Delivery area",
+  pages: "Pages",
+  visual_style: "Visual style",
+  launch_date: "Launch date",
+  content_owner: "Content owner",
+  domain_hosting: "Domain and hosting",
+  done_criteria: "Done criteria",
+  blog: "Blog",
+  analytics: "Analytics",
+  other: "Other",
+};
+
+/** The decision's name; for "other", the item's own label (never "Other"). */
+export function decisionName(decision: Decision, itemLabel?: string | null): string {
+  if (decision === "other") return itemLabel?.trim() || "Something else";
+  return DECISION_NAMES[decision];
+}
+
+export const STATUS_NAMES: Record<ItemStatus, string> = {
+  Confirmed: "Confirmed",
+  Unclear: "Unclear",
+  OutOfScope: "Out of scope",
+  Superseded: "Corrected by the client",
+  Rejected: "Quote not found",
+};
+
+export const REVIEW_STATUS_NAMES: Record<ReviewStatus, string> = {
+  done: "done",
+  skipped_no_items: "skipped, nothing to check",
+  skipped_retry: "skipped after a retry",
+  failed: "failed",
+  disabled: "off",
+};
+
+interface ReasonRule {
+  /** An exact code, or a pattern for codes that carry a value. */
+  match: string | RegExp;
+  label: string | ((m: RegExpMatchArray) => string);
+}
+
+/**
+ * Every reason code, most important first: the brief shows only the first
+ * one that applies to a line, the Review trace shows them all.
+ */
+const REASON_RULES: ReasonRule[] = [
+  { match: "conflicting statements", label: "Client said both" },
+  { match: "negation in clause", label: "Client's wording says no" },
+  { match: /^Excluded, but no alternative stated\.(.*)$/, label: (m) => `Ruled out; no alternative given${m[1] ? `.${m[1]}` : ""}` },
+  { match: /^corrected by the client in (S\d+)$/, label: (m) => `Corrected by the client in ${m[1]}` },
+  { match: "weak negative, not an exclusion", label: "Not a priority, not ruled out" },
+  { match: /^model marked [a-z_]+, no supporting wording$/, label: "Unclear whether the client wants this" },
+  { match: "tentative wording", label: 'Tentative ("maybe")' },
+  { match: "conditional", label: "Only if a condition is met" },
+  { match: /^vague: "(.+)"$/, label: (m) => `Vague: “${m[1]}”` },
+  { match: "no concrete date", label: "No concrete date" },
+  { match: /^AI review: (.*)$/, label: (m) => `AI check: ${m[1]}` },
+  { match: "not reviewed", label: "Not yet double-checked" },
+  { match: "fulfilment without online ordering, filed as other", label: "Pickup or delivery mentioned without online ordering" },
+  { match: /^Fulfilment unclear: (.+)\.(.*)$/, label: (m) => `Pickup or delivery unclear: ${m[1]}.${m[2]}` },
+  { match: /^Fulfilment not stated\.(.*)$/, label: (m) => `Pickup or delivery not stated.${m[1]}` },
+  { match: /^Fulfilment settled: (.+)\.(.*)$/, label: (m) => `Pickup or delivery: ${m[1]}.${m[2]}` },
+  { match: "not mentioned", label: "Never mentioned" },
+  { match: "quote not in sentence", label: "Quoted words not found in the message" },
+  { match: "sentence not found", label: "Cited sentence not found in the message" },
+  { match: "milestone condition", label: "Starts at a project milestone" },
+  { match: "explicit exclusion", label: "Ruled out by the client" },
+  { match: "Not wanted", label: "Not wanted" },
+  { match: /^Activates if (.+)$/, label: (m) => `Activates if ${m[1]}` },
+  { match: /^Corrected in (S\d+) .*$/, label: (m) => m[0] },
+  { match: "stated as required", label: "Stated by the client" },
+  { match: "stated as preferred", label: "Stated by the client as a preference" },
+];
+
+function findRule(code: string): { rank: number; label: string } | null {
+  for (const [rank, rule] of REASON_RULES.entries()) {
+    if (typeof rule.match === "string") {
+      if (code === rule.match) return { rank, label: rule.label as string };
+      continue;
+    }
+    const m = code.match(rule.match);
+    if (m) return { rank, label: typeof rule.label === "function" ? rule.label(m) : rule.label };
+  }
+  return null;
+}
+
+/** True when the code has its own plain-English label (used by the tests). */
+export function hasReasonLabel(code: string): boolean {
+  return findRule(code) !== null;
+}
+
+/** One reason in plain English. Unknown text is shown as it is. */
+export function reasonLabel(code: string): string {
+  return findRule(code.trim())?.label ?? code;
+}
+
+/** All reasons in plain English, in their original order, without repeats. */
+export function reasonLabels(codes: readonly string[]): string[] {
+  return [...new Set(codes.map(reasonLabel))];
+}
+
+/** The single most important reason, in plain English; null when there is none. */
+export function primaryReason(codes: readonly string[]): string | null {
+  let best: { rank: number; label: string } | null = null;
+  for (const code of codes) {
+    const rule = findRule(code.trim()) ?? { rank: REASON_RULES.length, label: code };
+    if (!best || rule.rank < best.rank) best = rule;
+  }
+  return best?.label ?? null;
+}
+
+/** A "; "-joined reason list (as in the brief's To-be-confirmed lines), in plain English. */
+export function humanDetail(detail: string): string {
+  return reasonLabels(detail.split("; ")).join("; ");
+}
