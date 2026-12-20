@@ -1,5 +1,14 @@
 import * as chrono from "chrono-node";
-import { detectSignals, expandToClause, type ClauseSignals, type Span, isTentativeReason, TENTATIVE_REASON } from "./clause";
+import {
+  detectSignals,
+  expandToClause,
+  type ClauseSignals,
+  type Span,
+  isTentativeReason,
+  isUnknownReason,
+  TENTATIVE_REASON,
+  UNKNOWN_REASON,
+} from "./clause";
 import type { Decision, Modality, VagueTerm } from "./schema";
 import type { Sentence } from "./sentences";
 import type { RejectedCandidate, VerifiedCandidate } from "./verifyQuote";
@@ -53,7 +62,12 @@ export interface BriefItem {
   fromReply?: boolean;
   /** Reply items: the original-request items on the same decision this answer clarifies. */
   clarifies?: string[];
+  /** Reply items answering one part of a decision (domain or hosting of domain_hosting). */
+  part?: DecisionPart;
 }
+
+/** Decisions a reply can settle in parts: "Domain: already bought · Hosting: recommendation requested". */
+export type DecisionPart = "domain" | "hosting";
 
 export type FulfilmentMode = "pickup" | "delivery";
 
@@ -185,7 +199,10 @@ export function evaluate(
     reasons.push(reason);
   };
 
-  if (signals.strongNegative) {
+  if (signals.unknown.length > 0) {
+    // "I don't know about hosting": undecided, never a refusal.
+    lower(`${UNKNOWN_REASON}: "${hedgeWord(signals.unknown[0].text)}"`);
+  } else if (signals.strongNegative) {
     if (modality === "excluded") return { status: "OutOfScope", reasons: ["explicit exclusion"] };
     lower("negation in clause");
   } else if (signals.weakNegative) {
@@ -222,7 +239,10 @@ export function evaluate(
     if (!parsedDate) lower("no concrete date");
   }
 
-  const hedges = reasons.some(isTentativeReason) ? signals.hedges.map(({ start, end }) => ({ start, end })) : [];
+  const hedges = [
+    ...(reasons.some(isTentativeReason) ? signals.hedges : []),
+    ...(reasons.some(isUnknownReason) ? signals.unknown : []),
+  ].map(({ start, end }) => ({ start, end }));
   return {
     status: unclear ? "Unclear" : "Confirmed",
     reasons,

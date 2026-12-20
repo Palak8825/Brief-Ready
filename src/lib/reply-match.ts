@@ -1,17 +1,20 @@
 import { Type, type Schema } from "@google/genai";
 import { z } from "zod";
 import { AnalyzeError } from "./analyze";
-import { expandToClause, detectSignals } from "./clause";
+import { clauseSpans, detectSignals, expandToClause, isModifierClause, type ClauseMatch, type ClauseSignals } from "./clause";
 import { callWithRetry, type ModelCall } from "./gemini";
 import {
+  assignParts,
+  combinedStatus,
   MATCH_STATUS_RANK,
   type MatchQuestion,
+  type Passage,
   type MatchResult,
   type MatchStatus,
   type ProposalDraft,
   type UnverifiedMatch,
 } from "./reply";
-import { MODALITIES } from "./schema";
+import { MODALITIES, type Decision, type Modality } from "./schema";
 import { splitSentences, type Sentence } from "./sentences";
 import { evaluate, fulfilmentModes, PROJECT_VAGUE_DECISIONS, type Evaluated, shiftSpans } from "./status";
 import { verifyQuote } from "./verifyQuote";
@@ -147,6 +150,112 @@ export function codeStatus(evaluated: Evaluated): MatchStatus {
 
 const lower = (a: MatchStatus, b: MatchStatus): MatchStatus => (MATCH_STATUS_RANK[a] >= MATCH_STATUS_RANK[b] ? a : b);
 
+/** The wording that backs each of the model's modalities. */
+const MODALITY_SIGNAL: Partial<Record<Modality, "strongNegative" | "weakNegative" | "tentative" | "conditional">> = {
+  excluded: "strongNegative",
+  weak_negative: "weakNegative",
+  tentative: "tentative",
+  conditional: "conditional",
+};
+
+/**
+ * The clauses a quote covers, each with the clauses that only modify it
+ * ("I guess", "If budget allows") folded in. At least one.
+ */
+function passageRanges(sentence: string, whole: ClauseMatch): ClauseMatch[] {
+  if (whole.first === -1) return [whole];
+  const spans = clauseSpans(sentence);
+  const idx = Array.from({ length: whole.last - whole.first + 1 }, (_, k) => whole.first + k);
+  const content = idx.filter((i) => !isModifierClause(sentence.slice(spans[i].start, spans[i].end)));
+  if (content.length <= 1) return [whole];
+  // Each modifier joins the content clause before it (or the first one, when it leads).
+  const owner = (i: number) => content.filter((c) => c <= i).at(-1) ?? content[0];
+  return content.map((c) => {
+    const mine = idx.filter((i) => owner(i) === c);
+    const first = Math.min(...mine);
+    const last = Math.max(...mine);
+    return { start: spans[first].start, end: spans[last].end, first, last };
+  });
+}
+
+/**
+ * The Evidence Lock clause by clause ("We already bought sweetcrumbs.in" |
+ * "I don't know anything about hosting"): a negation or hedge in one clause
+ * never colours another. The model's modality covers the whole quote, so when
+ * its wording is in some clauses only, the other clauses are read as stated.
+ */
+function checkPassages(
+  reply: string,
+  sentence: Sentence,
+  quote: { start: number; end: number },
+  decision: Decision,
+  modality: Modality,
+  vagueTerms: readonly string[],
+  referenceDate: Date,
+): Passage[] {
+  const qs = quote.start - sentence.start;
+  const qe = quote.end - sentence.start;
+  const ranges = passageRanges(sentence.text, expandToClause(sentence.text, qs, qe));
+  const signals: ClauseSignals[] = ranges.map((r) => detectSignals(sentence.text, r));
+  const key = MODALITY_SIGNAL[modality];
+  const somewhere = key !== undefined && signals.some((s) => s[key]);
+  return ranges.map((r, i) => {
+    const offsets = { start: sentence.start + Math.max(qs, r.start), end: sentence.start + Math.min(qe, r.end) };
+    const clauseOffsets = { start: sentence.start + r.start, end: sentence.start + r.end };
+    const clause = reply.slice(clauseOffsets.start, clauseOffsets.end);
+    const text = reply.slice(offsets.start, offsets.end);
+    const own = somewhere && key && !signals[i][key] ? "required" : modality;
+    const vague = vagueTerms.filter((t) => containsWord(text, t));
+    const { hedges, ...evaluated } = evaluate(decision, own, signals[i], clause, vague, referenceDate);
+    const modes = decision === "online_ordering" ? fulfilmentModes(clause) : [];
+    return {
+      sentenceId: sentence.id,
+      quote: text,
+      clause,
+      offsets,
+      clauseOffsets,
+      status: codeStatus(evaluated),
+      itemStatus: evaluated.status === "Superseded" ? "Unclear" : evaluated.status,
+      reasons: evaluated.reasons,
+      ...(hedges && { hedgeOffsets: shiftSpans(hedges, sentence.start) }),
+      ...(evaluated.parsedDate && { parsedDate: evaluated.parsedDate }),
+      ...(modes.length > 0 && { fulfilment: modes }),
+    };
+  });
+}
+
+/**
+ * Passages after the model's status: code can only lower it. When code finds
+ * the whole answer clearer than the model does, it can't tell which clause the
+ * model doubted, so every passage takes the model's status.
+ */
+export function applyModelStatus(passages: readonly Passage[], modelStatus: MatchStatus): Passage[] {
+  if (MATCH_STATUS_RANK[modelStatus] <= MATCH_STATUS_RANK[combinedStatus(passages)]) return [...passages];
+  return passages.map((x) => ({ ...x, status: lower(x.status, modelStatus) }));
+}
+
+/** The fields a proposal shows for the answer as a whole, from its passages. */
+export function summarise(passages: readonly Passage[]): Pick<ProposalDraft, "status" | "itemStatus" | "reasons"> &
+  Partial<Pick<ProposalDraft, "hedgeOffsets" | "parsedDate" | "fulfilment">> {
+  const hedges = passages.flatMap((x) => x.hedgeOffsets ?? []);
+  const modes = [...new Set(passages.flatMap((x) => x.fulfilment ?? []))];
+  const parsedDate = passages.find((x) => x.parsedDate)?.parsedDate;
+  return {
+    status: combinedStatus(passages),
+    itemStatus: passages.every((x) => x.itemStatus === "OutOfScope")
+      ? "OutOfScope"
+      : passages.some((x) => x.itemStatus === "Unclear")
+        ? "Unclear"
+        : passages.every((x) => x.itemStatus === "Confirmed")
+          ? "Confirmed"
+          : "Unclear",
+    reasons: [...new Set(passages.flatMap((x) => x.reasons))],
+    ...(hedges.length > 0 && { hedgeOffsets: hedges }),
+    ...(parsedDate && { parsedDate }),
+    ...(modes.length > 0 && { fulfilment: modes }),
+  };
+}
+
 /**
  * Deterministic: keeps a match only if its question was sent and its quote is
  * an exact substring of the cited reply sentence (same normalisation as the
@@ -194,10 +303,13 @@ export function verifyMatches(
         ...CODE_VAGUE_WORDS.filter((w) => containsWord(c.matchedText, w)),
       ].map((t) => t.toLowerCase())),
     ];
-    const { hedges, ...evaluated } = evaluate(question.decision, m.modality, detectSignals(sentence.text, match), clause, vague, referenceDate);
     const modelStatus = STATUS[m.status];
-    const modes =
-      question.decision === "online_ordering" ? fulfilmentModes(clause) : [];
+    const passages = applyModelStatus(
+      assignParts(question.decision, checkPassages(reply, sentence, c, question.decision, m.modality, vague, referenceDate)),
+      modelStatus,
+    );
+    const whole = summarise(passages);
+    const multiple = passages.length > 1 || passages.some((x) => x.part);
 
     proposals.push({
       questionId: question.id,
@@ -207,20 +319,16 @@ export function verifyMatches(
       label: m.label.trim(),
       answer: m.answer.trim(),
       modality: m.modality,
-      status: lower(modelStatus, codeStatus(evaluated)),
+      ...whole,
       modelStatus,
-      itemStatus: evaluated.status === "Superseded" ? "Unclear" : evaluated.status,
-      reasons: evaluated.reasons,
       sentenceId: c.sentenceId,
       quote: c.matchedText,
       clause,
       offsets: { start: c.start, end: c.end },
       clauseOffsets,
-      ...(hedges && { hedgeOffsets: shiftSpans(hedges, sentence.start) }),
-      ...(evaluated.parsedDate && { parsedDate: evaluated.parsedDate }),
-      ...(modes.length > 0 && { fulfilment: modes }),
       aiContradiction: m.contradicts,
       ...(question.settled && { settled: true }),
+      ...(multiple && { passages }),
     });
   }
 

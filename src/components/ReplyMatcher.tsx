@@ -6,9 +6,12 @@ import { btnPrimary, btnSecondary, monoLabel, Pill, type Tone } from "@/componen
 import { decisionName, formatIsoDate, primaryReason, reasonLabel, reasonLabels } from "@/lib/copy";
 import {
   findContradictions,
-  followUpText,
+  followUpFor,
   MAX_REPLY_CHARS,
   MIN_REPLY_CHARS,
+  PART_NAMES,
+  partsOf,
+  partSummary,
   type MatchStatus,
   type Proposal,
   type ReplyAction,
@@ -49,10 +52,18 @@ function afterText(effective: AnalyzeResponse, p: Proposal): { headline: string;
   const missing = (effective.checklist.find((r) => r.decision === p.decision)?.state ?? "Missing") === "Missing";
   const date = p.parsedDate ? ` (${formatIsoDate(p.parsedDate)})` : "";
   if (p.status === "Ambiguous") return { headline: "No change · the question stays open" };
+  const parts = partsOf(p);
+  const followUp = followUpFor(p);
+  if (parts.length > 0 && p.status === "Partial") {
+    return {
+      headline: parts.map((o) => `${PART_NAMES[o.part]}: ${o.status === "Clear" ? "settled" : "still to be confirmed"}`).join(" · "),
+      ...(followUp && { detail: `Follow-up question: ${followUp}` }),
+    };
+  }
   if (p.status === "Partial") {
     return {
       headline: `${missing ? "New entry, still to be confirmed" : "Still to be confirmed"} · gains this reply as evidence`,
-      detail: `Follow-up question: ${followUpText(p)}`,
+      ...(followUp && { detail: `Follow-up question: ${followUp}` }),
     };
   }
   if (p.itemStatus === "OutOfScope") return { headline: `${missing ? "New entry: " : ""}Out of scope · ${p.label}` };
@@ -128,6 +139,7 @@ function ProposalCard({
   const after = afterText(effective, p);
   const reasons = reasonLabels(p.reasons.filter((r) => !r.startsWith("stated as ") && r !== "explicit exclusion"));
   const ask = (verb: string) => `${verb}: ${p.label}`;
+  const summary = partSummary(p);
 
   return (
     <li
@@ -150,6 +162,12 @@ function ProposalCard({
         <span className="text-sm text-muted">Proposed answer (AI summary) </span>
         {p.answer || p.label}
       </p>
+      {summary && (
+        <p className="text-[15px] text-ink" data-part-summary>
+          <span className="text-sm text-muted">By part (checked in code) </span>
+          {summary}
+        </p>
+      )}
       {(reasons.length > 0 || p.modelStatus !== p.status) && (
         <p className="text-sm text-unclear-fg">
           {[...reasons, ...(p.modelStatus !== p.status ? [`AI said ${p.modelStatus}; the wording checks lowered it`] : [])].join(" · ")}

@@ -1,10 +1,10 @@
 import { buildChecklist, type ChecklistDecision, type ChecklistRow } from "./checklist";
-import { isTentativeReason, type Span } from "./clause";
+import { isTentativeReason, isUnknownReason, type Span } from "./clause";
 import { decisionName, isHumanLabel } from "./copy";
 import type { Priority, Question } from "./questions";
 import type { Modality } from "./schema";
 import type { Sentence } from "./sentences";
-import { disagree, type BriefItem, type FulfilmentMode } from "./status";
+import { disagree, type BriefItem, type DecisionPart, type FulfilmentMode } from "./status";
 import type { AnalyzeResponse } from "./types";
 
 /**
@@ -70,6 +70,31 @@ export interface ProposalDraft {
   aiContradiction: boolean;
   /** Matched to a settled decision rather than an open question. */
   settled?: boolean;
+  /**
+   * The answer clause by clause, each checked on its own ("We already bought
+   * sweetcrumbs.in" | "I don't know anything about hosting"). Only set when there
+   * is more than one, or the decision is answered in parts; otherwise the fields
+   * above describe the single passage.
+   */
+  passages?: Passage[];
+}
+
+/** One clause of a reply answer, with its own wording checks. Offsets as on ProposalDraft. */
+export interface Passage {
+  sentenceId: string;
+  quote: string;
+  clause: string;
+  offsets: Span;
+  clauseOffsets: Span;
+  /** After code checks (and the model's status, when code can't say which clause the model doubted). */
+  status: MatchStatus;
+  itemStatus: "Confirmed" | "Unclear" | "OutOfScope";
+  reasons: string[];
+  hedgeOffsets?: Span[];
+  parsedDate?: string;
+  fulfilment?: FulfilmentMode[];
+  /** domain_hosting: which part this clause answers. Unset: the decision as a whole. */
+  part?: DecisionPart;
 }
 
 /** "confirms": a reply that restates a settled decision. Information only: nothing to accept. */
@@ -160,6 +185,14 @@ export function addMatchResult(
       offsets: shift(p.offsets),
       clauseOffsets: shift(p.clauseOffsets),
       ...(p.hedgeOffsets && { hedgeOffsets: p.hedgeOffsets.map(shift) }),
+      ...(p.passages && {
+        passages: p.passages.map((x) => ({
+          ...x,
+          offsets: shift(x.offsets),
+          clauseOffsets: shift(x.clauseOffsets),
+          ...(x.hedgeOffsets && { hedgeOffsets: x.hedgeOffsets.map(shift) }),
+        })),
+      }),
       id: `P${state.nextProposal + proposals.length}`,
       round,
       state: "pending",
@@ -182,7 +215,7 @@ export function addMatchResult(
       round,
       unanswered: result.unanswered,
       unverified: result.unverified,
-      unused: result.sentences.map((s) => s.id).filter((id) => !proposals.some((p) => p.sentenceId === id)),
+      unused: result.sentences.map((s) => s.id).filter((id) => !proposals.some((p) => passagesOf(p).some((x) => x.sentenceId === id))),
     },
     logLength: state.logLength + gap + reply.length,
     nextProposal: state.nextProposal + proposals.length,
@@ -207,30 +240,184 @@ export function replyLabel(p: Pick<ProposalDraft, "label" | "decision">, items: 
 const inRow = (item: BriefItem, decision: ChecklistDecision) =>
   item.decision === decision || (decision === "online_ordering" && item.decision === "fulfilment");
 
-/** The item an accepted proposal adds to the brief. */
-export function proposalItem(p: Proposal): BriefItem {
-  const status: BriefItem["status"] = p.status === "Clear" ? p.itemStatus : "Unclear";
-  const reasons = [...p.reasons];
-  if (p.status === "Partial" && !reasons.some(lowersStatus)) {
-    reasons.push(PARTIAL_REASON);
+/**
+ * Several statuses as one: all Clear → Clear; any Ambiguous → Partial when
+ * something is Clear, else Ambiguous; otherwise Partial.
+ */
+export function combineStatuses(statuses: readonly MatchStatus[]): MatchStatus {
+  if (statuses.every((s) => s === "Clear")) return "Clear";
+  if (statuses.includes("Ambiguous")) return statuses.includes("Clear") ? "Partial" : "Ambiguous";
+  return "Partial";
+}
+
+/** The proposal's passages; a proposal saved before passages existed is its own single passage. */
+export function passagesOf(p: ProposalDraft): Passage[] {
+  if (p.passages?.length) return p.passages;
+  return [
+    {
+      sentenceId: p.sentenceId,
+      quote: p.quote,
+      clause: p.clause,
+      offsets: p.offsets,
+      clauseOffsets: p.clauseOffsets,
+      status: p.status,
+      itemStatus: p.itemStatus,
+      reasons: p.reasons,
+      ...(p.hedgeOffsets && { hedgeOffsets: p.hedgeOffsets }),
+      ...(p.parsedDate && { parsedDate: p.parsedDate }),
+      ...(p.fulfilment && { fulfilment: p.fulfilment }),
+    },
+  ];
+}
+
+export const PART_NAMES: Record<DecisionPart, string> = { domain: "Domain", hosting: "Hosting" };
+
+const DECISION_PARTS: Partial<Record<ChecklistDecision, DecisionPart[]>> = { domain_hosting: ["domain", "hosting"] };
+const PART_WORDS: Record<DecisionPart, RegExp> = {
+  domain: /\bdomains?\b|\b[a-z0-9-]+\.(?:com|in|co\.in|co\.uk|co|net|org|io|shop|store|biz|uk)\b|\burl\b|\bweb\s*address\b/i,
+  hosting: /\bhost(?:ing|ed)?\b|\bservers?\b/i,
+};
+
+/**
+ * domain_hosting: each passage answers the part it names. A passage naming
+ * neither takes the part of its nearest neighbour ("I don't know about
+ * hosting. You can suggest what's best." → both hosting); one naming both
+ * covers both. When no passage names a part, there are no parts.
+ */
+export function assignParts(decision: ChecklistDecision, passages: readonly Passage[]): Passage[] {
+  const parts = DECISION_PARTS[decision];
+  if (!parts) return [...passages];
+  const hits = passages.map((p) => parts.filter((part) => PART_WORDS[part].test(p.clause)));
+  if (hits.every((h) => h.length === 0)) return passages.map(withoutPart);
+  const named = hits.map((h) => (h.length === 1 ? h[0] : undefined));
+  return passages.map((x, i) => {
+    const p = withoutPart(x);
+    if (hits[i].length > 1) return p; // both parts
+    let part = named[i];
+    for (let j = i - 1; !part && j >= 0; j--) part = hits[j].length === 1 ? named[j] : undefined;
+    for (let j = i + 1; !part && j < named.length; j++) part = hits[j].length === 1 ? named[j] : undefined;
+    return part ? { ...p, part } : p;
+  });
+}
+
+function withoutPart(p: Passage): Passage {
+  const copy = { ...p };
+  delete copy.part;
+  return copy;
+}
+
+export interface PartOutcome {
+  part: DecisionPart;
+  status: MatchStatus;
+  passages: Passage[];
+}
+
+/** Each part the answer names, with its combined status. Empty when the answer has no parts. */
+export function partsOf(p: ProposalDraft): PartOutcome[] {
+  const passages = passagesOf(p);
+  const parts = [...new Set(passages.flatMap((x) => (x.part ? [x.part] : [])))];
+  return parts.map((part) => {
+    const own = passages.filter((x) => x.part === part || x.part === undefined);
+    return { part, status: combineStatuses(own.map((x) => x.status)), passages: own };
+  });
+}
+
+/** The status the whole answer gets from its passages (or parts). */
+export function combinedStatus(passages: readonly Passage[]): MatchStatus {
+  const parts = partsOf({ passages } as ProposalDraft);
+  return combineStatuses(parts.length ? parts.map((x) => x.status) : passages.map((x) => x.status));
+}
+
+const OWNED = /\balready\s+(?:have|has|own|owns|got|bought|registered|booked|paid\s+for)\b|\bwe\s+(?:have|own)\s+(?:a|the|our|one)\b/i;
+
+/** "already bought", "client doesn't know yet", … for one part. */
+function partText(outcome: PartOutcome): string {
+  const reasons = outcome.passages.flatMap((x) => x.reasons);
+  if (outcome.status === "Clear") {
+    const clause = outcome.passages.map((x) => x.clause).join(" ");
+    const owned = OWNED.exec(clause);
+    if (owned) return /bought/i.test(owned[0]) ? "already bought" : "already has one";
+    return `“${outcome.passages[0].quote}”`;
   }
-  return {
-    id: `R${p.id}`,
-    label: p.label,
-    decision: p.decision,
-    modality: p.modality,
-    status,
-    reasons,
-    sentenceId: p.sentenceId,
-    quote: p.quote,
-    clause: p.clause,
-    offsets: p.offsets,
-    clauseOffsets: p.clauseOffsets,
-    ...(p.hedgeOffsets && { hedgeOffsets: p.hedgeOffsets }),
-    ...(p.parsedDate && { parsedDate: p.parsedDate }),
-    ...(p.fulfilment?.length && { fulfilment: p.fulfilment }),
-    fromReply: true,
-  };
+  if (reasons.some(isUnknownReason)) return "client doesn’t know yet";
+  return outcome.status === "Ambiguous" ? "unclear" : "still to be confirmed";
+}
+
+const sentenceIdsOf = (passages: readonly Passage[]) => [...new Set(passages.map((x) => x.sentenceId))].join(", ");
+
+/** "Domain: already bought (R10) · Hosting: client doesn’t know yet (R10)"; null without parts. */
+export function partSummary(p: ProposalDraft): string | null {
+  const parts = partsOf(p);
+  if (parts.length === 0) return null;
+  return parts.map((o) => `${PART_NAMES[o.part]}: ${partText(o)} (${sentenceIdsOf(o.passages)})`).join(" · ");
+}
+
+/** A passage's brief status once accepted: its part's (or the whole answer's) status decides. */
+function acceptedStatus(p: ProposalDraft, passage: Passage, parts: readonly PartOutcome[]): BriefItem["status"] {
+  const status = passage.part ? (parts.find((o) => o.part === passage.part)?.status ?? p.status) : p.status;
+  return status === "Clear" ? passage.itemStatus : "Unclear";
+}
+
+function withPartialReason(reasons: readonly string[], partial: boolean): string[] {
+  return partial && !reasons.some(lowersStatus) ? [...reasons, PARTIAL_REASON] : [...reasons];
+}
+
+/**
+ * The items an accepted proposal adds to the brief. One item, as before, unless
+ * the answer has parts or its passages end up with different statuses: then
+ * one per passage, so a settled part is settled and an open one stays open.
+ */
+export function proposalItems(p: Proposal): BriefItem[] {
+  const passages = passagesOf(p);
+  const parts = partsOf(p);
+  const statuses = passages.map((x) => acceptedStatus(p, x, parts));
+  if (parts.length === 0 && statuses.every((s) => s === statuses[0])) {
+    return [
+      {
+        id: `R${p.id}`,
+        label: p.label,
+        decision: p.decision,
+        modality: p.modality,
+        status: p.status === "Clear" ? p.itemStatus : "Unclear",
+        reasons: withPartialReason(p.reasons, p.status === "Partial"),
+        sentenceId: p.sentenceId,
+        quote: p.quote,
+        clause: p.clause,
+        offsets: p.offsets,
+        clauseOffsets: p.clauseOffsets,
+        ...(p.hedgeOffsets && { hedgeOffsets: p.hedgeOffsets }),
+        ...(p.parsedDate && { parsedDate: p.parsedDate }),
+        ...(p.fulfilment?.length && { fulfilment: p.fulfilment }),
+        fromReply: true,
+      },
+    ];
+  }
+  return passages.map((x, i) => {
+    const outcome = parts.find((o) => o.part === x.part);
+    return {
+      id: i === 0 ? `R${p.id}` : `R${p.id}-${i + 1}`,
+      label: outcome ? `${PART_NAMES[outcome.part]}: ${partText(outcome)}` : p.label,
+      decision: p.decision,
+      modality: p.modality,
+      status: statuses[i],
+      reasons: withPartialReason(x.reasons, statuses[i] === "Unclear"),
+      sentenceId: x.sentenceId,
+      quote: x.quote,
+      clause: x.clause,
+      offsets: x.offsets,
+      clauseOffsets: x.clauseOffsets,
+      ...(x.hedgeOffsets && { hedgeOffsets: x.hedgeOffsets }),
+      ...(x.parsedDate && { parsedDate: x.parsedDate }),
+      ...(x.fulfilment?.length && { fulfilment: x.fulfilment }),
+      ...(x.part && { part: x.part }),
+      fromReply: true,
+    };
+  });
+}
+
+/** The first item an accepted proposal adds (the whole answer, when it has one item). */
+export function proposalItem(p: Proposal): BriefItem {
+  return proposalItems(p)[0];
 }
 
 const NOT_LOWERING = new Set(["explicit exclusion", "milestone condition"]);
@@ -269,15 +456,22 @@ function sameThing(excluded: BriefItem, positive: BriefItem): boolean {
  */
 export function findContradictions(p: Proposal, items: readonly BriefItem[]): BriefItem[] {
   if (p.status === "Ambiguous") return [];
-  const answer = proposalItem(p);
+  const answers = proposalItems(p);
+  const own = new Set(answers.map((a) => a.id));
   return items.filter((earlier) => {
     if (earlier.status !== "Confirmed" && earlier.status !== "OutOfScope") return false;
-    if (!inRow(earlier, p.decision) || earlier.id === answer.id) return false;
-    if (!disagree(earlier, answer, "")) return false;
-    if (earlier.status === "OutOfScope") return sameThing(earlier, answer);
-    if (answer.status === "OutOfScope") return sameThing(answer, earlier);
-    return true; // both ask for something, with a different date or fulfilment
+    if (!inRow(earlier, p.decision) || own.has(earlier.id)) return false;
+    return answers.some((answer) => contradicts(earlier, answer));
   });
+}
+
+/** Code's contradiction test between an earlier item and one answer item. */
+function contradicts(earlier: BriefItem, answer: BriefItem): boolean {
+  if (earlier.part && answer.part && earlier.part !== answer.part) return false;
+  if (!disagree(earlier, answer, "")) return false;
+  if (earlier.status === "OutOfScope") return sameThing(earlier, answer);
+  if (answer.status === "OutOfScope") return sameThing(answer, earlier);
+  return true; // both ask for something, with a different date or fulfilment
 }
 
 /**
@@ -286,12 +480,15 @@ export function findContradictions(p: Proposal, items: readonly BriefItem[]): Br
  */
 export function findAgreements(p: Proposal, items: readonly BriefItem[]): BriefItem[] {
   if (p.status !== "Clear") return [];
-  const answer = proposalItem(p);
+  const answers = proposalItems(p);
   return items.filter((earlier) => {
     if (earlier.status !== "Confirmed" && earlier.status !== "OutOfScope") return false;
-    if (!inRow(earlier, p.decision) || (earlier.status === "OutOfScope") !== (answer.status === "OutOfScope")) return false;
-    if (earlier.parsedDate && answer.parsedDate) return earlier.parsedDate === answer.parsedDate;
-    return sameThing(earlier, answer);
+    if (!inRow(earlier, p.decision)) return false;
+    return answers.some((answer) => {
+      if ((earlier.status === "OutOfScope") !== (answer.status === "OutOfScope")) return false;
+      if (earlier.parsedDate && answer.parsedDate) return earlier.parsedDate === answer.parsedDate;
+      return sameThing(earlier, answer);
+    });
   });
 }
 
@@ -333,14 +530,30 @@ export function applyReplyAction(state: ReplyState, analysis: AnalyzeResponse, a
 
 const words = (text: string, n: number) => text.trim().split(/\s+/).slice(0, n).join(" ");
 
-/** The narrower question a Partial answer leaves behind. */
-export function followUpText(p: Pick<Proposal, "quote" | "reasons" | "decision" | "label">): string {
+/** The narrower question a Partial answer leaves behind. With a part, it asks about that part only. */
+export function followUpText(p: Pick<Proposal, "quote" | "reasons" | "decision" | "label"> & { part?: DecisionPart }): string {
   const said = `You said “${p.quote}”.`;
+  const topic = p.part ? PART_NAMES[p.part].toLowerCase() : decisionName(p.decision, p.label).toLowerCase();
+  if (p.reasons.some(isUnknownReason)) return `${said} Shall I recommend an option for ${topic} and set it up?`;
   if (p.reasons.includes("no concrete date")) return `${said} Which exact date should we plan for?`;
   if (p.reasons.some(isTentativeReason)) return `${said} Is that a firm yes for this project?`;
   if (p.reasons.includes("conditional")) return `${said} What does that depend on?`;
   if (p.reasons.includes("weak negative, not an exclusion")) return `${said} Should we include it, or leave it out?`;
-  return `${said} What else should we know to settle ${decisionName(p.decision, p.label).toLowerCase()}?`;
+  return `${said} What else should we know to settle ${topic}?`;
+}
+
+/**
+ * The follow-up for an accepted answer that leaves something open: about the
+ * open part (or passage), never the settled one. Null when nothing is open.
+ */
+export function followUpFor(p: Proposal): string | null {
+  const items = proposalItems(p);
+  const open = items.filter((i) => i.status === "Unclear");
+  if (open.length === 0) return null;
+  if (items.length === 1) return followUpText(p);
+  // Prefer the passage that says what is missing ("I don't know…").
+  const pick = open.find((i) => i.reasons.some(isUnknownReason)) ?? open[0];
+  return followUpText({ quote: pick.quote, reasons: pick.reasons, decision: p.decision, label: p.label, ...(pick.part && { part: pick.part }) });
 }
 
 /**
@@ -360,8 +573,10 @@ export function withReplies(analysis: AnalyzeResponse, state: ReplyState): Analy
   const priorityOf = new Map<string, Priority>(analysis.questions.map((q) => [q.id, q.priority]));
 
   for (const p of accepted) {
-    const item = proposalItem(p);
-    item.clarifies = items.filter((i) => inRow(i, p.decision) && !i.fromReply && i.status !== "Rejected").map((i) => i.id);
+    const added = proposalItems(p);
+    const [item] = added;
+    const clarifies = items.filter((i) => inRow(i, p.decision) && !i.fromReply && i.status !== "Rejected").map((i) => i.id);
+    for (const a of added) a.clarifies = clarifies;
     for (const id of p.supersedes ?? []) {
       const earlier = byId.get(id);
       if (!earlier || earlier.status === "Superseded") continue;
@@ -372,7 +587,8 @@ export function withReplies(analysis: AnalyzeResponse, state: ReplyState): Analy
       item.supersedes = [...(item.supersedes ?? []), id];
     }
     // A clear answer settles the decision: the open statements it answers are kept as evidence, marked clarified.
-    if (item.status !== "Unclear") {
+    // An answer that leaves a part open (hosting) settles nothing earlier.
+    if (added.every((a) => a.status !== "Unclear")) {
       for (const earlier of items.filter((i) => inRow(i, p.decision) && i.status === "Unclear")) {
         earlier.status = "Superseded";
         earlier.supersededBy = item.id;
@@ -381,17 +597,20 @@ export function withReplies(analysis: AnalyzeResponse, state: ReplyState): Analy
         item.supersedes = [...(item.supersedes ?? []), earlier.id];
       }
     }
-    items.push(item);
-    byId.set(item.id, item);
+    for (const a of added) {
+      items.push(a);
+      byId.set(a.id, a);
+    }
     if (!answered.has(p.questionId)) answered.set(p.questionId, p.sentenceId);
-    if (item.status === "Unclear") {
+    const followUp = followUpFor(p);
+    if (followUp) {
       followUps.push({
         id: `F${p.id}`,
         kind: "clarify_item",
         priority: priorityOf.get(p.questionId) ?? "Medium",
-        text: followUpText(p),
+        text: followUp,
         decision: p.decision,
-        itemIds: [item.id],
+        itemIds: added.filter((a) => a.status === "Unclear").map((a) => a.id),
         defaultIncluded: true,
       });
       priorityOf.set(`F${p.id}`, priorityOf.get(p.questionId) ?? "Medium");

@@ -26,8 +26,13 @@ export function maskIdioms(text: string): string {
   return out;
 }
 
-/** `;`, `,` (except inside numbers like 1,000) and ` but `. */
-const BOUNDARY = /;|,(?!\d)|\s+but\s+/gi;
+/**
+ * `;`, `,` (except inside numbers like 1,000), ` but `, ` although ` / ` though ` /
+ * ` whereas `, and ` and ` when a new subject follows ("…, and I don't know…").
+ * A plain list ("photos and prices") is not split.
+ */
+const BOUNDARY =
+  /;|,(?!\d)|\s+(?:but|although|though|whereas)\s+|\s+and\s+(?=(?:i|we|you|they|he|she|it|there|my|our)\b)/gi;
 
 /** The clauses of a sentence, whitespace-trimmed, in order. */
 export function clauseSpans(sentence: string): Span[] {
@@ -95,11 +100,36 @@ export function isTentativeReason(reason: string): boolean {
 /** Includes hedges: "I guess", "I think", "I suppose", "probably", "not sure". */
 export const TENTATIVE =
   /\b(maybe|might|possibly|perhaps|could|later|eventually|if\s+possible|probably|not\s+sure|i\s+(?:guess|think|suppose))\b/i;
+/**
+ * Uncertainty, not refusal: "I don't know (anything) about hosting", "no idea",
+ * "not sure about/if/whether…", "unsure". The client hasn't decided; nothing is
+ * ruled out, so these never count as negation (or as a plain hedge).
+ */
+export const UNKNOWN =
+  /\b(?:(?:i|we)\s+)?(?:really\s+)?(?:don'?t|do\s+not)\s+(?:really\s+)?know\b|\bno\s+idea\b|\bnot\s+(?:really\s+)?sure(?=\s+(?:about|if|whether|what|which|how|yet)\b)|\bunsure\b/i;
+/** The reason code; as written it carries the words found: unknown: "I don't know". */
+export const UNKNOWN_REASON = "unknown";
+export const isUnknownReason = (reason: string) => reason.startsWith(`${UNKNOWN_REASON}: `);
+
+/** Same-length copy with every match of `re` replaced by underscores. */
+function blank(text: string, re: RegExp): string {
+  return text.replace(new RegExp(re.source, "gi"), (m) => "_".repeat(m.length));
+}
+
 /** A clause that is nothing but a hedge ("…, I guess.") hedges the clause next to it. */
 const BARE_HEDGE = /^(?:i\s+(?:guess|think|suppose)|probably|maybe|perhaps|not\s+sure)\W*$/i;
 const CONDITIONAL = /\b(if|once|after|when|unless)\b/i;
 const CONDITIONAL_START = /^(if|once|after|when|unless)\b/i;
 const MILESTONE = /\b(once|after|when)\b.*\b(launch|launches|goes\s+live|site\s+is\s+live)\b/i;
+
+/**
+ * A clause that only modifies its neighbour ("I guess", "If budget allows",
+ * nothing but punctuation): checked together with it, never on its own.
+ */
+export function isModifierClause(text: string): boolean {
+  const masked = maskIdioms(text).trim();
+  return !/[a-z0-9]/i.test(masked) || BARE_HEDGE.test(masked) || CONDITIONAL_START.test(masked);
+}
 
 export interface ClauseSignals {
   strongNegative: boolean;
@@ -114,6 +144,8 @@ export interface ClauseSignals {
    * item's own clause first, then a neighbouring clause that is only a hedge.
    */
   hedges: Hedge[];
+  /** "I don't know", "no idea", "not sure about…": the client hasn't decided (offsets into the sentence). */
+  unknown: Hedge[];
 }
 
 export interface Hedge extends Span {
@@ -122,7 +154,15 @@ export interface Hedge extends Span {
 
 /** Runs the detectors on the item's clause (and an attached condition clause). */
 export function detectSignals(sentence: string, clause: ClauseMatch): ClauseSignals {
-  const masked = maskIdioms(sentence);
+  const idiomsMasked = maskIdioms(sentence);
+  const unknownRe = new RegExp(UNKNOWN.source, "gi");
+  const unknown: Hedge[] = [...idiomsMasked.slice(clause.start, clause.end).matchAll(unknownRe)].map((m) => {
+    const start = clause.start + m.index;
+    const end = start + m[0].length;
+    return { start, end, text: sentence.slice(start, end) };
+  });
+  // "I don't know" is not "don't want"; "not sure about" is not a bare hedge.
+  const masked = blank(idiomsMasked, UNKNOWN);
   const own = masked.slice(clause.start, clause.end);
 
   // "If budget allows, add a blog": the condition sits in the neighbouring clause.
@@ -150,5 +190,6 @@ export function detectSignals(sentence: string, clause: ClauseMatch): ClauseSign
     conditional: CONDITIONAL.test(own) || attached.length > 0,
     milestoneTrigger: MILESTONE.test(conditionText),
     hedges,
+    unknown,
   };
 }

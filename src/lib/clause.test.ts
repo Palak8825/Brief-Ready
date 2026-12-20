@@ -89,10 +89,37 @@ describe("detectSignals", () => {
     ["I think we need a menu page.", "we need a menu page"],
     ["We'll probably launch in March.", "launch in March"],
     ["Cash only, I suppose.", "Cash only"],
-    ["We're not sure about a blog.", "a blog"],
-    ["I’m not sure about a blog.", "a blog"],
   ])("reads the hedge in %j as tentative", (sentence, quote) => {
     expect(signals(sentence, quote)).toMatchObject({ tentative: true, weakNegative: false, strongNegative: false });
+  });
+
+  it.each([
+    ["I don't know anything about hosting.", "hosting", "I don't know"],
+    ["We don’t really know about hosting.", "hosting", "We don’t really know"],
+    ["We're not sure about a blog.", "a blog", "not sure"],
+    ["I’m not sure about a blog.", "a blog", "not sure"],
+    ["No idea about hosting.", "hosting", "No idea"],
+    ["We are unsure about the domain.", "the domain", "unsure"],
+  ])("reads %j as undecided: never a negative, never a plain hedge", (sentence, quote, words) => {
+    const s = signals(sentence, quote);
+    expect(s).toMatchObject({ strongNegative: false, weakNegative: false, tentative: false });
+    expect(s.unknown.map((u) => u.text)).toEqual([words]);
+  });
+
+  it("a bare 'not sure' is still a hedge; 'don't want' is still a negative", () => {
+    expect(signals("Not sure, maybe a blog.", "maybe a blog")).toMatchObject({ tentative: true, unknown: [] });
+    expect(signals("We don't want a blog.", "a blog")).toMatchObject({ strongNegative: true, unknown: [] });
+  });
+
+  it("splits clauses on but, although, ; and 'and' before a new subject, not inside a list", () => {
+    const texts = (s: string) => clauseSpans(s).map((c) => s.slice(c.start, c.end));
+    expect(texts("We already bought sweetcrumbs.in, but I don't know anything about hosting.")).toEqual([
+      "We already bought sweetcrumbs.in",
+      "I don't know anything about hosting.",
+    ]);
+    expect(texts("We want a blog although we have no time")).toEqual(["We want a blog", "we have no time"]);
+    expect(texts("We bought the domain and we need hosting")).toEqual(["We bought the domain", "we need hosting"]);
+    expect(texts("Photos and prices from us")).toEqual(["Photos and prices from us"]);
   });
 
   it("a hedge clause only hedges its neighbour when it is nothing but the hedge", () => {
@@ -129,6 +156,7 @@ describe("detectSignals", () => {
       conditional: false,
       milestoneTrigger: false,
       hedges: [],
+      unknown: [],
     });
   });
 });

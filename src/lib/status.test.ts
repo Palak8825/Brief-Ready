@@ -67,8 +67,6 @@ describe("assignStatuses: rules b–h", () => {
     ["A blog eventually.", "A blog", "eventually"],
     ["A blog if possible.", "A blog", "if possible"],
     ["Probably a blog.", "a blog", "probably"],
-    ["Not sure about a blog.", "a blog", "not sure"],
-    ["I'm not sure about a blog.", "a blog", "not sure"],
     ["I guess we want a blog.", "we want a blog", "I guess"],
     ["We want a blog, i guess.", "We want a blog", "I guess"],
     ["I think we want a blog.", "we want a blog", "I think"],
@@ -78,6 +76,17 @@ describe("assignStatuses: rules b–h", () => {
     expect(item.status).toBe("Unclear");
     expect(item.reasons).toEqual([`tentative wording: "${word}"`]);
     expect(reasonLabel(item.reasons[0])).toBe(`Tentative ("${word}")`);
+  });
+
+  it.each([
+    ["Not sure about a blog.", "a blog", "not sure"],
+    ["I'm not sure about a blog.", "a blog", "not sure"],
+    ["I don't know about a blog.", "a blog", "I don't know"],
+  ])("d: %j is undecided (Unclear), never a negation", (text, quote, words) => {
+    const item = only(text, ["blog", "required", "S1", quote]);
+    expect(item.status).toBe("Unclear");
+    expect(item.reasons).toEqual([`unknown: "${words}"`]);
+    expect(reasonLabel(item.reasons[0])).toBe(`Not decided yet ("${words}")`);
   });
 
   it("reason de-dup: 'later' is not listed as vague when the item's hedges already cover it", () => {

@@ -1,7 +1,8 @@
 import type { NotUsedSentence } from "./brief";
 import type { ChecklistDecision, ChecklistRow } from "./checklist";
 import type { Sentence } from "./sentences";
-import { isTentativeReason } from "./clause";
+import { isTentativeReason, isUnknownReason } from "./clause";
+import { decisionName } from "./copy";
 import type { BriefItem } from "./status";
 
 /**
@@ -71,6 +72,8 @@ const KIND_RANK: readonly QuestionKind[] = [
 ];
 
 const PRIORITY_RANK: Record<Priority, number> = { High: 0, Medium: 1, Low: 2 };
+
+const OPTIONAL_DECISIONS = new Set<ChecklistDecision>(["blog", "analytics", "other"]);
 
 const MISSING_TEMPLATES: Partial<Record<ChecklistDecision, [QuestionKind, Priority, string]>> = {
   launch_date: ["launch_missing", "High", "When do you need the site to go live?"],
@@ -218,7 +221,17 @@ function questionFor(
       text: `Should we include ${inSentence(weak.label)}, or leave it out for now?`,
     };
   }
-  const tentative = positive.find((i) => i.reasons.some(isTentativeReason));
+  // "I don't know about hosting": undecided. Optional features ask if they're wanted; core decisions offer a recommendation.
+  const undecided = positive.find((i) => i.reasons.some(isUnknownReason));
+  if (undecided && !OPTIONAL_DECISIONS.has(decision)) {
+    return {
+      ...base,
+      kind: "clarify_item",
+      priority: "Medium",
+      text: `Would you like me to recommend an option for ${decisionName(decision, undecided.label).toLowerCase()}?`,
+    };
+  }
+  const tentative = positive.find((i) => i.reasons.some(isTentativeReason) || i.reasons.some(isUnknownReason));
   if (tentative) {
     return {
       ...base,

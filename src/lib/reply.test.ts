@@ -9,6 +9,8 @@ import {
   EMPTY_REPLIES,
   findContradictions,
   matchContext,
+  partSummary,
+  passagesOf,
   replyBase,
   replyLabel,
   withReplies,
@@ -21,6 +23,7 @@ import type { Candidate } from "./schema";
 import { splitSentences } from "./sentences";
 import type { BriefItem } from "./status";
 import type { AnalyzeResponse } from "./types";
+import { reasonLabels } from "./copy";
 
 const DAY = new Date(2026, 11, 20); // 20 Dec 2026
 
@@ -511,5 +514,74 @@ describe("acceptance", () => {
     const { state } = await run(BAKERY, "We don't want a blog.", [m(blog, "R1", "We don't want a blog", { modality: "excluded" })]);
     const after = withReplies(BAKERY, act(state, { type: "accept", id: "P1" }));
     expect(after.checklist.find((r) => r.decision === "blog")).toMatchObject({ state: "Settled", note: "Not wanted" });
+  });
+});
+
+describe("live-test fixes: uncertainty is not refusal", () => {
+  const DOMAIN = questionId(BAKERY, "domain_hosting");
+  const R10 = "We already bought sweetcrumbs.in, but I don't know anything about hosting.";
+  const act = (state: ReplyState, action: ReplyAction) => applyReplyAction(state, BAKERY, action);
+
+  it("R10 is Partial: the domain part is settled, hosting stays open, and nothing reads as a 'no'", async () => {
+    const { result, state } = await run(BAKERY, R10, [
+      m(DOMAIN, "R1", "We already bought sweetcrumbs.in, but I don't know anything about hosting", { status: "partial" }),
+    ]);
+    const p = state.proposals[0];
+    expect(result.sentences).toHaveLength(1);
+    expect(p.status).toBe("Partial");
+    expect(p.reasons).not.toContain("negation in clause");
+    expect(reasonLabels(p.reasons)).not.toContain("Client's wording says no");
+    expect(reasonLabels(p.reasons)).toContain('Not decided yet ("I don\'t know")');
+    expect(passagesOf(p).map((x) => [x.quote, x.part, x.status])).toEqual([
+      ["We already bought sweetcrumbs.in", "domain", "Clear"],
+      ["I don't know anything about hosting", "hosting", "Partial"],
+    ]);
+    expect(partSummary(p)).toBe("Domain: already bought (R1) · Hosting: client doesn’t know yet (R1)");
+
+    const after = withReplies(BAKERY, act(state, { type: "accept", id: "P1" }));
+    expect(after.items.filter((i) => i.fromReply).map((i) => [i.label, i.status, i.part])).toEqual([
+      ["Domain: already bought", "Confirmed", "domain"],
+      ["Hosting: client doesn’t know yet", "Unclear", "hosting"],
+    ]);
+    expect(after.checklist.find((r) => r.decision === "domain_hosting")?.state).toBe("Unclear");
+    expect(after.questions.find((q) => q.id === DOMAIN)?.answeredIn).toBe("R1");
+    const followUp = after.questions.find((q) => q.id === "FP1")!;
+    expect(followUp.text).toBe("You said “I don't know anything about hosting”. Shall I recommend an option for hosting and set it up?");
+    expect(followUp.text).not.toMatch(/domain/i);
+  });
+
+  it("even when the model marks the hosting clause 'excluded', 'I don't know' is never an exclusion", async () => {
+    const { result } = await run(BAKERY, R10, [
+      m(DOMAIN, "R1", "I don't know anything about hosting", { modality: "excluded", status: "clear" }),
+    ]);
+    expect(result.proposals[0]).toMatchObject({ status: "Partial", itemStatus: "Unclear" });
+    expect(result.proposals[0].reasons).toEqual(['unknown: "I don\'t know"']);
+  });
+
+  it.each([
+    ["Not sure about hosting.", "Not sure about hosting", "not sure"],
+    ["No idea about hosting.", "No idea about hosting", "no idea"],
+  ])("%j is Partial with an 'undecided' reason", async (reply, quote, words) => {
+    const { result } = await run(BAKERY, reply, [m(DOMAIN, "R1", quote, { modality: "excluded" })]);
+    expect(result.proposals[0]).toMatchObject({ status: "Partial", reasons: [`unknown: "${words}"`] });
+  });
+
+  it("a negation in one clause doesn't colour the other: each clause is checked on its own", async () => {
+    const payment = questionId(YOGA, "payment");
+    const { result } = await run(YOGA, "We don't want online payments, we'll take cash at the counter.", [
+      m(payment, "R1", "We don't want online payments, we'll take cash at the counter", { modality: "excluded" }),
+    ]);
+    const p = result.proposals[0];
+    expect(p.status).toBe("Clear");
+    expect(passagesOf(p).map((x) => [x.quote, x.itemStatus])).toEqual([
+      ["We don't want online payments", "OutOfScope"],
+      ["we'll take cash at the counter", "Confirmed"],
+    ]);
+  });
+
+  it("a quote with one clause (or a bare hedge beside it) keeps a single passage, as before", async () => {
+    const { result } = await run(BAKERY, "15 January, I guess.", [m(LAUNCH, "R1", "15 January, I guess")]);
+    expect(result.proposals[0].passages).toBeUndefined();
+    expect(result.proposals[0].reasons).toEqual(['tentative wording: "I guess"']);
   });
 });

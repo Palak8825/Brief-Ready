@@ -75,6 +75,8 @@ const REASON_RULES: ReasonRule[] = [
   { match: /^corrected by the client in ([SR]\d+)$/, label: (m) => `Corrected by the client in ${m[1]}` },
   { match: /^clarified by the client in (R\d+)$/, label: (m) => `Clarified by the client in ${m[1]}` },
   { match: "partial answer in reply", label: "Partial answer in the client's reply" },
+  { match: /^unknown: "(.+)"$/, label: (m) => `Not decided yet ("${m[1]}")` },
+  { match: "unknown", label: "Not decided yet" },
   { match: "weak negative, not an exclusion", label: "Not a priority, not ruled out" },
   { match: /^model marked [a-z_]+, no supporting wording$/, label: "Unclear whether the client wants this" },
   { match: /^tentative wording: "(.+)"$/, label: (m) => `Tentative ("${m[1]}")` },
