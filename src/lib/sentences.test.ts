@@ -60,6 +60,27 @@ describe("splitSentences", () => {
     ]);
   });
 
+  it("handles Dr., Mr., etc., decimals, multiple newlines, empty lines and trailing whitespace", () => {
+    const input =
+      "Dr. Rao wants 2.5 pages. Mr. Shah agrees.  \n\n\n   \nCakes, breads, etc. too!   \n\t\nPrice is 3.75 each?  ";
+    const result = splitSentences(input);
+    expect(result.map((s) => s.text)).toEqual([
+      "Dr. Rao wants 2.5 pages.",
+      "Mr. Shah agrees.",
+      "Cakes, breads, etc. too!",
+      "Price is 3.75 each?",
+    ]);
+    for (const s of result) expect(input.slice(s.start, s.end)).toBe(s.text);
+  });
+
+  it("splits consecutive sentences, keeping punctuation and original substrings", () => {
+    const input = "One.Two. Three!  Four?\tFive.";
+    const result = splitSentences(input);
+    // "One.Two." has no space after the first dot, so it stays one sentence.
+    expect(result.map((s) => s.text)).toEqual(["One.Two.", "Three!", "Four?", "Five."]);
+    for (const s of result) expect(input.slice(s.start, s.end)).toBe(s.text);
+  });
+
   it("returns an empty array for empty or whitespace input", () => {
     expect(splitSentences("")).toEqual([]);
     expect(splitSentences("  \n\n ")).toEqual([]);
