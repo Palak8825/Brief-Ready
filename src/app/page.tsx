@@ -3,9 +3,8 @@ import BriefApp from "@/components/BriefApp";
 
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-6">
-      <h1 className="text-2xl font-bold">BriefReady</h1>
-      <Suspense fallback={<p>Loading…</p>}>
+    <main className="flex w-full flex-1 flex-col">
+      <Suspense fallback={<p className="p-6 text-muted">Loading…</p>}>
         <BriefApp />
       </Suspense>
     </main>

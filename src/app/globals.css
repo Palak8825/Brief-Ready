@@ -1,26 +1,66 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-paper: #f6f4ef;
+  --color-ink: #202b2a;
+  --color-body: #4d5856;
+  /* Muted text: #6B7471 in the reference, darkened to keep 4.5:1 on paper. */
+  --color-muted: #5f6866;
+  --color-line: #dad6cc;
+  --color-line-strong: #cfcac0;
+  --color-line-soft: #ece9e2;
+  --color-field: #fbfaf7;
+  --color-teal: #28665d;
+  --color-teal-dark: #1d4c45;
+  --color-rust: #b5543b;
+  --color-rust-light: #e08a6e;
+  --color-header: #202b2a;
+  --color-header-2: #2e3b3a;
+  --color-header-text: #d5dbd8;
+  --color-header-line: #5b6866;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-ok-bg: #dce9e1;
+  --color-ok-fg: #2f5e45;
+  --color-unclear-bg: #f5e3bf;
+  --color-unclear-fg: #6e4b0e;
+  --color-unclear-card: #fffbf2;
+  --color-unclear-line: #e8cf9c;
+  --color-missing: #6b7471;
+  --color-missing-fg: #3e4846;
+  --color-out-bg: #f1d8d0;
+  --color-out-fg: #7f3324;
+  --color-out-card: #fbf1ee;
+  --color-out-line: #e5c3b8;
+  --color-dormant: #b9bebb;
+  --color-added-bg: #e3eeea;
+  --color-edit-line: #9cc3b5;
+  --color-source-active: #e8f1ec;
+  --color-mark: #bfd9cc;
+  --color-wavy: #c08a2e;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+/* Visible focus for every interactive element. */
+:where(a, button, input, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-teal);
+  outline-offset: 2px;
+}
+
+.wavy {
+  text-decoration: underline wavy var(--color-wavy);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+
+.on-dark :where(a, button, input, textarea, summary):focus-visible {
+  outline-color: var(--color-paper);
 }
