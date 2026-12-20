@@ -86,6 +86,9 @@ function fulfilmentNote(settled: FulfilmentMode[], stated: FulfilmentMode[]): st
   return "Fulfilment not stated.";
 }
 
+/** Online ordering confirmed with neither pickup nor delivery: the fulfilment question applies. */
+export const FULFILMENT_NOT_STATED = "Fulfilment not stated.";
+
 export function buildChecklist(items: readonly BriefItem[]): Checklist {
   const inRow = (i: BriefItem, d: ChecklistDecision) =>
     i.decision === d || (d === "online_ordering" && i.decision === "fulfilment");

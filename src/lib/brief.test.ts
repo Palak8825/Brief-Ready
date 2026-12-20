@@ -503,7 +503,7 @@ describe("client questions", () => {
     ]);
     const texts = b.questions.map((q) => q.text);
     expect(texts).toContain("When do you need the site to go live?");
-    expect(texts).toContain("Should customers pick up orders, get them delivered, or both?");
+    expect(texts).toContain("Should customers pick up their orders, get them delivered, or both?");
     expect(texts).toContain("Should we include analytics, or leave it out for now?");
     expect(texts).toContain("How should customers pay?");
     expect(b.questions.findIndex((q) => q.kind === "fulfilment")).toBeLessThan(

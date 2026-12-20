@@ -903,7 +903,8 @@ describe("C5: questions are recomputed from the brief after accepted answers", (
       text: "When someone places an order, how should you be notified: email, WhatsApp, or an admin page?",
     });
     expect(after.questions.find((q) => q.id === HANDLING)?.answeredIn).toBeUndefined();
-    expect(after.questions.map((q) => q.id)).toEqual(MAYBE.questions.map((q) => q.id));
+    // Same ids, plus the fulfilment follow-up the confirmed ordering now needs.
+    expect(after.questions.map((q) => q.id)).toEqual([...MAYBE.questions.map((q) => q.id), "FP1"]);
   });
 
   it("an accepted clear answer is never re-asked as 'Just to confirm'", async () => {
@@ -1070,5 +1071,36 @@ describe("D6: accepted reply items cite only the reply, with a muted 'replaces S
     expect(line).toMatchObject({ sources: ["R1"], replaces: ["S4"], clarified: true });
     expect(doc.lines.filter((l) => l.clarified).flatMap((l) => l.sources).every((s) => s.startsWith("R"))).toBe(true);
     expect(briefToMarkdown(doc)).toContain('- [ ] Online payments — "Actually we do want online payments" (R1; replaces S4) (clarified in reply)');
+  });
+});
+
+describe("fulfilment: online ordering confirmed with no pickup or delivery", () => {
+  const FULFILMENT_Q = "Should customers pick up their orders, get them delivered, or both?";
+
+  it("in the request: the fulfilment question is asked", () => {
+    const SHOP = analysisOf("We need a website for our bakery. Customers can order cakes online.", [
+      ["Bakery website", "project", "required", "S1", "We need a website for our bakery"],
+      ["Online cake orders", "online_ordering", "required", "S2", "Customers can order cakes online"],
+    ]);
+    expect(SHOP.questions.find((q) => q.kind === "fulfilment")?.text).toBe(FULFILMENT_Q);
+  });
+
+  it("after a reply confirms ordering: the fulfilment question appears too", async () => {
+    const MAYBE = analysisOf("We need a website for our bakery. Maybe customers could order cakes.", [
+      ["Website for bakery", "project", "required", "S1", "We need a website for our bakery"],
+      ["Cake orders", "online_ordering", "tentative", "S2", "Maybe customers could order cakes"],
+    ]);
+    expect(MAYBE.questions.map((q) => q.text)).not.toContain(FULFILMENT_Q);
+    const { state } = await run(MAYBE, "Yes, customers should order cakes online.", [
+      m(questionId(MAYBE, "online_ordering"), "R1", "customers should order cakes online"),
+    ]);
+    const after = withReplies(MAYBE, applyReplyAction(state, MAYBE, { type: "accept", id: "P1" }));
+    const q = after.questions.find((x) => x.text === FULFILMENT_Q);
+    expect(q).toMatchObject({ decision: "online_ordering", defaultIncluded: true });
+    expect(q?.answeredIn).toBeUndefined();
+  });
+
+  it("not when pickup or delivery is stated", () => {
+    expect(BAKERY.questions.map((q) => q.text)).not.toContain(FULFILMENT_Q);
   });
 });

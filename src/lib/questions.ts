@@ -1,4 +1,4 @@
-import type { ChecklistDecision, ChecklistRow } from "./checklist";
+import { FULFILMENT_NOT_STATED, type ChecklistDecision, type ChecklistRow } from "./checklist";
 import type { Sentence } from "./sentences";
 import { isDelegatedReason, isTentativeReason, isUnknownReason } from "./clause";
 import { decisionName } from "./copy";
@@ -268,8 +268,9 @@ function questionFor(
   }
 
   if (state === "Settled") {
-    if (decision === "online_ordering" && row.note === "Fulfilment not stated.") {
-      return { ...base, kind: "fulfilment", priority: "High", text: "Should customers pick up orders, get them delivered, or both?" };
+    // The note can carry more ("Corrected in R1 …") once a reply confirms ordering.
+    if (decision === "online_ordering" && row.note?.startsWith(FULFILMENT_NOT_STATED)) {
+      return { ...base, kind: "fulfilment", priority: "High", text: "Should customers pick up their orders, get them delivered, or both?" };
     }
     return null;
   }
