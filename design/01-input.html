@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BriefReady · Paste the request</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&amp;family=Inter:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F6F4EF}
+a{color:#28665D}a:hover{color:#1D4C45}
+textarea::placeholder{color:#7A827F}
+</style>
+</helmet>
+<div style="min-height: 1060px; background: #F6F4EF; color: #202B2A; font-family: Inter, system-ui, sans-serif; box-sizing: border-box; padding: 0 5%">
+<div style="max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column">
+<header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 28px 0; border-bottom: 1px solid #DAD6CC">
+<p style="margin: 0; font-family: Manrope, sans-serif; font-weight: 800; font-size: 26px; letter-spacing: -0.5px">BriefReady<span style="color: #B5543B">.</span></p>
+<p style="margin: 0; font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 1.5px; color: #4D5856">EVIDENCE-BACKED PROJECT BRIEFS</p>
+</header>
+<section style="display: flex; flex-wrap: wrap; gap: 56px; padding: 64px 0 40px; align-items: flex-start">
+<div style="flex: 1 1 380px; display: flex; flex-direction: column; gap: 20px; padding-top: 8px">
+<p style="margin: 0; font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 1.5px; color: #28665D">FOR FREELANCERS AND SMALL STUDIOS</p>
+<h1 style="margin: 0; font-family: Manrope, sans-serif; font-weight: 800; font-size: 52px; line-height: 1.08; letter-spacing: -1.5px">Paste the client’s message. Get a brief you can defend.</h1>
+<p style="margin: 0; font-size: 19px; line-height: 1.55; color: #4D5856">BriefReady separates what the client actually said from what’s unclear or missing, quotes the source for every item, and drafts the questions to send back.</p>
+<div style="display: flex; flex-direction: column; gap: 14px; margin-top: 12px">
+<div style="display: flex; gap: 14px; align-items: baseline"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 14px; color: #28665D">01</span><p style="margin: 0; font-size: 16px; line-height: 1.5"><b>Paste</b> the request exactly as it arrived.</p></div>
+<div style="display: flex; gap: 14px; align-items: baseline"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 14px; color: #28665D">02</span><p style="margin: 0; font-size: 16px; line-height: 1.5"><b>Review</b> Confirmed, Unclear and Missing, each beside its source.</p></div>
+<div style="display: flex; gap: 14px; align-items: baseline"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 14px; color: #28665D">03</span><p style="margin: 0; font-size: 16px; line-height: 1.5"><b>Send</b> the questions, then edit and copy the brief.</p></div>
+</div>
+</div>
+<div style="flex: 1.25 1 460px; background: #FFFFFF; border: 1px solid #DAD6CC; border-radius: 12px; padding: 28px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 1px 2px rgba(32,43,42,0.06)">
+<label for="req" style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 1.5px; color: #4D5856">CLIENT REQUEST</label>
+<textarea id="req" rows="9" placeholder="Paste the client’s WhatsApp message, email or call notes here…" style="width: 100%; box-sizing: border-box; resize: vertical; border: 1px solid #CFCAC0; border-radius: 8px; padding: 16px; font-family: Inter, sans-serif; font-size: 17px; line-height: 1.55; color: #202B2A; background: #FBFAF7">We need a modern website for our bakery ASAP. Customers should be able to order cakes online for pickup. Maybe a blog later. We don’t want online payments, we’ll take cash at the counter.</textarea>
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px">
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #4D5856">187 / 4000</span>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<button style="min-height: 48px; padding: 0 20px; border-radius: 8px; border: 1px solid #CFCAC0; background: #FFFFFF; font-family: Inter, sans-serif; font-size: 16px; font-weight: 500; color: #202B2A; cursor: pointer">Try an example</button>
+<button style="min-height: 48px; padding: 0 26px; border-radius: 8px; border: none; background: #28665D; font-family: Inter, sans-serif; font-size: 16px; font-weight: 600; color: #FFFFFF; cursor: pointer">Analyze request →</button>
+</div>
+</div>
+<p style="margin: 4px 0 0; padding-top: 14px; border-top: 1px solid #ECE9E2; font-size: 14px; line-height: 1.5; color: #4D5856">Your text is sent to Google Gemini (free tier) for processing and may be used by Google to improve its products. Don’t paste confidential details.</p>
+</div>
+</section>
+<section style="display: flex; flex-wrap: wrap; gap: 24px 40px; padding: 32px 0 64px; border-top: 1px solid #DAD6CC">
+<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 8px"><p style="margin: 0; font-family: Manrope, sans-serif; font-weight: 700; font-size: 18px">Every claim has a source</p><p style="margin: 0; font-size: 15px; line-height: 1.55; color: #4D5856">An item is only Confirmed if its exact words are in the message and pass the checks.</p></div>
+<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 8px"><p style="margin: 0; font-family: Manrope, sans-serif; font-weight: 700; font-size: 18px">Gaps made visible</p><p style="margin: 0; font-size: 15px; line-height: 1.55; color: #4D5856">A website checklist lists the decisions the client never mentioned.</p></div>
+<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 8px"><p style="margin: 0; font-family: Manrope, sans-serif; font-weight: 700; font-size: 18px">You stay in control</p><p style="margin: 0; font-size: 15px; line-height: 1.55; color: #4D5856">Edit anything. Your additions are tagged, never shown as the client’s.</p></div>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1060}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
