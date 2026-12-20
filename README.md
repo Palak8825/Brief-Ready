@@ -16,8 +16,10 @@ Built for the CodeUnited India 2026 hackathon (Round 2).
 6. The decision checklist ([src/lib/checklist.ts](src/lib/checklist.ts)) marks each website decision Settled, Unclear, Missing or Dormant, and computes coverage and resolution. Any sentence that produced nothing is listed as "Not used in the brief", so nothing disappears silently.
 7. Client questions ([src/lib/questions.ts](src/lib/questions.ts)) come from fixed templates, one per unresolved decision, ranked High → Low. There is no extra AI call.
 8. The editable brief ([src/lib/brief-doc.ts](src/lib/brief-doc.ts)) is rebuilt from the analysis plus your edits, so every line keeps its source. Edited client lines are tagged "edited", and your own lines "Added by you". Your own lines never count as Confirmed. The draft autosaves to localStorage ([src/lib/draft.ts](src/lib/draft.ts)).
+9. Corrections ("actually", "instead", "scratch that", …): a later item that disagrees with an earlier one on the same decision marks the earlier one Superseded. Superseded items are not counted.
+10. AI review ([src/lib/review.ts](src/lib/review.ts)): a second Gemini call checks each Confirmed item against the client's words. It can only lower a status: "doubtful" → Unclear. If extraction needed its retry, or the review fails, Confirmed items become Unclear "not reviewed". There are never more than 2 model calls per analysis.
 
-Status (Milestone 2B): paste a request and click Analyze. You get an editable brief (overview, confirmed deliverables, to be confirmed, out of scope, added by you) and ranked client questions, with "Copy brief" and "Copy client message". Below that, "How this was decided" shows the evidence and the checklist. Your work autosaves; "Start over" clears it. Visual design comes in a later milestone.
+Status (Milestone 2C): paste a request and click Analyze. You get an editable brief and ranked client questions; the top 5 questions are included in "Copy client message" by default. Below that, "How this was decided" shows the evidence and the checklist. A Source panel beside them highlights the exact client words behind any line, question or item. Your work autosaves; "Start over" clears it. Visual design comes in a later milestone.
 
 ## Run locally
 
@@ -37,6 +39,7 @@ npm run build                # production build
 | --- | --- | --- |
 | `GEMINI_API_KEY` | yes | Google AI Studio API key. Used only on the server, in [src/app/api/analyze/route.ts](src/app/api/analyze/route.ts). |
 | `GEMINI_MODEL` | no | Gemini model id. Defaults to `gemini-3.5-flash-lite`. |
+| `REVIEW_ENABLED` | no | `false` switches off the AI review call. Defaults to on. When off, statuses come from code alone. |
 
 `.env.local` is git-ignored. On Vercel, set both under Project → Settings → Environment Variables.
 
@@ -44,7 +47,7 @@ npm run build                # production build
 
 `POST /api/analyze` with body `{ "text": "..." }` (20–4000 characters).
 
-The response is `{ sentences, project[], items[], checklist[], coverage: { num, den }, resolution: { num, den }, vagueTerms[], notUsed[], questions[], meta: { model, ms } }`. Each question is `{ id, kind, priority, text, decision, itemIds[], sentenceId? }`. Each item is `{ id, label, decision, modality, status, reasons[], sentenceId, quote, clause, offsets, clauseOffsets, parsedDate?, conflictsWith?, derivedFrom?, fulfilment? }`, with offsets into the original request. Fulfilment (pickup or delivery) is an attribute of online ordering items, not a checklist row. Errors return `{ "error": "..." }` with status 400, 429, 500, 502, 503 or 504.
+The response is `{ sentences, project[], items[], checklist[], coverage: { num, den }, resolution: { num, den }, vagueTerms[], notUsed[], questions[], meta: { model, ms, reviewMs, reviewStatus } }`. `reviewStatus` is one of `done`, `skipped_no_items`, `skipped_retry`, `failed` or `disabled`. Each question is `{ id, kind, priority, text, decision, itemIds[], sentenceId? }`. Each item is `{ id, label, decision, modality, status, reasons[], sentenceId, quote, clause, offsets, clauseOffsets, parsedDate?, conflictsWith?, derivedFrom?, fulfilment?, supersededBy?, correctionMarker?, supersedes? }`, with offsets into the original request. Fulfilment (pickup or delivery) is an attribute of online ordering items, not a checklist row. Errors return `{ "error": "..." }` with status 400, 429, 500, 502, 503 or 504.
 
 ## Privacy
 

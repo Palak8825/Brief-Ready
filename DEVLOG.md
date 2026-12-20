@@ -1,5 +1,17 @@
 # DEVLOG
 
+## 2026-12-20: Milestone 2C, AI review, corrections, source highlighting, question cap
+
+**Done**
+- Question cap: each question has an "include in client message" checkbox. The top 5 by rank are included by default, and so are questions you add. The draft key is now `briefready:draft:v2`.
+- Corrections v1: a later item from a sentence with "actually", "instead", "scratch that", "on second thought", "change of plan" or "rather" supersedes an earlier item on the same decision that it disagrees with. Disagree means positive vs excluded, a different date, different fulfilment, or "instead". The earlier item gets `{ supersededBy, correctionMarker }`, the later one `supersedes`. This replaces the conflict for that pair, adds the row note "Corrected in S3 (“Actually…”)" and a Medium "Just to confirm" question.
+- AI review: one batched call over the Confirmed items, downgrade-only, with no retry. An extraction retry or a review failure gives "not reviewed", and a notice in the UI. `REVIEW_ENABLED=false` switches it off.
+- Source panel: brief lines, questions and evidence items have a source button that highlights the exact quote in the original text. Missing and Added-by-you lines say "No client sentence supports this".
+
+**Findings (local dev server, live gemini-3.5-flash-lite)**
+- Latency with the review on, bakery, 3 runs: 5.4s, 6.1s and 4.8s on the server, of which the review took 2.4s, 3.0s and 2.6s. The review downgraded nothing, and coverage and resolution stayed 5/10 and 2/10.
+- "Our competitor offers online payments. We need a menu page.", 3 runs: once, online payments was extracted and the review marked it doubtful ("Mentioned as competitor feature, not requested for this project."), so it became Unclear. Twice it was not extracted, and S1 went to "Not used in the brief". The menu page was Confirmed all 3 times.
+
 ## 2026-12-20: Milestone 2B, live-test fixes, client questions, editable brief
 
 **Fixes from the live yoga-studio test** (each has a regression test using the live model output as a fixture)
