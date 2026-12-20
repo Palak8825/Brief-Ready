@@ -548,8 +548,7 @@ describe("live-test fixes: uncertainty is not refusal", () => {
     expect(after.checklist.find((r) => r.decision === "domain_hosting")?.state).toBe("Unclear");
     expect(after.questions.find((q) => q.id === DOMAIN)?.answeredIn).toBe("R1");
     const followUp = after.questions.find((q) => q.id === "FP1")!;
-    expect(followUp.text).toBe("You said “I don't know anything about hosting”. Shall I recommend an option for hosting and set it up?");
-    expect(followUp.text).not.toMatch(/domain/i);
+    expect(followUp.text).toBe("Your domain's sorted. Do you also have hosting, or should I set it up?");
   });
 
   it("even when the model marks the hosting clause 'excluded', 'I don't know' is never an exclusion", async () => {
@@ -585,6 +584,34 @@ describe("live-test fixes: uncertainty is not refusal", () => {
     const { result } = await run(BAKERY, "15 January, I guess.", [m(LAUNCH, "R1", "15 January, I guess")]);
     expect(result.proposals[0].passages).toBeUndefined();
     expect(result.proposals[0].reasons).toEqual(['tentative wording: "I guess"']);
+  });
+});
+
+describe("C3: a partial answer asks for the missing part", () => {
+  const DOMAIN = questionId(BAKERY, "domain_hosting");
+  const act = (state: ReplyState, action: ReplyAction) => applyReplyAction(state, BAKERY, action);
+
+  it("a domain-only answer is Partial, hosting is 'not mentioned yet', and the follow-up asks about hosting", async () => {
+    const { state } = await run(BAKERY, "We have already registered sweetcrumbs.in.", [
+      m(DOMAIN, "R1", "We have already registered sweetcrumbs.in"),
+    ]);
+    const p = state.proposals[0];
+    expect(p.status).toBe("Partial");
+    expect(reasonLabels(p.reasons)).toContain("Hosting not mentioned yet");
+    expect(partSummary(p)).toMatch(/^Domain: .+ \(R1\) · Hosting: not mentioned yet$/);
+    const after = withReplies(BAKERY, act(state, { type: "accept", id: "P1" }));
+    expect(after.checklist.find((r) => r.decision === "domain_hosting")?.state).not.toBe("Settled");
+    expect(after.questions.find((q) => q.id === "FP1")?.text).toBe(
+      "Your domain's sorted. Do you also have hosting, or should I set it up?",
+    );
+  });
+
+  it("no follow-up asks 'What does that depend on?' or 'What else should we know'", async () => {
+    const { state } = await run(BAKERY, "We have already registered sweetcrumbs.in.", [
+      m(DOMAIN, "R1", "We have already registered sweetcrumbs.in"),
+    ]);
+    const after = withReplies(BAKERY, act(state, { type: "accept", id: "P1" }));
+    for (const q of after.questions) expect(q.text).not.toMatch(/What does that depend on|What else should we know/);
   });
 });
 

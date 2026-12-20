@@ -1,11 +1,15 @@
 import { buildChecklist, type ChecklistDecision, type ChecklistRow } from "./checklist";
-import { isDelegatedReason, isTentativeReason, isUnknownReason, type Span } from "./clause";
+import { isDelegatedReason, isUnknownReason, type Span } from "./clause";
 import { decisionName, isHumanLabel } from "./copy";
 import { isFiller } from "./filler";
-import type { Priority, Question } from "./questions";
+import { followUpForItems, followUpQuestion, paymentMethodQuestion, type Priority, type Question } from "./questions";
+
+export { paymentMethodQuestion };
 import type { Modality } from "./schema";
 import type { Sentence } from "./sentences";
-import { disagree, PAYMENT_METHOD_MISSING, type BriefItem, type DecisionPart, type FulfilmentMode } from "./status";
+import { DECISION_PARTS, disagree, PART_NAMES, type BriefItem, type DecisionPart, type FulfilmentMode } from "./status";
+
+export { PART_NAMES };
 import type { AnalyzeResponse } from "./types";
 
 /**
@@ -298,9 +302,7 @@ export function passagesOf(p: ProposalDraft): Passage[] {
   ];
 }
 
-export const PART_NAMES: Record<DecisionPart, string> = { domain: "Domain", hosting: "Hosting" };
 
-const DECISION_PARTS: Partial<Record<ChecklistDecision, DecisionPart[]>> = { domain_hosting: ["domain", "hosting"] };
 const PART_WORDS: Record<DecisionPart, RegExp> = {
   domain: /\bdomains?\b|\b[a-z0-9-]+\.(?:com|in|co\.in|co\.uk|co|net|org|io|shop|store|biz|uk)\b|\burl\b|\bweb\s*address\b/i,
   hosting: /\bhost(?:ing|ed)?\b|\bservers?\b/i,
@@ -338,16 +340,41 @@ export interface PartOutcome {
   part: DecisionPart;
   status: MatchStatus;
   passages: Passage[];
+  /** The reply says nothing about this part. */
+  missing?: boolean;
 }
 
 /** Each part the answer names, with its combined status. Empty when the answer has no parts. */
 export function partsOf(p: ProposalDraft): PartOutcome[] {
   const passages = passagesOf(p);
-  const parts = [...new Set(passages.flatMap((x) => (x.part ? [x.part] : [])))];
-  return parts.map((part) => {
+  const named = new Set(passages.flatMap((x) => (x.part ? [x.part] : [])));
+  if (named.size === 0) return [];
+  // Parts the reply doesn't mention stay open: "Domain: already bought · Hosting: not mentioned yet".
+  // Only once a mentioned part settles: "Not sure about hosting" alone is just Partial.
+  const outcomes = [...named].map((part) => {
     const own = passages.filter((x) => x.part === part || x.part === undefined);
-    return { part, status: combineStatuses(own.map((x) => x.status)), passages: own };
+    return { part, status: combineStatuses(own.map((x) => x.status)), passages: own } as PartOutcome;
   });
+  if (!outcomes.some((o) => o.status === "Clear")) return outcomes;
+  const all = (p.decision && DECISION_PARTS[p.decision]) || [...named];
+  return all.map(
+    (part) =>
+      outcomes.find((o) => o.part === part) ?? { part, status: "Partial" as MatchStatus, passages: [], missing: true },
+  );
+}
+
+/**
+ * An answer in parts that leaves one unmentioned ("We have already registered
+ * the domain") is Partial: the domain can settle, hosting stays open.
+ */
+export function markMissingParts<T extends ProposalDraft>(p: T): T {
+  const missing = partsOf(p).filter((o) => o.missing);
+  if (missing.length === 0) return p;
+  return {
+    ...p,
+    status: p.status === "Clear" ? "Partial" : p.status,
+    reasons: [...new Set([...p.reasons, ...missing.map((o) => `not mentioned: ${o.part}`)])],
+  };
 }
 
 /** The status the whole answer gets from its passages (or parts). */
@@ -473,6 +500,7 @@ const OWNED = /\balready\s+(?:have|has|own|owns|got|bought|registered|booked|pai
 
 /** "already bought", "client doesn't know yet", … for one part. */
 function partText(outcome: PartOutcome): string {
+  if (outcome.missing) return "not mentioned yet";
   const reasons = outcome.passages.flatMap((x) => x.reasons);
   if (outcome.status === "Clear") {
     const clause = outcome.passages.map((x) => x.clause).join(" ");
@@ -491,7 +519,9 @@ const sentenceIdsOf = (passages: readonly Passage[]) => [...new Set(passages.map
 export function partSummary(p: ProposalDraft): string | null {
   const parts = partsOf(p);
   if (parts.length === 0) return null;
-  return parts.map((o) => `${PART_NAMES[o.part]}: ${partText(o)} (${sentenceIdsOf(o.passages)})`).join(" · ");
+  return parts
+    .map((o) => `${PART_NAMES[o.part]}: ${partText(o)}${o.passages.length ? ` (${sentenceIdsOf(o.passages)})` : ""}`)
+    .join(" · ");
 }
 
 /** A passage's brief status once accepted: its part's (or the whole answer's) status decides. */
@@ -709,30 +739,11 @@ function replace(state: ReplyState, p: Proposal): ReplyState {
   return { ...state, proposals: state.proposals.map((x) => (x.id === p.id ? p : x)) };
 }
 
-/** Payment timing given, method missing: ask for the method, keeping the timing they gave. */
-export function paymentMethodQuestion(quote: string): string {
-  const delivery = /\b(?:on|upon|at)\s+delivery\b|\bwhen\s+(?:it'?s\s+|they'?re\s+|orders?\s+(?:are|is)\s+)?deliver/i.test(quote);
-  const collection = /\b(?:on|upon|at)\s+(?:collection|pick[\s-]?up)\b|\b(?:when|once|after)\s+(?:they\s+|customers\s+)?(?:collect|pick)/i.test(quote);
-  const when = delivery ? "on delivery" : collection ? "on collection" : null;
-  return when
-    ? `For payment ${when}, should customers pay by cash, card/UPI, or both?`
-    : "Should customers pay by cash, card/UPI, or both?";
-}
-
 const words = (text: string, n: number) => text.trim().split(/\s+/).slice(0, n).join(" ");
 
 /** The narrower question a Partial answer leaves behind. With a part, it asks about that part only. */
 export function followUpText(p: Pick<Proposal, "quote" | "reasons" | "decision" | "label"> & { part?: DecisionPart }): string {
-  const said = `You said “${p.quote}”.`;
-  const topic = p.part ? PART_NAMES[p.part].toLowerCase() : decisionName(p.decision, p.label).toLowerCase();
-  if (p.reasons.some(isDelegatedReason)) return `For ${topic}, I'd recommend ___. Shall I go ahead and set it up?`;
-  if (p.reasons.some(isUnknownReason)) return `${said} Shall I recommend an option for ${topic} and set it up?`;
-  if (p.reasons.includes("no concrete date")) return `${said} Which exact date should we plan for?`;
-  if (p.reasons.includes(PAYMENT_METHOD_MISSING)) return paymentMethodQuestion(p.quote);
-  if (p.reasons.some(isTentativeReason)) return `${said} Is that a firm yes for this project?`;
-  if (p.reasons.includes("conditional")) return `${said} What does that depend on?`;
-  if (p.reasons.includes("weak negative, not an exclusion")) return `${said} Should we include it, or leave it out?`;
-  return `${said} What else should we know to settle ${topic}?`;
+  return followUpQuestion(p.decision, p.label, p);
 }
 
 /**
@@ -740,14 +751,7 @@ export function followUpText(p: Pick<Proposal, "quote" | "reasons" | "decision" 
  * open part (or passage), never the settled one. Null when nothing is open.
  */
 export function followUpFor(p: Proposal): string | null {
-  const items = proposalItems(p);
-  const open = items.filter((i) => i.status === "Unclear");
-  if (open.length === 0) return null;
-  if (items.length === 1 && !items[0].part) return followUpText(p);
-  // Prefer the passage that says what is missing: a recommendation request, then "I don't know…".
-  const pick =
-    open.find((i) => i.reasons.some(isDelegatedReason)) ?? open.find((i) => i.reasons.some(isUnknownReason)) ?? open[0];
-  return followUpText({ quote: pick.quote, reasons: pick.reasons, decision: p.decision, label: p.label, ...(pick.part && { part: pick.part }) });
+  return followUpForItems(p.decision, p.label, proposalItems(p));
 }
 
 /**

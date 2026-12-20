@@ -2,7 +2,7 @@ import type { ChecklistDecision, ChecklistRow } from "./checklist";
 import type { Sentence } from "./sentences";
 import { isDelegatedReason, isTentativeReason, isUnknownReason } from "./clause";
 import { decisionName } from "./copy";
-import type { BriefItem } from "./status";
+import { DECISION_PARTS, PART_NAMES, PAYMENT_METHOD_MISSING, type BriefItem, type DecisionPart } from "./status";
 
 /**
  * Client questions from deterministic templates: at most one per unresolved
@@ -89,6 +89,74 @@ const MISSING_TEMPLATES: Partial<Record<ChecklistDecision, [QuestionKind, Priori
 };
 
 type Draft = Omit<Question, "id">;
+
+/** The question for a decision nothing settles yet ("Which pages should the site have?"), or null. */
+export function templateQuestion(decision: ChecklistDecision): string | null {
+  return MISSING_TEMPLATES[decision]?.[2] ?? null;
+}
+
+/** Payment timing given, method missing: ask for the method, keeping the timing they gave. */
+export function paymentMethodQuestion(quote: string): string {
+  const delivery = /\b(?:on|upon|at)\s+delivery\b|\bwhen\s+(?:it'?s\s+|they'?re\s+|orders?\s+(?:are|is)\s+)?deliver/i.test(quote);
+  const collection = /\b(?:on|upon|at)\s+(?:collection|pick[\s-]?up)\b|\b(?:when|once|after)\s+(?:they\s+|customers\s+)?(?:collect|pick)/i.test(quote);
+  const when = delivery ? "on delivery" : collection ? "on collection" : null;
+  return when
+    ? `For payment ${when}, should customers pay by cash, card/UPI, or both?`
+    : "Should customers pay by cash, card/UPI, or both?";
+}
+
+/** One statement the follow-up is about: its words, why it is open, and the part it answers. */
+export interface FollowUpSource {
+  quote: string;
+  reasons: readonly string[];
+  part?: DecisionPart;
+}
+
+/**
+ * The narrower question a partial answer leaves: it asks for what is missing,
+ * never "What does that depend on?" or "What else should we know…?".
+ */
+export function followUpQuestion(decision: ChecklistDecision, label: string | undefined, s: FollowUpSource): string {
+  const said = `You said “${s.quote}”.`;
+  const topic = s.part ? PART_NAMES[s.part].toLowerCase() : decisionName(decision, label).toLowerCase();
+  if (s.reasons.some(isDelegatedReason)) return `For ${topic}, I'd recommend ___. Shall I go ahead and set it up?`;
+  if (s.reasons.some(isUnknownReason)) return `${said} Shall I recommend an option for ${topic} and set it up?`;
+  if (s.reasons.includes("no concrete date")) return `${said} Which exact date should we plan for?`;
+  if (s.reasons.includes(PAYMENT_METHOD_MISSING)) return paymentMethodQuestion(s.quote);
+  if (s.reasons.some(isTentativeReason)) return `${said} Is that a firm yes for this project?`;
+  if (s.reasons.includes("conditional")) return `${said} Shall I include it now, or wait until that's settled?`;
+  if (s.reasons.includes("weak negative, not an exclusion")) return `${said} Should we include it, or leave it out?`;
+  return templateQuestion(decision) ?? `Could you tell me a bit more about ${topic}?`;
+}
+
+const PART_ASK: Record<DecisionPart, string> = { domain: "a domain", hosting: "hosting" };
+
+/**
+ * The follow-up for a decision answered by these reply items (all on one
+ * decision), or null when nothing is left open. Parts: a recommendation
+ * request gets "I'd recommend ___"; one part settled and another open or
+ * unmentioned gets "Your domain's sorted. Do you also have hosting, or should
+ * I set it up?".
+ */
+export function followUpForItems(decision: ChecklistDecision, label: string | undefined, items: readonly BriefItem[]): string | null {
+  const open = items.filter((i) => i.status === "Unclear");
+  const parts = DECISION_PARTS[decision] ?? [];
+  const partsUsed = items.some((i) => i.part);
+  const unsettled = partsUsed ? parts.filter((p) => !items.some((i) => i.part === p && i.status === "Confirmed")) : [];
+  if (open.length === 0 && unsettled.length === 0) return null;
+  const delegated = open.find((i) => i.reasons.some(isDelegatedReason));
+  if (delegated) return followUpQuestion(decision, label, { quote: delegated.quote, reasons: delegated.reasons, ...(delegated.part && { part: delegated.part }) });
+  if (partsUsed) {
+    const settled = parts.filter((p) => !unsettled.includes(p));
+    if (settled.length > 0 && unsettled.length > 0) {
+      const missing = unsettled[0];
+      return `Your ${PART_NAMES[settled[0]].toLowerCase()}'s sorted. Do you also have ${PART_ASK[missing]}, or should I set ${missing === "domain" ? "one" : "it"} up?`;
+    }
+  }
+  const pick = open.find((i) => i.reasons.some(isUnknownReason)) ?? open[0];
+  if (!pick) return templateQuestion(decision);
+  return followUpQuestion(decision, label, { quote: pick.quote, reasons: pick.reasons, ...(pick.part && { part: pick.part }) });
+}
 
 /** "Blog" → "blog", but keeps acronyms like "SEO". */
 function inSentence(label: string): string {

@@ -102,6 +102,7 @@ const REASON_RULES: ReasonRule[] = [
   { match: /^Fulfilment not stated\.(.*)$/, label: (m) => `Pickup or delivery not stated.${m[1]}` },
   { match: /^Fulfilment settled: (.+)\.(.*)$/, label: (m) => `Pickup or delivery: ${m[1]}.${m[2]}` },
   { match: "not mentioned", label: "Never mentioned" },
+  { match: /^not mentioned: (domain|hosting)$/, label: (m) => `${m[1][0].toUpperCase()}${m[1].slice(1)} not mentioned yet` },
   { match: "quote not in sentence", label: "Quoted words not found in the message" },
   { match: "sentence not found", label: "Cited sentence not found in the message" },
   { match: "milestone condition", label: "Starts at a project milestone" },

@@ -71,6 +71,9 @@ export interface BriefItem {
 
 /** Decisions a reply can settle in parts: "Domain: already bought · Hosting: recommendation requested". */
 export type DecisionPart = "domain" | "hosting";
+export const PART_NAMES: Record<DecisionPart, string> = { domain: "Domain", hosting: "Hosting" };
+/** Decisions answered in parts, and their parts. */
+export const DECISION_PARTS: Partial<Record<Decision, DecisionPart[]>> = { domain_hosting: ["domain", "hosting"] };
 
 export type FulfilmentMode = "pickup" | "delivery";
 

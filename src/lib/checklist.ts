@@ -1,5 +1,5 @@
 import type { Decision } from "./schema";
-import type { BriefItem, FulfilmentMode } from "./status";
+import { DECISION_PARTS, type BriefItem, type FulfilmentMode } from "./status";
 
 /**
  * The website decision checklist: which decisions are active, and whether each
@@ -69,11 +69,10 @@ function takesMoney(i: BriefItem): boolean {
  * A decision answered in parts (domain and hosting): a part with only Unclear
  * evidence keeps the decision open, even when another part is Confirmed.
  */
-function hasOpenPart(own: readonly BriefItem[]): boolean {
-  const parts = new Set(own.flatMap((i) => (i.part ? [i.part] : [])));
-  return [...parts].some(
-    (part) => !own.some((i) => i.part === part && i.status === "Confirmed") && own.some((i) => i.part === part && i.status === "Unclear"),
-  );
+function hasOpenPart(decision: ChecklistDecision, own: readonly BriefItem[]): boolean {
+  // Once the decision is answered part by part, every part needs a Confirmed item ("domain bought" leaves hosting open).
+  if (!own.some((i) => i.part)) return false;
+  return (DECISION_PARTS[decision] ?? []).some((part) => !own.some((i) => i.part === part && i.status === "Confirmed"));
 }
 
 function modesOf(items: readonly BriefItem[]): FulfilmentMode[] {
@@ -147,7 +146,7 @@ export function buildChecklist(items: readonly BriefItem[]): Checklist {
 
     if (own.length === 0) {
       rows.push({ decision, state: "Missing", itemIds });
-    } else if (own.some((i) => i.status === "Confirmed") && !hasOpenPart(own)) {
+    } else if (own.some((i) => i.status === "Confirmed") && !hasOpenPart(decision, own)) {
       rows.push({ decision, state: "Settled", itemIds, ...(note && { note }) });
     } else if (OPTIONAL.has(decision) && own.every((i) => i.status === "OutOfScope")) {
       rows.push({ decision, state: "Settled", itemIds, note: "Not wanted" });
