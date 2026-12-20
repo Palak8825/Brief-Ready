@@ -228,8 +228,9 @@ function questionFor(
   const corrected = items.find(
     (i) => i.status === "Superseded" && (i.decision === decision || (decision === "online_ordering" && i.decision === "fulfilment")),
   );
+  // Only a correction in the request itself; an accepted reply answer is never re-asked.
   const correction = corrected && byId.get(corrected.supersededBy ?? "");
-  if (correction && corrected) {
+  if (correction && corrected && !correction.fromReply) {
     return {
       ...base,
       kind: "correction_confirm",
@@ -257,6 +258,16 @@ function questionFor(
       text: `You mentioned both "${conflicted.quote}" and "${other?.quote}". Which should we go with?`,
       itemIds: [conflicted.id, ...(other ? [other.id] : [])],
     };
+  }
+
+  // An accepted reply answer that leaves something open: ask for exactly that.
+  const fromReply = own.filter((i) => i.fromReply && i.status !== "Superseded" && i.status !== "Rejected");
+  if (fromReply.length > 0) {
+    const text = followUpForItems(decision, fromReply[0].label, fromReply);
+    if (text) {
+      const open = fromReply.filter((i) => i.status === "Unclear");
+      return { ...base, kind: "clarify_item", priority: "Medium", text, itemIds: (open.length ? open : fromReply).map((i) => i.id) };
+    }
   }
 
   if (state === "Missing") {

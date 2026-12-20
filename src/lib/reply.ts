@@ -2,7 +2,7 @@ import { buildChecklist, type ChecklistDecision, type ChecklistRow } from "./che
 import { isDelegatedReason, isUnknownReason, type Span } from "./clause";
 import { decisionName, isHumanLabel } from "./copy";
 import { isFiller } from "./filler";
-import { followUpForItems, followUpQuestion, paymentMethodQuestion, type Priority, type Question } from "./questions";
+import { buildQuestions, followUpForItems, followUpQuestion, paymentMethodQuestion, type Priority, type Question } from "./questions";
 
 export { paymentMethodQuestion };
 import type { Modality } from "./schema";
@@ -766,9 +766,8 @@ export function withReplies(analysis: AnalyzeResponse, state: ReplyState): Analy
 
   const items: BriefItem[] = analysis.items.map((i) => ({ ...i, reasons: [...i.reasons] }));
   const byId = new Map(items.map((i) => [i.id, i]));
-  const followUps: Question[] = [];
   const answered = new Map<string, string>();
-  const priorityOf = new Map<string, Priority>(analysis.questions.map((q) => [q.id, q.priority]));
+  const latest = new Map<ChecklistDecision, Proposal>();
 
   for (const p of accepted) {
     const added = proposalItems(p);
@@ -800,27 +799,54 @@ export function withReplies(analysis: AnalyzeResponse, state: ReplyState): Analy
       byId.set(a.id, a);
     }
     if (!answered.has(p.questionId)) answered.set(p.questionId, p.sentenceId);
-    const followUp = followUpFor(p);
-    if (followUp) {
-      followUps.push({
-        id: `F${p.id}`,
-        kind: "clarify_item",
-        priority: priorityOf.get(p.questionId) ?? "Medium",
-        text: followUp,
-        decision: p.decision,
-        itemIds: added.filter((a) => a.status === "Unclear").map((a) => a.id),
-        defaultIncluded: true,
-      });
-      priorityOf.set(`F${p.id}`, priorityOf.get(p.questionId) ?? "Medium");
-    }
+    latest.set(p.decision, p);
   }
 
   const { rows, coverage, resolution } = buildChecklist(items);
-  const questions = [...analysis.questions, ...followUps].map((q) => {
-    const by = answered.get(q.id);
-    return by ? { ...q, answeredIn: by } : q;
-  });
+  const questions = recomputeQuestions(analysis, buildQuestions(items, rows, analysis.sentences), answered, latest);
   return { ...analysis, items, checklist: rows, coverage, resolution, questions };
+}
+
+/**
+ * Questions after accepted answers, recomputed from the updated brief (no
+ * separate patching): answered questions keep their answer; an unanswered one
+ * keeps its id (and any edit) with the current wording, or is marked answered
+ * when another accepted answer settled its decision; what the brief newly
+ * leaves open is added, ticked: `F<proposal>` after an answer, else `N:<decision>`.
+ */
+function recomputeQuestions(
+  analysis: AnalyzeResponse,
+  fresh: readonly Question[],
+  answered: ReadonlyMap<string, string>,
+  latest: ReadonlyMap<ChecklistDecision, Proposal>,
+): Question[] {
+  const freshBy = new Map(fresh.filter((q) => q.decision).map((q) => [q.decision, q]));
+  const priorityOf = new Map<ChecklistDecision | null, Priority>();
+  const kept = new Set<ChecklistDecision>();
+  const questions = analysis.questions.map((q): Question => {
+    if (q.decision && !priorityOf.has(q.decision)) priorityOf.set(q.decision, q.priority);
+    const by = answered.get(q.id);
+    if (by) return { ...q, answeredIn: by };
+    if (q.answeredIn || !q.decision) return q;
+    const now = freshBy.get(q.decision);
+    if (now) {
+      kept.add(q.decision);
+      return { ...q, kind: now.kind, text: now.text, itemIds: now.itemIds };
+    }
+    const settledBy = latest.get(q.decision);
+    return settledBy ? { ...q, answeredIn: settledBy.sentenceId } : q;
+  });
+  for (const q of fresh) {
+    if (!q.decision || kept.has(q.decision)) continue;
+    const after = latest.get(q.decision);
+    questions.push({
+      ...q,
+      id: after ? `F${after.id}` : `N:${q.decision}`,
+      priority: priorityOf.get(q.decision) ?? q.priority,
+      defaultIncluded: true,
+    });
+  }
+  return questions;
 }
 
 /**

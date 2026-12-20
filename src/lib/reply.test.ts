@@ -849,3 +849,35 @@ describe("B6: a restated exclusion in a reply", () => {
     expect(after.items.filter((i) => i.status === "OutOfScope")).toHaveLength(1);
   });
 });
+
+describe("C5: questions are recomputed from the brief after accepted answers", () => {
+  const MAYBE = analysisOf("We need a website for our bakery. Maybe customers could order cakes.", [
+    ["Website for bakery", "project", "required", "S1", "We need a website for our bakery"],
+    ["Cake orders", "online_ordering", "tentative", "S2", "Maybe customers could order cakes"],
+  ]);
+  const ORDERING = questionId(MAYBE, "online_ordering");
+  const HANDLING = questionId(MAYBE, "order_handling");
+
+  it("confirming online ordering re-words the open order-handling question, keeping its id", async () => {
+    expect(MAYBE.questions.find((q) => q.id === HANDLING)?.text).toBe(
+      "Should the site take orders, or just send customers to call/WhatsApp you?",
+    );
+    const { state } = await run(MAYBE, "Yes, customers should order cakes online.", [
+      m(ORDERING, "R1", "Yes, customers should order cakes online"),
+    ]);
+    const after = withReplies(MAYBE, applyReplyAction(state, MAYBE, { type: "accept", id: "P1" }));
+    expect(after.questions.find((q) => q.id === ORDERING)?.answeredIn).toBe("R1");
+    expect(after.questions.find((q) => q.id === HANDLING)).toMatchObject({
+      text: "When someone places an order, how should you be notified: email, WhatsApp, or an admin page?",
+    });
+    expect(after.questions.find((q) => q.id === HANDLING)?.answeredIn).toBeUndefined();
+    expect(after.questions.map((q) => q.id)).toEqual(MAYBE.questions.map((q) => q.id));
+  });
+
+  it("an accepted clear answer is never re-asked as 'Just to confirm'", async () => {
+    const { state } = await run(BAKERY, "15 January works for us.", [m(LAUNCH, "R1", "15 January works for us")]);
+    const after = withReplies(BAKERY, applyReplyAction(state, BAKERY, { type: "accept", id: "P1" }));
+    expect(after.questions.filter((q) => q.decision === "launch_date" && !q.answeredIn)).toEqual([]);
+    expect(after.questions.map((q) => q.text).join("\n")).not.toMatch(/Just to confirm/);
+  });
+});
