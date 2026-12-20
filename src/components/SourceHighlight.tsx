@@ -68,6 +68,7 @@ export function SourceButton({
   label,
   targets = [],
   describe,
+  tour,
 }: {
   sourceKey: string;
   spans: Span[];
@@ -75,6 +76,8 @@ export function SourceButton({
   targets?: string[];
   /** What the button points at, for screen readers. */
   describe?: string;
+  /** data-tour anchor for the guided tour. */
+  tour?: string;
 }) {
   const { active, toggle } = useHighlight();
   const pressed = active?.key === sourceKey;
@@ -83,6 +86,7 @@ export function SourceButton({
     <button
       type="button"
       data-source-trigger
+      data-tour={tour}
       aria-pressed={pressed}
       aria-label={spans.length ? `Show the client's words${what} (${label})` : `No client sentence${what}`}
       className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-2 font-mono text-[13px] font-medium ${
@@ -155,7 +159,7 @@ export function SourcePanel({
   );
 
   return (
-    <section data-source-panel aria-labelledby="source-heading" className="flex min-w-0 flex-col gap-3">
+    <section data-source-panel data-tour="source" aria-labelledby="source-heading" className="flex min-w-0 flex-col gap-3">
       <h2 id="source-heading" className={`${monoLabel} text-muted`}>
         01 / Source
       </h2>

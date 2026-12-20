@@ -68,7 +68,7 @@ function Card({ ids, className, children }: { ids: string[]; className: string; 
   );
 }
 
-function Quote({ item, struck = false }: { item: BriefItem; struck?: boolean }) {
+function Quote({ item, struck = false, tour }: { item: BriefItem; struck?: boolean; tour?: string }) {
   return (
     <p className="flex flex-wrap items-center gap-x-1 text-[15px] text-missing-fg">
       <span className={struck ? "line-through decoration-rust" : undefined}>“{item.quote}”</span>
@@ -78,6 +78,7 @@ function Quote({ item, struck = false }: { item: BriefItem; struck?: boolean }) 
         targets={[item.id]}
         label={item.offsets ? item.sentenceId : "No source"}
         describe={item.label}
+        tour={tour}
       />
     </p>
   );
@@ -170,14 +171,14 @@ function Trace({ result }: { result: AnalyzeResponse }) {
       {confirmed.length > 0 && (
         <Group title="Confirmed">
           <ul className="flex flex-col gap-3">
-            {confirmed.map((item) => (
+            {confirmed.map((item, index) => (
               <Card key={item.id} ids={[item.id]} className="border border-line bg-white px-5 py-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[17px] font-semibold text-ink">{item.label}</span>
                   <Pill tone="confirmed">Confirmed</Pill>
                 </div>
                 {item.fromReply && <ReplyTag item={item} />}
-                <Quote item={item} />
+                <Quote item={item} tour={index === 0 && item.offsets ? "confirmed-source" : undefined} />
                 <p className="text-[13px] text-muted">{checksLine(item, result.meta.reviewStatus)}</p>
               </Card>
             ))}
@@ -535,20 +536,22 @@ export function ReviewScreen({
     <SourceProvider>
       <div className="flex flex-col gap-8">
         {progress && <StepBar active={progress.active} onStep={progress.onStep} />}
-        <section aria-label="Summary" data-tour="scores" className="flex flex-col gap-4 border-b border-line pb-6">
+        <section aria-label="Summary" className="flex flex-col gap-4 border-b border-line pb-6">
           <div className="flex flex-wrap items-center gap-x-10 gap-y-4">
-            <Score
-              value={`${coverage.num}/${coverage.den}`}
-              caption="Addressed · decisions the client mentioned"
-              tip={scoreTip("addressed", coverage)}
-              tone="text-teal"
-            />
-            <Score
-              value={`${resolution.num}/${resolution.den}`}
-              caption="Settled · decisions clear enough to build"
-              tip={scoreTip("settled", resolution)}
-              tone="text-ink"
-            />
+            <div data-tour="scores" className="flex flex-wrap items-center gap-x-10 gap-y-4">
+              <Score
+                value={`${coverage.num}/${coverage.den}`}
+                caption="Addressed · decisions the client mentioned"
+                tip={scoreTip("addressed", coverage)}
+                tone="text-teal"
+              />
+              <Score
+                value={`${resolution.num}/${resolution.den}`}
+                caption="Settled · decisions clear enough to build"
+                tip={scoreTip("settled", resolution)}
+                tone="text-ink"
+              />
+            </div>
             <ul aria-label="Item counts" className="flex flex-wrap gap-2">
               <li><Pill tone="confirmed">{count("Confirmed")} Confirmed</Pill></li>
               <li><Pill tone="unclear">{count("Unclear")} Unclear</Pill></li>

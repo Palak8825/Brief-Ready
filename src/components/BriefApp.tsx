@@ -5,8 +5,11 @@ import { browser } from "react-dom";
 import { AppHeader, projectName, type View } from "@/components/AppHeader";
 import { BriefScreen } from "@/components/BriefScreen";
 import { InputScreen } from "@/components/InputScreen";
+import { showHint, startTour } from "@/components/tour";
+import { TourOffer } from "@/components/TourOffer";
 import { ReviewScreen } from "@/components/ReviewScreen";
 import { activeStep, goToStep, type Step } from "@/lib/steps";
+import { HINT_TEXT, recordTourChoice, shouldOfferTour, takeHint, tourSelector, tourSteps, type Hint } from "@/lib/tour";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction } from "@/lib/brief-doc";
 import { browserStorage, clearDraft, loadDraft, saveDraft } from "@/lib/draft";
 import { EXAMPLE_REQUEST, isExampleRequest, SAMPLE_REPLY } from "@/lib/example";
@@ -75,6 +78,43 @@ export default function BriefApp() {
     if (next === "brief") setBriefOpened(true);
   }
 
+  // Guided tour: offered once after the first analysis; "How it works" replays it.
+  const [offerTour, setOfferTour] = useState(false);
+  const [tourRequested, setTourRequested] = useState(false);
+
+  function requestTour() {
+    setOfferTour(false);
+    setView("review"); // the tour's anchors are on the Review tab
+    setTourRequested(true);
+  }
+
+  // Runs once the Review tab has rendered: steps whose anchors are missing are skipped.
+  useEffect(() => {
+    if (!tourRequested || view !== "review" || !result) return;
+    const confirmed = withReplies(result, replies).items.find((i) => i.status === "Confirmed" && i.offsets);
+    startTour(tourSteps({ isExample: isExampleRequest(text), confirmedSentenceId: confirmed?.sentenceId }));
+    // Starting the tour is the external effect; the request is then done.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setTourRequested(false);
+  }, [tourRequested, view, result, replies, text]);
+
+  /** A one-time hint, only once its element is on the page. */
+  function hintOnce(hint: Hint) {
+    const { anchor, text: hintText } = HINT_TEXT[hint];
+    if (!document.querySelector(tourSelector(anchor))) return;
+    if (takeHint(browserStorage(), hint)) showHint(anchor, hintText);
+  }
+
+  // After the first reply match: point at the first Accept button.
+  useEffect(() => {
+    if (replies.texts.length > 0 && view === "review") hintOnce("accept");
+  }, [replies.texts.length, view]);
+
+  // The first time the Brief tab opens.
+  useEffect(() => {
+    if (view === "brief") hintOnce("brief");
+  }, [view]);
+
   // Autosave: localStorage is the external system being synchronised.
   useEffect(() => {
     saveDraft(browserStorage(), { request: text, analysis: result, edits, replies });
@@ -102,6 +142,7 @@ export default function BriefApp() {
       setView("review");
       setMessageCopied(false);
       setBriefOpened(false);
+      setOfferTour(shouldOfferTour(browserStorage()));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong, try again");
     } finally {
@@ -140,6 +181,7 @@ export default function BriefApp() {
     setRestored(false);
     setMessageCopied(false);
     setBriefOpened(false);
+    setOfferTour(false);
   }
 
   const restoredNotice = restored && (
@@ -183,7 +225,7 @@ export default function BriefApp() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <AppHeader project={projectName(doc)} view={view} onView={showView} hasEdits={hasEdits} onNewRequest={startOver} />
+      <AppHeader project={projectName(doc)} view={view} onView={showView} hasEdits={hasEdits} onNewRequest={startOver} onHowItWorks={requestTour} />
       <div className="mx-auto flex w-full max-w-[1360px] flex-col px-[3%] pb-16 break-words">
         {restoredNotice}
         <div className="pt-6">
@@ -218,6 +260,18 @@ export default function BriefApp() {
           )}
         </div>
       </div>
+      {offerTour && (
+        <TourOffer
+          onStart={() => {
+            recordTourChoice(browserStorage(), "started");
+            requestTour();
+          }}
+          onDecline={() => {
+            recordTourChoice(browserStorage(), "declined");
+            setOfferTour(false);
+          }}
+        />
+      )}
     </div>
   );
 }

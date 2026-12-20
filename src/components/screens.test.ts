@@ -5,6 +5,8 @@ import { BriefScreen, copyText } from "@/components/BriefScreen";
 import { ReviewScreen, scoreTip } from "@/components/ReviewScreen";
 import { StepBar } from "@/components/StepBar";
 import { InputScreen } from "@/components/InputScreen";
+import { AppHeader } from "@/components/AppHeader";
+import { TourOffer } from "@/components/TourOffer";
 import { EXAMPLE_REQUEST, isExampleRequest, SAMPLE_REPLY } from "@/lib/example";
 import { buildBrief } from "@/lib/brief";
 import { applyEdit, buildBriefDoc, clientMessage, EMPTY_EDITS, type BriefEdits } from "@/lib/brief-doc";
@@ -178,6 +180,38 @@ describe("example flow", () => {
     expect(SAMPLE_REPLY).toBe(
       "We'd like it live by 15 January. Orders can come on WhatsApp, my sister handles them. Pages: home, menu, contact. Something modern I guess. Actually we do want online payments after all. Yes, cash at the counter is right. Our cat is called Biscuit.",
     );
+  });
+});
+
+describe("guided tour", () => {
+  it("the offer toast: 'New here? Take a 30-second tour' with Start and No thanks", () => {
+    const text = textOf(renderToStaticMarkup(createElement(TourOffer, { onStart: () => {}, onDecline: () => {} })));
+    expect(text).toContain("New here? Take a 30-second tour Start No thanks");
+  });
+
+  it("the header has '? How it works' to replay the tour", () => {
+    const header = (onHowItWorks?: () => void) =>
+      textOf(renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "brief", onView: () => {}, hasEdits: false, onNewRequest: () => {}, onHowItWorks })));
+    expect(header(() => {})).toContain("? How it works");
+    expect(header()).not.toContain("How it works");
+  });
+
+  it("every step's anchor is on the Review screen (the chip only on the first Confirmed item)", async () => {
+    const result = analysis();
+    const html = renderToStaticMarkup(createElement(ReviewScreen, {
+      result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {},
+      reply: { replies: EMPTY_REPLIES, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
+    }));
+    for (const anchor of ["source", "confirmed-source", "legend", "scores", "questions", "reply"]) {
+      expect(html.match(new RegExp(`data-tour="${anchor}"`, "g")), anchor).toHaveLength(1);
+    }
+    expect(html).toMatch(/data-tour="confirmed-source"[^>]*>S2</);
+  });
+
+  it("hint anchors: the Accept button after a match, the Brief tab's header line", async () => {
+    const result = analysis();
+    const doc = buildBriefDoc(result, EMPTY_EDITS);
+    expect(renderToStaticMarkup(createElement(BriefScreen, { result, doc, dispatch: () => {} }))).toContain('data-tour="brief"');
   });
 });
 
@@ -367,6 +401,20 @@ describe("client reply (2E)", () => {
     }));
     expect(html).toContain('id="reply"');
     expect(html.indexOf('id="reply"')).toBeLessThan(html.indexOf("Proposed updates from reply 1"));
+  });
+
+  it("the first Accept button is the anchor for the one-time hint", async () => {
+    const { a, state } = await matched("15 January works for us. Orders come by email to Anna.", [
+      { questionId: "launch_date", sentenceId: "R1", quote: "15 January works for us" },
+      { questionId: "order_handling", sentenceId: "R2", quote: "Orders come by email to Anna" },
+    ]);
+    const effective = withReplies(a, state);
+    const html = renderToStaticMarkup(createElement(ReviewScreen, {
+      result: effective, doc: buildBriefDoc(effective, EMPTY_EDITS), dispatch: () => {},
+      reply: { replies: state, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
+    }));
+    expect(html.match(/data-tour="accept"/g)?.length).toBeGreaterThanOrEqual(1);
+    expect(html).toMatch(/aria-label="Accept: [^"]*" data-tour="accept"/);
   });
 
   it("shows a clear proposal with question, quote, status, Before → After, Accept and Reject", async () => {

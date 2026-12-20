@@ -196,7 +196,7 @@ function ProposalCard({
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={`${btnPrimary} min-h-11`} aria-label={ask("Accept")} onClick={() => onAction({ type: "accept", id: p.id })}>
+          <button type="button" className={`${btnPrimary} min-h-11`} aria-label={ask("Accept")} data-tour="accept" onClick={() => onAction({ type: "accept", id: p.id })}>
             Accept
           </button>
           <button type="button" className={`${btnSecondary} min-h-11`} aria-label={ask("Reject")} onClick={() => onAction({ type: "reject", id: p.id })}>

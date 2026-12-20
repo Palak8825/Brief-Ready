@@ -23,12 +23,15 @@ export function AppHeader({
   onView,
   hasEdits,
   onNewRequest,
+  onHowItWorks,
 }: {
   project: string;
   view: View;
   onView: (view: View) => void;
   hasEdits: boolean;
   onNewRequest: () => void;
+  /** Replays the guided tour. */
+  onHowItWorks?: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
 
@@ -53,6 +56,18 @@ export function AppHeader({
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-2 sm:ml-0">
+          {onHowItWorks && !confirming && (
+            <button
+              type="button"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 font-medium text-header-text hover:bg-header-2 hover:text-paper"
+              onClick={onHowItWorks}
+            >
+              <span aria-hidden className="inline-flex size-6 items-center justify-center rounded-full border border-current font-mono text-sm">
+                ?
+              </span>
+              How it works
+            </button>
+          )}
           {confirming ? (
             <span role="group" aria-label="Confirm new request" className="flex flex-wrap items-center gap-2 text-sm">
               <span>Clear the request, brief and your edits?</span>

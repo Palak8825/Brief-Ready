@@ -1,0 +1,108 @@
+/**
+ * The first-visit tour and one-time hints: what they say, where they point,
+ * and what is remembered in localStorage. Pure; the driver.js adapter is in
+ * components/tour.ts.
+ */
+
+type TourStorage = Pick<Storage, "getItem" | "setItem">;
+
+/** "started" or "declined": either way the offer is not shown again. */
+export const TOUR_KEY = "briefready:tour";
+
+export const HINT_KEYS = {
+  accept: "briefready:hint:accept",
+  brief: "briefready:hint:brief",
+} as const;
+export type Hint = keyof typeof HINT_KEYS;
+
+export const HINT_TEXT: Record<Hint, { anchor: string; text: string }> = {
+  accept: { anchor: "accept", text: "Accept or reject each update. Your brief changes only when you say so." },
+  brief: { anchor: "brief", text: "Your final brief. Copy it or keep editing. Your edits are marked as yours." },
+};
+
+/** Storage that throws (private mode, blocked) counts as "already answered": never nag. */
+function read(storage: TourStorage | null, key: string): string | null | undefined {
+  try {
+    return storage ? storage.getItem(key) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function write(storage: TourStorage | null, key: string, value: string): void {
+  try {
+    storage?.setItem(key, value);
+  } catch {
+    // Not remembered; nothing else to do.
+  }
+}
+
+/** The toast appears until the visitor starts the tour or says no thanks. */
+export function shouldOfferTour(storage: TourStorage | null): boolean {
+  return read(storage, TOUR_KEY) === null;
+}
+
+export function recordTourChoice(storage: TourStorage | null, choice: "started" | "declined"): void {
+  write(storage, TOUR_KEY, choice);
+}
+
+/** True the first time only; the hint is then remembered as seen. */
+export function takeHint(storage: TourStorage | null, hint: Hint): boolean {
+  if (read(storage, HINT_KEYS[hint]) !== null) return false;
+  write(storage, HINT_KEYS[hint], "seen");
+  return true;
+}
+
+export interface TourStep {
+  /** The value of the element's data-tour attribute. */
+  anchor: string;
+  title: string;
+  description: string;
+}
+
+export const tourSelector = (anchor: string) => `[data-tour="${anchor}"]`;
+
+/** The six steps. The chip step names the real sentence; the reply step invites the sample on the example. */
+export function tourSteps({ isExample, confirmedSentenceId }: { isExample: boolean; confirmedSentenceId?: string }): TourStep[] {
+  const chip = confirmedSentenceId ?? "S2";
+  return [
+    {
+      anchor: "source",
+      title: "The client’s message",
+      description: "The client’s message, split into sentences S1, S2… Every item below points back to one of them.",
+    },
+    {
+      anchor: "confirmed-source",
+      title: "Exact words",
+      description: `Each item quotes the client’s exact words. Click ${chip} to see where it came from.`,
+    },
+    {
+      anchor: "legend",
+      title: "What the statuses mean",
+      description:
+        "Confirmed = said clearly. Unclear = vague or hedged. Missing = needed but never mentioned. Out of scope = ruled out.",
+    },
+    {
+      anchor: "scores",
+      title: "Addressed and Settled",
+      description: "How much of the project the client has actually decided.",
+    },
+    {
+      anchor: "questions",
+      title: "Client questions",
+      description: "Questions drafted for every gap. Tick the ones you want, then copy the message.",
+    },
+    {
+      anchor: "reply",
+      title: "Client reply",
+      description: `When the client answers, paste it here. BriefReady proposes updates; nothing changes until you accept.${
+        isExample ? " Try the sample reply now." : ""
+      }`,
+    },
+  ];
+}
+
+/** Steps whose anchor isn't on the page (e.g. no Confirmed items) are skipped silently. */
+export function presentSteps(steps: readonly TourStep[], has: (selector: string) => boolean): TourStep[] {
+  return steps.filter((s) => has(tourSelector(s.anchor)));
+}

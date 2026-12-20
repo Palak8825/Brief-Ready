@@ -64,3 +64,60 @@ body {
 .on-dark :where(a, button, input, textarea, summary):focus-visible {
   outline-color: var(--color-paper);
 }
+
+/* Guided tour (driver.js): our fonts and colours; never wider than the screen. */
+.driver-popover.br-tour {
+  max-width: min(360px, calc(100vw - 24px));
+  border-radius: 12px;
+  background: #fff;
+  color: var(--color-body);
+  font-family: var(--font-sans);
+  box-shadow: 0 8px 24px rgba(32, 43, 42, 0.22);
+}
+.driver-popover.br-tour .driver-popover-title {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--color-ink);
+}
+.driver-popover.br-tour .driver-popover-description {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--color-body);
+}
+.driver-popover.br-tour .driver-popover-progress-text {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--color-muted);
+}
+.driver-popover.br-tour .driver-popover-footer {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.driver-popover.br-tour .driver-popover-navigation-btns {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.driver-popover.br-tour .driver-popover-footer button {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--color-line-strong);
+  background: #fff;
+  color: var(--color-ink);
+  font: 500 15px var(--font-sans);
+  text-shadow: none;
+}
+.driver-popover.br-tour .driver-popover-footer .driver-popover-next-btn {
+  border-color: var(--color-teal);
+  background: var(--color-teal);
+  color: #fff;
+}
+.driver-popover.br-tour .driver-popover-footer .br-tour-skip {
+  border-color: transparent;
+  color: var(--color-muted);
+}
+.driver-popover.br-tour button:focus-visible {
+  outline: 2px solid var(--color-teal);
+  outline-offset: 2px;
+}
