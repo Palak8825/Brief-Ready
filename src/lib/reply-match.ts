@@ -7,6 +7,7 @@ import {
   assignParts,
   combinedStatus,
   groupByQuestion,
+  markConditions,
   markMissingParts,
   MATCH_STATUS_RANK,
   summarise,
@@ -315,7 +316,7 @@ export function verifyMatches(
   }
 
   // Several passages answering one question make one proposal (R10 + R11), never two competing ones.
-  const grouped = groupByQuestion(proposals).map(markMissingParts);
+  const grouped = groupByQuestion(proposals).map(markMissingParts).map(markConditions);
   proposals.splice(0, proposals.length, ...grouped);
   const answered = new Set(proposals.map((p) => p.questionId));
   // Settled decisions are not questions: they are never "unanswered".

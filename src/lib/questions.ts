@@ -139,6 +139,11 @@ export function followUpQuestion(decision: ChecklistDecision, label: string | un
   if (s.reasons.includes("no concrete date")) return `${said} Which exact date should we plan for?`;
   if (s.reasons.includes(PAYMENT_METHOD_MISSING)) return paymentMethodQuestion(s.quote);
   if (s.reasons.some(isTentativeReason)) return `${said} Is that a firm yes for this project?`;
+  const fallback = s.reasons.map((r) => /^fallback: "(.+)"$/.exec(r)?.[1]).find(Boolean);
+  if (label && s.reasons.some((r) => r.startsWith("condition: "))) {
+    const what = inSentence(label);
+    return fallback ? `Shall I build ${what}? If not, I'll keep ${fallback}.` : `Shall I build ${what} now, or wait until that's settled?`;
+  }
   if (s.reasons.includes("conditional")) return `${said} Shall I include it now, or wait until that's settled?`;
   if (s.reasons.includes("weak negative, not an exclusion")) return `${said} Should we include it, or leave it out?`;
   return templateQuestion(decision) ?? `Could you tell me a bit more about ${topic}?`;

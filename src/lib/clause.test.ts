@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clauseSpans, detectSignals, expandToClause, maskIdioms } from "./clause";
+import { clauseSpans, conditionAndFallback, detectSignals, expandToClause, maskIdioms } from "./clause";
 
 function clauseOf(sentence: string, quote: string) {
   const at = sentence.indexOf(quote);
@@ -177,5 +177,25 @@ describe("detectSignals", () => {
       unknown: [],
       delegated: [],
     });
+  });
+});
+
+describe("A4: condition and fallback", () => {
+  it("F6: 'only if Y' plus 'If Y isn't possible, we'll Z' gives both, in the client's words", () => {
+    expect(
+      conditionAndFallback([
+        "We'd like online registration, but only if students can pay the registration fee through UPI.",
+        "If UPI integration isn't possible, we'll continue with manual registration for now.",
+      ]),
+    ).toEqual({ condition: "students can pay the registration fee through UPI", fallback: "manual registration" });
+  });
+
+  it("a condition without a fallback", () => {
+    expect(conditionAndFallback(["Add a shop, provided that it's cheap."])).toEqual({ condition: "it's cheap" });
+  });
+
+  it("no condition: timing words and a bare 'if not possible' sentence settle nothing", () => {
+    expect(conditionAndFallback(["Customers can pay when they collect their orders."])).toBeNull();
+    expect(conditionAndFallback(["If that isn't possible, we'll use email."])).toBeNull();
   });
 });

@@ -881,3 +881,39 @@ describe("C5: questions are recomputed from the brief after accepted answers", (
     expect(after.questions.map((q) => q.text).join("\n")).not.toMatch(/Just to confirm/);
   });
 });
+
+describe("A4: a real condition keeps its condition and fallback visible", () => {
+  const MAYBE = analysisOf("We need a website for our bakery. Maybe customers could order cakes.", [
+    ["Website for bakery", "project", "required", "S1", "We need a website for our bakery"],
+    ["Cake orders", "online_ordering", "tentative", "S2", "Maybe customers could order cakes"],
+  ]);
+  const ORDERING = questionId(MAYBE, "online_ordering");
+  const REPLY =
+    "We'd like online ordering, but only if customers can pay through UPI. If UPI isn't possible, we'll continue with phone orders for now.";
+  const matches = [
+    m(ORDERING, "R1", "We'd like online ordering, but only if customers can pay through UPI", { label: "Online ordering with UPI payment" }),
+    m(ORDERING, "R2", "If UPI isn't possible, we'll continue with phone orders for now", { label: "Online ordering with UPI payment" }),
+  ];
+
+  it("is ONE Partial proposal showing 'Condition: Y · Fallback: Z', never Clear", async () => {
+    const { state } = await run(MAYBE, REPLY, matches);
+    expect(state.proposals).toHaveLength(1);
+    const p = state.proposals[0];
+    expect(p.status).toBe("Partial");
+    expect(partSummary(p)).toBe("Condition: customers can pay through UPI · Fallback: phone orders");
+    expect(reasonLabels(p.reasons)).toEqual(
+      expect.arrayContaining(["Condition: customers can pay through UPI", "Fallback: phone orders"]),
+    );
+  });
+
+  it("even when the model says 'clear', and accepting adds one open item with a build-or-fallback follow-up", async () => {
+    const { state } = await run(MAYBE, REPLY, matches.map((x) => ({ ...x, status: "clear" as const })));
+    expect(state.proposals[0].status).toBe("Partial");
+    const after = withReplies(MAYBE, applyReplyAction(state, MAYBE, { type: "accept", id: "P1" }));
+    const added = after.items.filter((i) => i.fromReply);
+    expect(added.map((i) => [i.label, i.status, i.sentenceId])).toEqual([["Online ordering with UPI payment", "Unclear", "R1"]]);
+    expect(after.questions.find((q) => q.id === "FP1")?.text).toBe(
+      "Shall I build online ordering with UPI payment? If not, I'll keep phone orders.",
+    );
+  });
+});

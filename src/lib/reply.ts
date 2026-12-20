@@ -1,5 +1,5 @@
 import { buildChecklist, type ChecklistDecision, type ChecklistRow } from "./checklist";
-import { isDelegatedReason, isUnknownReason, type Span } from "./clause";
+import { conditionAndFallback, isDelegatedReason, isUnknownReason, type Span } from "./clause";
 import { decisionName, isHumanLabel } from "./copy";
 import { isFiller } from "./filler";
 import { buildQuestions, followUpForItems, followUpQuestion, paymentMethodQuestion, type Priority, type Question } from "./questions";
@@ -377,6 +377,32 @@ export function markMissingParts<T extends ProposalDraft>(p: T): T {
   };
 }
 
+/**
+ * "We'd like X, but only if Y. If Y isn't possible, we'll Z": one answer
+ * that keeps its condition and fallback visible ("Condition: Y · Fallback:
+ * Z"). Never Clear: nothing is settled until the condition is.
+ */
+export function markConditions<T extends ProposalDraft>(p: T): T {
+  const found = conditionAndFallback(passagesOf(p).map((x) => x.clause));
+  if (!found) return p;
+  const reasons = ["conditional", `condition: "${found.condition}"`, ...(found.fallback ? [`fallback: "${found.fallback}"`] : [])];
+  return {
+    ...p,
+    status: p.status === "Clear" ? "Partial" : p.status,
+    itemStatus: "Unclear",
+    reasons: [...new Set([...p.reasons, ...reasons])],
+  };
+}
+
+/** "Condition: Y · Fallback: Z" from an answer's reasons, or null. */
+export function conditionSummary(reasons: readonly string[]): string | null {
+  const value = (key: string) => reasons.map((r) => new RegExp(`^${key}: "(.+)"$`).exec(r)?.[1]).find(Boolean);
+  const condition = value("condition");
+  if (!condition) return null;
+  const fallback = value("fallback");
+  return fallback ? `Condition: ${condition} · Fallback: ${fallback}` : `Condition: ${condition}`;
+}
+
 /** The status the whole answer gets from its passages (or parts). */
 export function combinedStatus(passages: readonly Passage[]): MatchStatus {
   const parts = partsOf({ passages } as ProposalDraft);
@@ -518,7 +544,7 @@ const sentenceIdsOf = (passages: readonly Passage[]) => [...new Set(passages.map
 /** "Domain: already bought (R10) · Hosting: client doesn’t know yet (R10)"; null without parts. */
 export function partSummary(p: ProposalDraft): string | null {
   const parts = partsOf(p);
-  if (parts.length === 0) return null;
+  if (parts.length === 0) return conditionSummary(p.reasons);
   return parts
     .map((o) => `${PART_NAMES[o.part]}: ${partText(o)}${o.passages.length ? ` (${sentenceIdsOf(o.passages)})` : ""}`)
     .join(" · ");
@@ -545,7 +571,9 @@ export function proposalItems(p: Proposal): BriefItem[] {
   const statuses = passages.map((x) => acceptedStatus(p, x, parts));
   // One item when the answer's own quote covers every passage (one match) and they agree.
   const covered = passages.every((x) => x.offsets.start >= p.offsets.start && x.offsets.end <= p.offsets.end);
-  if (parts.length === 0 && covered && statuses.every((s) => s === statuses[0])) {
+  // A condition and its fallback are one item: the fallback is shown with it, never a deliverable of its own.
+  const conditional = conditionSummary(p.reasons) !== null;
+  if (parts.length === 0 && (conditional || (covered && statuses.every((s) => s === statuses[0])))) {
     return [
       {
         id: `R${p.id}`,

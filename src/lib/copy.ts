@@ -92,6 +92,8 @@ const REASON_RULES: ReasonRule[] = [
   // Saved before the words were recorded: no word to quote, so none is invented.
   { match: "tentative wording", label: "Tentative wording" },
   { match: "conditional", label: "Only if a condition is met" },
+  { match: /^condition: "(.+)"$/, label: (m) => `Condition: ${m[1]}` },
+  { match: /^fallback: "(.+)"$/, label: (m) => `Fallback: ${m[1]}` },
   { match: /^vague: "(.+)"$/, label: (m) => `Vague: “${m[1]}”` },
   { match: "no concrete date", label: "No concrete date" },
   { match: "payment method not stated", label: "Payment method not stated" },

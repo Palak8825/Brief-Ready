@@ -144,6 +144,33 @@ const MILESTONE = /\b(once|after|when)\b.*\b(launch|launches|goes\s+live|site\s+
 /** "For hosting,", "As for the domain,": a topic lead-in, not a statement. */
 const TOPIC_LEAD = /^(?:for|as\s+for|about|regarding|re|on)\s+(?:the\s+|our\s+)?[a-z.-]+(?:\s+[a-z.-]+)?\W*$/i;
 
+/** "…, but only if students can pay through UPI": the condition itself. */
+const CONDITION_TEXT =
+  /\b(?:only\s+(?:if|when)|provided(?:\s+that)?|as\s+long\s+as|depend(?:s|ing)?\s+on)\s+([^.;!?]+)/i;
+/** "If UPI integration isn't possible, we'll …", "Otherwise, …", "If not, …": what happens instead. */
+const FALLBACK_TEXT =
+  /(?:\bif\s+[^,.;]*?\b(?:isn['’]t|is\s+not|can['’]t|cannot|won['’]t|doesn['’]t|does\s+not|not)\b[^,.;]*,\s*|\b(?:otherwise|if\s+not)\s*,?\s*)(?:then\s+)?([^.;!?]+)/i;
+const FALLBACK_VERB =
+  /^(?:(?:we|i)(?:['’]ll|\s+will|['’]d|\s+would|\s+can)\s+)?(?:just\s+)?(?:(?:continue|stick|carry\s+on|keep\s+going)\s+(?:with|to)|go\s+with|use|keep)\s+/i;
+
+/**
+ * A real condition with what happens if it fails, from the client's own words:
+ * "We'd like X, but only if Y. If Y isn't possible, we'll continue with Z for
+ * now" → { condition: "Y", fallback: "Z" }. Null when no condition is stated.
+ */
+export function conditionAndFallback(texts: readonly string[]): { condition: string; fallback?: string } | null {
+  let condition: string | undefined;
+  let fallback: string | undefined;
+  for (const text of texts) {
+    const c = CONDITION_TEXT.exec(text);
+    if (c && !condition) condition = c[1].trim();
+    const f = c ? null : FALLBACK_TEXT.exec(text);
+    if (f && !fallback) fallback = f[1].trim().replace(FALLBACK_VERB, "").replace(/\s+for\s+now$/i, "").trim();
+  }
+  if (!condition) return null;
+  return fallback ? { condition, fallback } : { condition };
+}
+
 /**
  * A clause that only modifies its neighbour ("I guess", "If budget allows",
  * nothing but punctuation): checked together with it, never on its own.
