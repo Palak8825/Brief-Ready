@@ -477,7 +477,7 @@ describe("acceptance", () => {
     expect(reply.clarifies).toEqual([BAKERY.items.find((i) => i.quote === "ASAP")!.id]);
     expect(state.texts).toEqual(["Launch on 15 January. Orders come by email to Anna."]);
     const md = briefToMarkdown(buildBriefDoc(after, EMPTY_EDITS));
-    expect(md).toContain('- [ ] Launch on 15 January (2027-01-15) — "Launch on 15 January" (S1, R1) (clarified in reply)');
+    expect(md).toContain('- [ ] Launch on 15 January (2027-01-15) — "Launch on 15 January" (R1; replaces S1) (clarified in reply)');
   });
 
   it("18. contradictory evidence can't silently overwrite an earlier statement", async () => {
@@ -1049,5 +1049,19 @@ describe("D5: a reservation matched to online ordering is a new feature, not a c
     expect(p).toMatchObject({ questionId: NEW_TARGET, decision: "other", state: "pending" });
     expect(findContradictions(p, RESTAURANT.items)).toEqual([]);
     expect(reasonLabels(p.reasons)).toContain("A separate feature (table reservations), not online ordering");
+  });
+});
+
+describe("D6: accepted reply items cite only the reply, with a muted 'replaces S…'", () => {
+  it("'Use the reply' on online payments: R1 is the only source; S4 shows only as replaced, on screen and in the copy", async () => {
+    const { state } = await run(BAKERY, "Actually we do want online payments.", [
+      m("D:payment", "R1", "Actually we do want online payments", { label: "Online payments", contradicts: true }),
+    ]);
+    const after = withReplies(BAKERY, applyReplyAction(state, BAKERY, { type: "useReply", id: "P1" }));
+    const doc = buildBriefDoc(after, EMPTY_EDITS);
+    const line = doc.lines.find((l) => l.section === "deliverables" && l.text === "Online payments")!;
+    expect(line).toMatchObject({ sources: ["R1"], replaces: ["S4"], clarified: true });
+    expect(doc.lines.filter((l) => l.clarified).flatMap((l) => l.sources).every((s) => s.startsWith("R"))).toBe(true);
+    expect(briefToMarkdown(doc)).toContain('- [ ] Online payments — "Actually we do want online payments" (R1; replaces S4) (clarified in reply)');
   });
 });

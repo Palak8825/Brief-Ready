@@ -32,6 +32,8 @@ export interface DocLine {
   userAdded: boolean;
   /** Comes from an accepted client-reply answer. */
   clarified: boolean;
+  /** Request sentences whose statement an accepted reply answer replaced ("replaces S4"). Never sources. */
+  replaces?: string[];
 }
 
 export interface DocQuestion {
@@ -126,14 +128,17 @@ function baseLines(analysis: AnalyzeResponse): Omit<DocLine, "edited" | "hidden"
     line({ id: `overview:${p.id}`, section: "overview", text: p.label, detail: `"${p.quote}"`, sources: [p.sentenceId], spans: [p.offsets], checkable: false });
   }
   const byId = new Map(analysis.items.map((i) => [i.id, i]));
-  /** A reply answer keeps the original request's sources beside its own. */
-  const sourcesOf = (i: (typeof analysis.items)[number]) => [
-    ...new Set([...(i.clarifies ?? []).map((id) => byId.get(id)?.sentenceId).filter((s) => s !== undefined), i.sentenceId]),
-  ];
+  /** A reply answer cites only the reply (R…): the client didn't say it in the request. */
+  const sourcesOf = (i: (typeof analysis.items)[number]) => [i.sentenceId];
+  /** "replaces S4": the request statements an accepted reply answer replaced, shown apart from its sources. */
+  const replacesOf = (i: (typeof analysis.items)[number]) => {
+    const ids = [...new Set((i.supersedes ?? []).map((id) => byId.get(id)?.sentenceId).filter((s) => s !== undefined))];
+    return i.fromReply && ids.length ? { replaces: ids } : {};
+  };
   for (const i of analysis.items.filter((i) => i.status === "Confirmed")) {
     const date = i.parsedDate ? ` (${i.parsedDate})` : "";
     line(
-      { id: `item:${i.id}`, section: "deliverables", text: `${i.label}${date}`, detail: `"${i.quote}"`, sources: sourcesOf(i), spans: spansOf([i]), checkable: true },
+      { id: `item:${i.id}`, section: "deliverables", text: `${i.label}${date}`, detail: `"${i.quote}"`, sources: sourcesOf(i), ...replacesOf(i), spans: spansOf([i]), checkable: true },
       !!i.fromReply,
     );
   }
@@ -157,7 +162,7 @@ function baseLines(analysis: AnalyzeResponse): Omit<DocLine, "edited" | "hidden"
     // "Possible later (R3–R4)": a later note sits beside the v1 exclusion, never replaces it.
     const later = i.reasons.filter((r) => r.startsWith("possible later (")).map(reasonLabel);
     line(
-      { id: `item:${i.id}`, section: "outOfScope", text: i.label, detail: [`"${i.quote}"`, ...later].join(" · "), sources: sourcesOf(i), spans: spansOf([i]), checkable: false },
+      { id: `item:${i.id}`, section: "outOfScope", text: i.label, detail: [`"${i.quote}"`, ...later].join(" · "), sources: sourcesOf(i), ...replacesOf(i), spans: spansOf([i]), checkable: false },
       !!i.fromReply,
     );
   }
@@ -328,7 +333,8 @@ function lineTags(l: DocLine): string {
 function lineToMarkdown(l: DocLine): string {
   const box = l.checkable ? (l.checked ? "[x] " : "[ ] ") : "";
   const detail = l.detail ? ` — ${l.detail}` : "";
-  const sources = l.sources.length ? ` (${l.sources.join(", ")})` : "";
+  const replaces = l.replaces?.length ? `; replaces ${l.replaces.join(", ")}` : "";
+  const sources = l.sources.length ? ` (${l.sources.join(", ")}${replaces})` : "";
   const clarified = l.clarified ? " (clarified in reply)" : "";
   return `- ${box}${l.text}${detail}${sources}${clarified}${lineTags(l)}`;
 }

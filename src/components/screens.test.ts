@@ -609,9 +609,9 @@ describe("client reply (2E)", () => {
     const effective = withReplies(a, accepted);
     const doc = buildBriefDoc(effective, EMPTY_EDITS);
     const brief = textOf(renderToStaticMarkup(createElement(BriefScreen, { result: effective, doc, dispatch: () => {}, onMatchReply: () => {} })));
-    expect(brief).toContain("S1, R1 CLARIFIED IN REPLY");
+    expect(brief).toContain("R1 replaces S1 CLARIFIED IN REPLY");
     expect(brief).toContain("Client replied?");
-    expect(copyText(doc, effective)).toContain("(S1, R1) (clarified in reply)");
+    expect(copyText(doc, effective)).toContain("(R1; replaces S1) (clarified in reply)");
     expect(clientMessage(doc)).not.toContain("ASAP");
   });
 });

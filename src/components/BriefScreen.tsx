@@ -54,6 +54,9 @@ function Sources({ line }: { line: DocLine }) {
   return (
     <>
       <span className="font-mono text-[13px] text-teal">{line.sources.join(", ")}</span>
+      {line.replaces?.length ? (
+        <span className="ml-2 font-mono text-xs text-muted">replaces {line.replaces.join(", ")}</span>
+      ) : null}
       {line.clarified && (
         <span className="ml-2 rounded border border-edit-line px-1.5 py-px font-mono text-xs font-medium tracking-wide text-teal">
           CLARIFIED IN REPLY
