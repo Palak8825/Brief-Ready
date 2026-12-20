@@ -219,12 +219,15 @@ export function ReplyMatcher({
   onFocusHandled,
   onMatch,
   onAction,
+  onOpenBrief,
 }: {
   effective: AnalyzeResponse;
   replies: ReplyState;
   /** Set by "Match client reply" on the Brief tab: move to the reply box. */
   focusRequested: boolean;
   onFocusHandled: () => void;
+  /** Switches to the Brief tab. */
+  onOpenBrief?: () => void;
   onMatch: (reply: string) => Promise<void>;
   onAction: (action: ReplyAction) => void;
 }) {
@@ -235,6 +238,8 @@ export function ReplyMatcher({
   const length = text.trim().length;
   const canMatch = !loading && length >= MIN_REPLY_CHARS && text.length <= MAX_REPLY_CHARS;
   const pending = replies.proposals.filter((p) => p.state === "pending").length;
+  // Every proposal that needed a choice has one ("confirms" needs none).
+  const allHandled = replies.proposals.some((p) => p.state !== "confirms") && pending === 0;
   const last = replies.last;
   const lastRound = replies.proposals.filter((p) => p.round === last?.round);
   const earlier = replies.proposals.filter((p) => p.round !== last?.round);
@@ -268,7 +273,9 @@ export function ReplyMatcher({
             Client reply
           </h2>
           <p className="text-sm text-body">
-            Paste what the client wrote back. BriefReady matches it against the open questions and proposes updates.
+            {replies.texts.length === 0
+              ? "Sent your questions? When the client answers, paste the reply here. "
+              : "Paste what the client wrote back. BriefReady matches it against the open questions and proposes updates. "}
             Nothing changes in the brief until you accept each one.
           </p>
           {replies.texts.length > 0 && (
@@ -397,6 +404,16 @@ export function ReplyMatcher({
             </details>
           )}
         </div>
+      )}
+      {allHandled && (
+        <p role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-ok-bg bg-ok-bg/40 px-4 py-3 text-body">
+          <span>All updates reviewed.</span>
+          {onOpenBrief && (
+            <button type="button" className={`${btnPrimary} min-h-11`} onClick={onOpenBrief}>
+              Open the Brief tab to copy the final brief <span aria-hidden>→</span>
+            </button>
+          )}
+        </p>
       )}
       <span className="sr-only" aria-live="polite">
         {pending > 0 ? `${pending} proposed ${pending === 1 ? "update" : "updates"} waiting` : ""}

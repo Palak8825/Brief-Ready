@@ -479,6 +479,8 @@ export interface ReplyProps {
   onReplyOpenChange: (open: boolean) => void;
   onMatchReply: (reply: string) => Promise<void>;
   onReplyAction: (action: ReplyAction) => void;
+  /** Switches to the Brief tab. */
+  onOpenBrief?: () => void;
 }
 
 export function ReviewScreen({
@@ -547,6 +549,7 @@ export function ReviewScreen({
             onFocusHandled={() => reply.onReplyOpenChange(false)}
             onMatch={reply.onMatchReply}
             onAction={reply.onReplyAction}
+            onOpenBrief={reply.onOpenBrief}
           />
         )}
 

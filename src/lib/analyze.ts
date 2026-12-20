@@ -145,7 +145,7 @@ export function toPublicError(error: unknown): AnalyzeError {
   if (error instanceof ModelCallError) {
     switch (error.kind) {
       case "quota":
-        return new AnalyzeError(429, "AI quota reached, try again shortly");
+        return new AnalyzeError(429, "Free AI quota reached for this minute. Try again in about a minute.");
       case "timeout":
         return new AnalyzeError(504, "AI took too long, try again");
       case "upstream":

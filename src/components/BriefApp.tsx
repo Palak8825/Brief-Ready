@@ -167,6 +167,7 @@ export default function BriefApp() {
                 onReplyOpenChange: setReplyOpen,
                 onMatchReply: matchClientReply,
                 onReplyAction: replyAction,
+                onOpenBrief: () => setView("brief"),
               }}
             />
           ) : (

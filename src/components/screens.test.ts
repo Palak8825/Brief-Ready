@@ -149,6 +149,7 @@ describe("brief screen", () => {
     for (const s of ["Project brief · Draft 01 · Editable", "Website for bakery", "Confirmed deliverables", "To be confirmed", "Out of scope", "Added by you", "Client message · Ready to copy", "Saved in this browser"]) {
       expect(text).toContain(s);
     }
+    expect(text).toContain("This is what you send or keep: confirmed items, open questions, and your edits, marked as yours.");
     expect(text).toContain("Hi! A few quick questions before we start:");
     expect(text).toMatch(/\d more questions are unticked on the Review tab\./);
     for (const re of INTERNAL) expect(text).not.toMatch(re);
@@ -365,6 +366,26 @@ describe("client reply (2E)", () => {
     expect(classes).not.toContain("flex-wrap"); // wrapping only from sm up
     // Children in order: label, quote + source, status.
     expect(textOf(row![2]).trim()).toBe("LAUNCH DATE “15 January works for us” R1 Rejected · the brief is unchanged");
+  });
+
+  it("next-step states: an empty reply box invites the reply; once every update is handled, it points to the Brief tab", async () => {
+    const empty = review(bakery(), EMPTY_REPLIES);
+    expect(empty).toContain("Sent your questions? When the client answers, paste the reply here. Nothing changes in the brief until you accept each one.");
+    expect(empty).not.toContain("All updates reviewed.");
+
+    const { a, state } = await matched("15 January works for us.", [{ questionId: "launch_date", sentenceId: "R1", quote: "15 January works for us" }]);
+    const pending = review(a, state);
+    expect(pending).not.toContain("Sent your questions?");
+    expect(pending).not.toContain("All updates reviewed.");
+
+    const handled = applyReplyAction(state, a, { type: "accept", id: "P1" });
+    const effective = withReplies(a, handled);
+    const html = renderToStaticMarkup(createElement(ReviewScreen, {
+      result: effective, doc: buildBriefDoc(effective, EMPTY_EDITS), dispatch: () => {},
+      reply: { replies: handled, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {}, onOpenBrief: () => {} },
+    }));
+    expect(textOf(html)).toContain("All updates reviewed. Open the Brief tab to copy the final brief →");
+    expect(html).toMatch(/<button[^>]*>Open the Brief tab to copy the final brief/);
   });
 
   it("counts waiting updates in the singular and the plural", async () => {

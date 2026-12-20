@@ -346,7 +346,7 @@ describe("evidence", () => {
       throw new ModelCallError("quota", 429);
     });
     const error = await matchReply("15 January.", q, quota, "m").catch((e: unknown) => e);
-    expect(toPublicError(error)).toMatchObject({ status: 429, message: "AI quota reached, try again shortly" });
+    expect(toPublicError(error)).toMatchObject({ status: 429, message: "Free AI quota reached for this minute. Try again in about a minute." });
   });
 
   it("makes exactly one model call per reply", async () => {

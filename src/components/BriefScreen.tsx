@@ -133,116 +133,58 @@ export function BriefScreen({
   const edit = (line: DocLine) => (text: string) => dispatch({ type: "editLine", id: line.id, text });
 
   return (
-    <div className="flex flex-col gap-8 min-[1100px]:flex-row min-[1100px]:items-start">
-      <article className="flex min-w-0 flex-1 flex-col gap-9 rounded-[14px] border border-line bg-white px-5 py-7 sm:px-[52px] sm:py-11">
-        <header className="flex flex-col gap-3 border-b-2 border-ink pb-6">
-          <p className={`${monoLabel} text-muted`}>Project brief · Draft 01 · Editable</p>
-          {title ? (
-            <EditableText
-              as="h1"
-              value={title.text}
-              label="Edit the project name"
-              onSave={edit(title)}
-              className="font-display text-[30px] leading-tight font-extrabold tracking-[-0.02em] text-ink sm:text-[38px]"
-            />
-          ) : (
-            <h1 className="font-display text-[30px] leading-tight font-extrabold text-ink sm:text-[38px]">Untitled project</h1>
-          )}
-          {title && <WasLine line={title} result={result} />}
-          {moreOverview.map((l) => (
-            <p key={l.id} className="text-body">
-              {l.text} <Sources line={l} />
-            </p>
-          ))}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-[15px] text-body">
-              From the client’s message · Addressed {result.coverage.num}/{result.coverage.den} · Settled{" "}
-              {result.resolution.num}/{result.resolution.den}
-            </p>
-            <CopyButton label="Copy brief" getText={() => copyText(doc, result)} />
-          </div>
-        </header>
+    <div className="flex flex-col gap-4">
+      <p data-tour="brief" className="text-[15px] text-body">
+        This is what you send or keep: confirmed items, open questions, and your edits, marked as yours.
+      </p>
+      <div className="flex flex-col gap-8 min-[1100px]:flex-row min-[1100px]:items-start">
+        <article className="flex min-w-0 flex-1 flex-col gap-9 rounded-[14px] border border-line bg-white px-5 py-7 sm:px-[52px] sm:py-11">
+          <header className="flex flex-col gap-3 border-b-2 border-ink pb-6">
+            <p className={`${monoLabel} text-muted`}>Project brief · Draft 01 · Editable</p>
+            {title ? (
+              <EditableText
+                as="h1"
+                value={title.text}
+                label="Edit the project name"
+                onSave={edit(title)}
+                className="font-display text-[30px] leading-tight font-extrabold tracking-[-0.02em] text-ink sm:text-[38px]"
+              />
+            ) : (
+              <h1 className="font-display text-[30px] leading-tight font-extrabold text-ink sm:text-[38px]">Untitled project</h1>
+            )}
+            {title && <WasLine line={title} result={result} />}
+            {moreOverview.map((l) => (
+              <p key={l.id} className="text-body">
+                {l.text} <Sources line={l} />
+              </p>
+            ))}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-[15px] text-body">
+                From the client’s message · Addressed {result.coverage.num}/{result.coverage.den} · Settled{" "}
+                {result.resolution.num}/{result.resolution.den}
+              </p>
+              <CopyButton label="Copy brief" getText={() => copyText(doc, result)} />
+            </div>
+          </header>
 
-        <Section
-          title="Confirmed deliverables"
-          colour="text-ok-fg"
-          helper="Stated in the client’s message, not yet signed off. Tick each one when it’s delivered."
-        >
-          {deliverables.length === 0 ? (
-            <Empty>Nothing is confirmed yet. Send the questions first.</Empty>
-          ) : (
-            <ul>
-              {deliverables.map((line) => (
-                <li key={line.id} className={rowClass}>
-                  <DoneBox line={line} dispatch={dispatch} />
-                  <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
-                    <EditableText
-                      value={line.text}
-                      label={`Edit: ${line.text}`}
-                      onSave={edit(line)}
-                      className={`text-[17px] ${line.checked ? "text-muted line-through" : "text-ink"}`}
-                    />
-                    <WasLine line={line} result={result} />
-                    <p className="text-sm text-muted">
-                      {line.detail} <Sources line={line} />
-                    </p>
-                  </div>
-                  <HideButton line={line} dispatch={dispatch} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
-
-        <Section title="To be confirmed" colour="text-unclear-fg">
-          {tbc.length === 0 ? (
-            <Empty>Nothing left to confirm.</Empty>
-          ) : (
-            <ul>
-              {tbc.map((line) => {
-                const missing = result.checklist.find((r) => `tbc:${r.decision}` === line.id)?.state === "Missing";
-                const reason = openReason(line, result);
-                return (
-                  <li key={line.id} className={rowClass}>
-                    <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
-                      <span className="flex flex-wrap items-baseline gap-x-1">
-                        <EditableText
-                          value={shownText(line, result)}
-                          label={`Edit: ${shownText(line, result)}`}
-                          onSave={edit(line)}
-                          className="text-[17px] font-medium text-ink"
-                        />
-                      </span>
-                      <p className="text-sm text-muted">
-                        {reason} <Sources line={line} />
-                      </p>
-                      <WasLine line={line} result={result} />
-                    </div>
-                    <span className="flex items-center gap-1 pt-2">
-                      <Pill tone={missing ? "missing" : "unclear"}>To be confirmed</Pill>
-                      <HideButton line={line} dispatch={dispatch} />
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </Section>
-
-        <div className="grid gap-9 lg:grid-cols-2">
-          <Section title="Out of scope" colour="text-out-fg">
-            {outOfScope.length === 0 ? (
-              <Empty>Nothing was ruled out.</Empty>
+          <Section
+            title="Confirmed deliverables"
+            colour="text-ok-fg"
+            helper="Stated in the client’s message, not yet signed off. Tick each one when it’s delivered."
+          >
+            {deliverables.length === 0 ? (
+              <Empty>Nothing is confirmed yet. Send the questions first.</Empty>
             ) : (
               <ul>
-                {outOfScope.map((line) => (
+                {deliverables.map((line) => (
                   <li key={line.id} className={rowClass}>
-                    <div className="flex min-w-0 flex-1 basis-40 flex-col gap-0.5">
+                    <DoneBox line={line} dispatch={dispatch} />
+                    <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
                       <EditableText
                         value={line.text}
                         label={`Edit: ${line.text}`}
                         onSave={edit(line)}
-                        className="text-[17px] text-out-fg line-through decoration-rust"
+                        className={`text-[17px] ${line.checked ? "text-muted line-through" : "text-ink"}`}
                       />
                       <WasLine line={line} result={result} />
                       <p className="text-sm text-muted">
@@ -256,104 +198,167 @@ export function BriefScreen({
             )}
           </Section>
 
-          <Section title="Added by you" colour="text-teal" helper="Never shown as client-confirmed.">
-            {added.length > 0 && (
+          <Section title="To be confirmed" colour="text-unclear-fg">
+            {tbc.length === 0 ? (
+              <Empty>Nothing left to confirm.</Empty>
+            ) : (
               <ul>
-                {added.map((line) => (
-                  <li key={line.id} className={rowClass}>
-                    <DoneBox line={line} dispatch={dispatch} />
-                    <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
-                      <EditableText
-                        value={line.text}
-                        label={`Edit: ${line.text}`}
-                        onSave={edit(line)}
-                        className={`text-[17px] ${line.checked ? "text-muted line-through" : "text-ink"}`}
-                      />
-                      <span>
-                        <Pill tone="added">Added by you</Pill>
+                {tbc.map((line) => {
+                  const missing = result.checklist.find((r) => `tbc:${r.decision}` === line.id)?.state === "Missing";
+                  const reason = openReason(line, result);
+                  return (
+                    <li key={line.id} className={rowClass}>
+                      <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
+                        <span className="flex flex-wrap items-baseline gap-x-1">
+                          <EditableText
+                            value={shownText(line, result)}
+                            label={`Edit: ${shownText(line, result)}`}
+                            onSave={edit(line)}
+                            className="text-[17px] font-medium text-ink"
+                          />
+                        </span>
+                        <p className="text-sm text-muted">
+                          {reason} <Sources line={line} />
+                        </p>
+                        <WasLine line={line} result={result} />
+                      </div>
+                      <span className="flex items-center gap-1 pt-2">
+                        <Pill tone={missing ? "missing" : "unclear"}>To be confirmed</Pill>
+                        <HideButton line={line} dispatch={dispatch} />
                       </span>
-                    </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Section>
+
+          <div className="grid gap-9 lg:grid-cols-2">
+            <Section title="Out of scope" colour="text-out-fg">
+              {outOfScope.length === 0 ? (
+                <Empty>Nothing was ruled out.</Empty>
+              ) : (
+                <ul>
+                  {outOfScope.map((line) => (
+                    <li key={line.id} className={rowClass}>
+                      <div className="flex min-w-0 flex-1 basis-40 flex-col gap-0.5">
+                        <EditableText
+                          value={line.text}
+                          label={`Edit: ${line.text}`}
+                          onSave={edit(line)}
+                          className="text-[17px] text-out-fg line-through decoration-rust"
+                        />
+                        <WasLine line={line} result={result} />
+                        <p className="text-sm text-muted">
+                          {line.detail} <Sources line={line} />
+                        </p>
+                      </div>
+                      <HideButton line={line} dispatch={dispatch} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+
+            <Section title="Added by you" colour="text-teal" helper="Never shown as client-confirmed.">
+              {added.length > 0 && (
+                <ul>
+                  {added.map((line) => (
+                    <li key={line.id} className={rowClass}>
+                      <DoneBox line={line} dispatch={dispatch} />
+                      <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
+                        <EditableText
+                          value={line.text}
+                          label={`Edit: ${line.text}`}
+                          onSave={edit(line)}
+                          className={`text-[17px] ${line.checked ? "text-muted line-through" : "text-ink"}`}
+                        />
+                        <span>
+                          <Pill tone="added">Added by you</Pill>
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className={btnMuted}
+                        aria-label={`Delete: ${line.text}`}
+                        onClick={() => dispatch({ type: "deleteLine", id: line.id })}
+                      >
+                        Delete
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <AddForm label="Add item" button="Add" onAdd={(text) => dispatch({ type: "addLine", text })} />
+            </Section>
+          </div>
+
+          {hidden.length > 0 && (
+            <Section title="Hidden by you" colour="text-muted" helper="Left out of the copied brief.">
+              <ul>
+                {hidden.map((line) => (
+                  <li key={line.id} className={`${rowClass} items-center`}>
+                    <span className="min-w-0 flex-1 text-muted line-through">
+                      {line.section === "tbc" ? shownText(line, result) : line.text}
+                    </span>
                     <button
                       type="button"
-                      className={btnMuted}
-                      aria-label={`Delete: ${line.text}`}
-                      onClick={() => dispatch({ type: "deleteLine", id: line.id })}
+                      className={btnQuiet}
+                      aria-label={`Restore: ${line.text}`}
+                      onClick={() => dispatch({ type: "restoreLine", id: line.id })}
                     >
-                      Delete
+                      Restore
                     </button>
                   </li>
                 ))}
               </ul>
-            )}
-            <AddForm label="Add item" button="Add" onAdd={(text) => dispatch({ type: "addLine", text })} />
-          </Section>
-        </div>
-
-        {hidden.length > 0 && (
-          <Section title="Hidden by you" colour="text-muted" helper="Left out of the copied brief.">
-            <ul>
-              {hidden.map((line) => (
-                <li key={line.id} className={`${rowClass} items-center`}>
-                  <span className="min-w-0 flex-1 text-muted line-through">
-                    {line.section === "tbc" ? shownText(line, result) : line.text}
-                  </span>
-                  <button
-                    type="button"
-                    className={btnQuiet}
-                    aria-label={`Restore: ${line.text}`}
-                    onClick={() => dispatch({ type: "restoreLine", id: line.id })}
-                  >
-                    Restore
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Section>
-        )}
-      </article>
-
-      <aside className="flex min-w-0 flex-col gap-4 min-[1100px]:sticky min-[1100px]:top-4 min-[1100px]:w-[340px] min-[1100px]:shrink-0">
-        <section aria-labelledby="message-heading" className="flex flex-col gap-4 rounded-xl border border-line bg-white p-5">
-          <h2 id="message-heading" className={`${monoLabel} text-teal`}>
-            Client message · Ready to copy
-          </h2>
-          {included === 0 ? (
-            <p className="text-body">No questions are ticked. Tick some on the Review tab.</p>
-          ) : (
-            <p className="rounded-lg bg-field p-4 text-[15px] leading-relaxed whitespace-pre-wrap text-ink">{clientMessage(doc)}</p>
+            </Section>
           )}
-          {unticked > 0 && (
-            <p className="text-sm text-muted">
-              {unticked === 1 ? "1 more question is" : `${unticked} more questions are`} unticked on the Review tab.
-            </p>
-          )}
-          <CopyButton primary label="Copy client message" getText={() => clientMessage(doc)} />
-        </section>
-        {onMatchReply && (
-          <section aria-labelledby="reply-card-heading" className="flex flex-col gap-2 rounded-xl border border-line bg-white px-5 py-4">
-            <h2 id="reply-card-heading" className="font-display font-bold text-ink">
-              Client replied?
+        </article>
+
+        <aside className="flex min-w-0 flex-col gap-4 min-[1100px]:sticky min-[1100px]:top-4 min-[1100px]:w-[340px] min-[1100px]:shrink-0">
+          <section aria-labelledby="message-heading" className="flex flex-col gap-4 rounded-xl border border-line bg-white p-5">
+            <h2 id="message-heading" className={`${monoLabel} text-teal`}>
+              Client message · Ready to copy
             </h2>
-            <p className="text-sm text-body">
-              Match the reply against the open questions. You accept or reject each proposed update on the Review tab.
-            </p>
-            {pendingReplies > 0 && (
-              <p className="text-sm font-medium text-unclear-fg">
-                {pendingReplies === 1 ? "1 proposed update is" : `${pendingReplies} proposed updates are`} waiting for you.
+            {included === 0 ? (
+              <p className="text-body">No questions are ticked. Tick some on the Review tab.</p>
+            ) : (
+              <p className="rounded-lg bg-field p-4 text-[15px] leading-relaxed whitespace-pre-wrap text-ink">{clientMessage(doc)}</p>
+            )}
+            {unticked > 0 && (
+              <p className="text-sm text-muted">
+                {unticked === 1 ? "1 more question is" : `${unticked} more questions are`} unticked on the Review tab.
               </p>
             )}
-            <button type="button" className={`${btnSecondary} self-start`} onClick={onMatchReply}>
-              Match client reply
-            </button>
+            <CopyButton primary label="Copy client message" getText={() => clientMessage(doc)} />
           </section>
-        )}
-        <section aria-labelledby="saved-heading" className="flex flex-col gap-1 rounded-xl border border-line px-5 py-4">
-          <h2 id="saved-heading" className="font-display font-bold text-ink">
-            Saved in this browser
-          </h2>
-          <p className="text-sm text-body">Your edits and matched replies save automatically. New request clears the request, brief, replies and edits.</p>
-        </section>
-      </aside>
+          {onMatchReply && (
+            <section aria-labelledby="reply-card-heading" className="flex flex-col gap-2 rounded-xl border border-line bg-white px-5 py-4">
+              <h2 id="reply-card-heading" className="font-display font-bold text-ink">
+                Client replied?
+              </h2>
+              <p className="text-sm text-body">
+                Match the reply against the open questions. You accept or reject each proposed update on the Review tab.
+              </p>
+              {pendingReplies > 0 && (
+                <p className="text-sm font-medium text-unclear-fg">
+                  {pendingReplies === 1 ? "1 proposed update is" : `${pendingReplies} proposed updates are`} waiting for you.
+                </p>
+              )}
+              <button type="button" className={`${btnSecondary} self-start`} onClick={onMatchReply}>
+                Match client reply
+              </button>
+            </section>
+          )}
+          <section aria-labelledby="saved-heading" className="flex flex-col gap-1 rounded-xl border border-line px-5 py-4">
+            <h2 id="saved-heading" className="font-display font-bold text-ink">
+              Saved in this browser
+            </h2>
+            <p className="text-sm text-body">Your edits and matched replies save automatically. New request clears the request, brief, replies and edits.</p>
+          </section>
+        </aside>
+      </div>
     </div>
   );
 }

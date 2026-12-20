@@ -95,7 +95,7 @@ describe("toPublicError", () => {
   it("maps model errors to user-safe messages", () => {
     expect(toPublicError(new ModelCallError("quota", 429))).toMatchObject({
       status: 429,
-      message: "AI quota reached, try again shortly",
+      message: "Free AI quota reached for this minute. Try again in about a minute.",
     });
     expect(toPublicError(new ModelCallError("timeout"))).toMatchObject({
       status: 504,
