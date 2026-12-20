@@ -379,7 +379,7 @@ describe("F4: standalone fulfilment", () => {
     expect(b.items[0]).toMatchObject({ decision: "other", status: "Confirmed" });
     expect(b.items[0].fulfilment).toBeUndefined();
     expect(b.checklist.map((r) => r.decision)).not.toContain("online_ordering");
-    expect(stateOf(b, "delivery_area")).toBe("Dormant");
+    expect(stateOf(b, "delivery_area")).toBeUndefined(); // hidden: ordering never mentioned (B3)
     expect(stateOf(b, "other")).toBe("Settled");
   });
 

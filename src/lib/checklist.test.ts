@@ -28,12 +28,9 @@ function states(items: BriefItem[]) {
 }
 
 describe("buildChecklist", () => {
-  it("with no items: the five core decisions are Missing (done criteria is not one), ordering children Dormant", () => {
+  it("with no items: only the five core decisions, Missing; conditional decisions hidden, not even 'Not needed yet'", () => {
     const { rows, coverage, resolution } = buildChecklist([]);
     expect(Object.fromEntries(rows.map((r) => [r.decision, r.state]))).toEqual({
-      order_handling: "Dormant",
-      payment: "Dormant",
-      delivery_area: "Dormant",
       pages: "Missing",
       visual_style: "Missing",
       launch_date: "Missing",
@@ -53,6 +50,11 @@ describe("buildChecklist", () => {
     const s = states([item("online_ordering", "Unclear", "maybe online orders")]);
     expect(s).toMatchObject({ online_ordering: "Unclear", order_handling: "Missing", payment: "Missing" });
     expect(s).not.toHaveProperty("fulfilment");
+  });
+
+  it("conditional decisions show as Dormant only once their parent (ordering) is mentioned", () => {
+    expect(states([item("pages", "Confirmed", "gallery and about pages")])).not.toHaveProperty("delivery_area");
+    expect(states([item("online_ordering", "Confirmed", "order cakes online for pickup")])).toMatchObject({ delivery_area: "Dormant" });
   });
 
   it("an OutOfScope-only online_ordering does not activate the children", () => {
