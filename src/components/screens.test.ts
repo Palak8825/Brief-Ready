@@ -218,16 +218,35 @@ describe("client reply (2E)", () => {
     expect(text).toContain("Nothing changes in the brief until you accept each one.");
   });
 
-  it("shows the reply box with a character count when open", () => {
+  it("shows the reply box straight away: 3 rows, placeholder, then a disabled Match client reply button", () => {
     const html = renderToStaticMarkup(
       createElement(ReviewScreen, {
         result: bakery(), doc: buildBriefDoc(bakery(), EMPTY_EDITS), dispatch: () => {},
-        reply: { replies: EMPTY_REPLIES, replyOpen: true, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
+        reply: { replies: EMPTY_REPLIES, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
       }),
     );
-    expect(html).toContain('id="reply"');
+    const box = html.match(/<textarea[^>]*>/)?.[0] ?? "";
+    expect(box).toContain('id="reply"');
+    expect(box).toContain('rows="3"');
+    expect(box).toContain('placeholder="Paste the client’s reply here…"');
+    const button = html.match(/<button[^>]*>Match client reply/)?.[0] ?? "";
+    expect(button).toContain("disabled");
+    expect(html.indexOf("<textarea")).toBeLessThan(html.indexOf(button));
     expect(textOf(html)).toContain("0 / 4000");
-    expect(textOf(html)).toContain("Cancel");
+    expect(textOf(html)).not.toContain("Cancel");
+    // Only one way in: no separate button that reveals the box.
+    expect(html.match(/Match client reply/g)).toHaveLength(1);
+  });
+
+  it("keeps the reply box after a reply was matched, above the proposed updates", async () => {
+    const { a, state } = await matched("15 January works for us.", [{ questionId: "launch_date", sentenceId: "R1", quote: "15 January works for us", label: "Launch on 15 January" }]);
+    const effective = withReplies(a, state);
+    const html = renderToStaticMarkup(createElement(ReviewScreen, {
+      result: effective, doc: buildBriefDoc(effective, EMPTY_EDITS), dispatch: () => {},
+      reply: { replies: state, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
+    }));
+    expect(html).toContain('id="reply"');
+    expect(html.indexOf('id="reply"')).toBeLessThan(html.indexOf("Proposed updates from reply 1"));
   });
 
   it("shows a clear proposal with question, quote, status, Before → After, Accept and Reject", async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SourceButton } from "@/components/SourceHighlight";
 import { btnPrimary, btnSecondary, monoLabel, Pill, type Tone } from "@/components/ui";
 import { decisionName, formatIsoDate, primaryReason, reasonLabel, reasonLabels } from "@/lib/copy";
@@ -211,21 +211,23 @@ function ProposalCard({
 export function ReplyMatcher({
   effective,
   replies,
-  open,
-  onOpenChange,
+  focusRequested,
+  onFocusHandled,
   onMatch,
   onAction,
 }: {
   effective: AnalyzeResponse;
   replies: ReplyState;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  /** Set by "Match client reply" on the Brief tab: move to the reply box. */
+  focusRequested: boolean;
+  onFocusHandled: () => void;
   onMatch: (reply: string) => Promise<void>;
   onAction: (action: ReplyAction) => void;
 }) {
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
   const length = text.trim().length;
   const canMatch = !loading && length >= MIN_REPLY_CHARS && text.length <= MAX_REPLY_CHARS;
   const pending = replies.proposals.filter((p) => p.state === "pending").length;
@@ -234,24 +236,24 @@ export function ReplyMatcher({
   const earlier = replies.proposals.filter((p) => p.round !== last?.round);
   const questionText = (id: string) => effective.questions.find((q) => q.id === id)?.text ?? id;
 
+  useEffect(() => {
+    if (!focusRequested) return;
+    box.current?.scrollIntoView({ block: "center" });
+    box.current?.focus();
+    onFocusHandled();
+  }, [focusRequested, onFocusHandled]);
+
   async function match() {
     setLoading(true);
     setError(null);
     try {
       await onMatch(text);
       setText("");
-      onOpenChange(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong, try again");
     } finally {
       setLoading(false);
     }
-  }
-
-  function cancel() {
-    setText("");
-    setError(null);
-    onOpenChange(false);
   }
 
   return (
@@ -272,61 +274,50 @@ export function ReplyMatcher({
             </p>
           )}
         </div>
-        {!open && (
-          <button type="button" className={btnSecondary} onClick={() => onOpenChange(true)}>
-            Match client reply
-          </button>
-        )}
       </div>
 
-      {open && (
-        <div className="flex flex-col gap-3">
-          <label htmlFor="reply" className="sr-only">
-            The client’s reply
-          </label>
-          <textarea
-            id="reply"
-            autoFocus
-            className="min-h-40 w-full resize-y rounded-lg border border-line-strong bg-field p-4 text-[16px] leading-relaxed text-ink placeholder:text-missing disabled:opacity-60"
-            value={text}
-            maxLength={MAX_REPLY_CHARS}
-            disabled={loading}
-            aria-describedby="reply-count"
-            placeholder="Paste the client’s reply here…"
-            onChange={(e) => setText(e.target.value)}
-          />
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p id="reply-count" className="font-mono text-[13px] text-muted">
-              {text.length} / {MAX_REPLY_CHARS}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className={btnSecondary} onClick={cancel} disabled={loading}>
-                Cancel
-              </button>
-              <button type="button" className={btnPrimary} onClick={match} disabled={!canMatch}>
-                Match reply <span aria-hidden>→</span>
-              </button>
-            </div>
-          </div>
-          {loading && (
-            <p role="status" className="flex items-center gap-3 text-body">
-              <span aria-hidden className="size-2.5 animate-pulse rounded-full bg-teal" />
-              Matching the reply to the open questions…
-            </p>
-          )}
-          {error && (
-            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-out-line bg-out-card px-4 py-3 text-out-fg">
-              <span>{error}</span>
-              <button type="button" className={`${btnSecondary} min-h-11`} onClick={match} disabled={!canMatch}>
-                Retry
-              </button>
-            </div>
-          )}
-          <p className="text-sm text-muted">
-            The reply is sent to Google Gemini, like the original request. Don’t paste confidential details.
+      <div className="flex flex-col gap-3">
+        <label htmlFor="reply" className="sr-only">
+          The client’s reply
+        </label>
+        <textarea
+          id="reply"
+          ref={box}
+          rows={3}
+          className="w-full resize-y rounded-lg border border-line-strong bg-field p-4 text-[16px] leading-relaxed text-ink placeholder:text-missing disabled:opacity-60"
+          value={text}
+          maxLength={MAX_REPLY_CHARS}
+          disabled={loading}
+          aria-describedby="reply-count"
+          placeholder="Paste the client’s reply here…"
+          onChange={(e) => setText(e.target.value)}
+        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button type="button" className={btnPrimary} onClick={match} disabled={!canMatch}>
+            Match client reply <span aria-hidden>→</span>
+          </button>
+          <p id="reply-count" className="font-mono text-[13px] text-muted">
+            {text.length} / {MAX_REPLY_CHARS}
           </p>
         </div>
-      )}
+        {loading && (
+          <p role="status" className="flex items-center gap-3 text-body">
+            <span aria-hidden className="size-2.5 animate-pulse rounded-full bg-teal" />
+            Matching the reply to the open questions…
+          </p>
+        )}
+        {error && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-out-line bg-out-card px-4 py-3 text-out-fg">
+            <span>{error}</span>
+            <button type="button" className={`${btnSecondary} min-h-11`} onClick={match} disabled={!canMatch}>
+              Retry
+            </button>
+          </div>
+        )}
+        <p className="text-sm text-muted">
+          The reply is sent to Google Gemini, like the original request. Don’t paste confidential details.
+        </p>
+      </div>
 
       {last && (
         <div className="flex flex-col gap-4 border-t border-line-soft pt-4">

@@ -444,6 +444,7 @@ function Score({ value, caption, tip, tone }: { value: string; caption: string; 
 
 export interface ReplyProps {
   replies: ReplyState;
+  /** "Match client reply" was pressed on the Brief tab: focus the reply box. */
   replyOpen: boolean;
   onReplyOpenChange: (open: boolean) => void;
   onMatchReply: (reply: string) => Promise<void>;
@@ -512,8 +513,8 @@ export function ReviewScreen({
           <ReplyMatcher
             effective={result}
             replies={reply.replies}
-            open={reply.replyOpen}
-            onOpenChange={reply.onReplyOpenChange}
+            focusRequested={reply.replyOpen}
+            onFocusHandled={() => reply.onReplyOpenChange(false)}
             onMatch={reply.onMatchReply}
             onAction={reply.onReplyAction}
           />
