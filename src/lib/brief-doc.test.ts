@@ -1,0 +1,162 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { analyzeRequest } from "./analyze";
+import {
+  applyEdit,
+  briefToMarkdown,
+  buildBriefDoc,
+  clientMessage,
+  EMPTY_EDITS,
+  type BriefEdits,
+  type EditAction,
+} from "./brief-doc";
+import type { AnalyzeResponse } from "./types";
+
+const BAKERY =
+  "We need a modern website for our bakery ASAP. Customers should be able to order cakes online for pickup. " +
+  "Maybe a blog later. We don't want online payments, we'll take cash at the counter.";
+
+const MODEL_OUTPUT = {
+  candidates: [
+    { label: "Website for bakery", decision: "project", modality: "required", sentenceId: "S1", quote: "We need a modern website for our bakery" },
+    { label: "Online cake ordering for pickup", decision: "online_ordering", modality: "required", sentenceId: "S2", quote: "Customers should be able to order cakes online for pickup" },
+    { label: "Blog", decision: "blog", modality: "tentative", sentenceId: "S3", quote: "Maybe a blog later" },
+    { label: "Online payments", decision: "payment", modality: "excluded", sentenceId: "S4", quote: "We don't want online payments" },
+    { label: "Cash payment at the counter", decision: "payment", modality: "required", sentenceId: "S4", quote: "we'll take cash at the counter" },
+  ],
+  vagueTerms: [
+    { term: "modern", sentenceId: "S1" },
+    { term: "ASAP", sentenceId: "S1" },
+  ],
+};
+
+let analysis: AnalyzeResponse;
+beforeAll(async () => {
+  analysis = await analyzeRequest(BAKERY, async () => JSON.stringify(MODEL_OUTPUT), "test-model", new Date(2026, 11, 20));
+});
+
+function run(...actions: EditAction[]): { edits: BriefEdits; doc: ReturnType<typeof buildBriefDoc> } {
+  let edits = EMPTY_EDITS;
+  for (const action of actions) edits = applyEdit(edits, buildBriefDoc(analysis, edits), action);
+  return { edits, doc: buildBriefDoc(analysis, edits) };
+}
+
+const section = (doc: ReturnType<typeof buildBriefDoc>, s: string) =>
+  doc.lines.filter((l) => l.section === s).map((l) => [l.text, l.detail, l.sources]);
+
+describe("buildBriefDoc", () => {
+  it("builds the sections from the analysis", () => {
+    const { doc } = run();
+    expect(section(doc, "overview")).toEqual([["Website for bakery", '"We need a modern website for our bakery"', ["S1"]]]);
+    expect(section(doc, "deliverables")).toEqual([
+      ["Online cake ordering for pickup", '"Customers should be able to order cakes online for pickup"', ["S2"]],
+      ["Cash payment at the counter", '"we\'ll take cash at the counter"', ["S4"]],
+    ]);
+    expect(section(doc, "tbc")).toEqual([
+      ["Order handling", "not mentioned", []],
+      ["Pages", "not mentioned", []],
+      ["Visual style", 'vague: "modern"', ["S1"]],
+      ["Launch date", 'vague: "ASAP"', ["S1"]],
+      ["Content owner", "not mentioned", []],
+      ["Domain and hosting", "not mentioned", []],
+      ["Done criteria", "not mentioned", []],
+      ["Blog", "tentative wording", ["S3"]],
+    ]);
+    expect(section(doc, "outOfScope")).toEqual([["Online payments", '"We don\'t want online payments"', ["S4"]]]);
+    expect(section(doc, "added")).toEqual([]);
+    expect(doc.questions).toHaveLength(8);
+  });
+});
+
+describe("editing keeps provenance", () => {
+  it("editing a client line keeps its source and marks it edited; editing back clears the tag", () => {
+    const { doc } = run({ type: "editLine", id: "item:I2", text: "Online cake orders (pickup only)" });
+    const line = doc.lines.find((l) => l.id === "item:I2")!;
+    expect(line).toMatchObject({ text: "Online cake orders (pickup only)", sources: ["S2"], edited: true, userAdded: false });
+
+    const back = run(
+      { type: "editLine", id: "item:I2", text: "changed" },
+      { type: "editLine", id: "item:I2", text: "Online cake ordering for pickup" },
+    );
+    expect(back.doc.lines.find((l) => l.id === "item:I2")?.edited).toBe(false);
+    expect(back.edits.text).toEqual({});
+  });
+
+  it("toggles deliverables", () => {
+    const { doc } = run({ type: "toggleLine", id: "item:I2" });
+    expect(doc.lines.find((l) => l.id === "item:I2")?.checked).toBe(true);
+    expect(run({ type: "toggleLine", id: "item:I2" }, { type: "toggleLine", id: "item:I2" }).doc.lines[1].checked).toBe(false);
+  });
+
+  it("added items go under Added by you, never into deliverables, and leave coverage alone", () => {
+    const { doc } = run({ type: "addLine", text: "Instagram feed" });
+    const added = doc.lines.filter((l) => l.section === "added");
+    expect(added).toMatchObject([{ id: "user:U1", text: "Instagram feed", userAdded: true, sources: [], originalText: null }]);
+    expect(doc.lines.filter((l) => l.section === "deliverables").map((l) => l.text)).not.toContain("Instagram feed");
+    expect(analysis.coverage).toEqual({ num: 5, den: 10 });
+  });
+
+  it("user lines can be edited, toggled and deleted", () => {
+    const { doc } = run(
+      { type: "addLine", text: "Instagram feed" },
+      { type: "editLine", id: "user:U1", text: "Instagram feed on home page" },
+      { type: "toggleLine", id: "user:U1" },
+    );
+    expect(doc.lines.find((l) => l.id === "user:U1")).toMatchObject({ text: "Instagram feed on home page", checked: true });
+    const deleted = run({ type: "addLine", text: "x" }, { type: "deleteLine", id: "user:U1" });
+    expect(deleted.doc.lines.some((l) => l.userAdded)).toBe(false);
+  });
+
+  it("client lines are hidden, not deleted, and can be restored", () => {
+    const hidden = run({ type: "hideLine", id: "item:I4" }, { type: "deleteLine", id: "item:I4" });
+    expect(hidden.doc.lines.find((l) => l.id === "item:I4")).toMatchObject({ hidden: true });
+    const restored = run({ type: "hideLine", id: "item:I4" }, { type: "restoreLine", id: "item:I4" });
+    expect(restored.doc.lines.find((l) => l.id === "item:I4")?.hidden).toBe(false);
+  });
+
+  it("questions can be edited, removed and added", () => {
+    const { doc } = run(
+      { type: "editQuestion", id: "Q1", text: "Is there a launch event we should hit?" },
+      { type: "removeQuestion", id: "Q8" },
+      { type: "addQuestion", text: "Do you have a logo?" },
+    );
+    expect(doc.questions[0]).toMatchObject({ text: "Is there a launch event we should hit?", edited: true, priority: "High" });
+    expect(doc.questions.map((q) => q.id)).not.toContain("Q8");
+    expect(doc.questions.at(-1)).toMatchObject({ text: "Do you have a logo?", userAdded: true, priority: null });
+  });
+});
+
+describe("copy", () => {
+  it("brief markdown has headings, source refs and tags, and leaves hidden lines out", () => {
+    const { doc } = run(
+      { type: "editLine", id: "item:I2", text: "Online cake orders" },
+      { type: "toggleLine", id: "item:I5" },
+      { type: "hideLine", id: "item:I4" },
+      { type: "addLine", text: "Instagram feed" },
+    );
+    const md = briefToMarkdown(doc);
+    expect(md).toContain("# Project brief\n\n## Project overview\n- Website for bakery");
+    expect(md).toContain('- [ ] Online cake orders — "Customers should be able to order cakes online for pickup" (S2) [edited]');
+    expect(md).toContain("- [x] Cash payment at the counter");
+    expect(md).toContain('- Visual style — vague: "modern" (S1) [To be confirmed]');
+    expect(md).toContain("## Out of scope\n- None");
+    expect(md).toContain("## Added by you\n- [ ] Instagram feed [Added by you]");
+    expect(md).toContain('## Client questions\n1. [High] What date does "ASAP" mean for you?');
+  });
+
+  it("lists sentences not used in the brief", () => {
+    const md = briefToMarkdown({ lines: [], questions: [], notUsed: [{ sentenceId: "S2", text: "Add online payments.", note: "check it" }] });
+    expect(md).toContain('## Not used in the brief\n- S2: "Add online payments." — check it');
+  });
+
+  it("client message lists the ranked questions without tags", () => {
+    const { doc } = run({ type: "removeQuestion", id: "Q2" }, { type: "addQuestion", text: "Do you have a logo?" });
+    const msg = clientMessage(doc);
+    expect(msg.split("\n").slice(0, 3)).toEqual([
+      "Hi! A few quick questions before we start:",
+      '1. What date does "ASAP" mean for you?',
+      "2. Which pages should the site have?",
+    ]);
+    expect(msg.split("\n").at(-1)).toBe("8. Do you have a logo?");
+    expect(msg).not.toMatch(/\[(High|Medium|Low|edited|Added by you)\]/);
+  });
+});
