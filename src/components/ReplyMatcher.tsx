@@ -14,6 +14,7 @@ import {
   partsOf,
   partSummary,
   type MatchStatus,
+  NEW_TARGET,
   type Proposal,
   type ReplyAction,
   type ReplyState,
@@ -150,14 +151,16 @@ function ProposalCard({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-mono text-xs font-medium tracking-wide text-muted">
-          {topic.toUpperCase()} · {p.settled ? "ALREADY SETTLED" : p.questionId}
+          {topic.toUpperCase()} · {targetTag(p)}
         </span>
         <Pill tone={STATUS_TONE[p.status]}>{p.status}</Pill>
       </div>
-      <p className="text-[15px] text-body">
-        <span className="text-sm text-muted">Question </span>
-        {p.question}
-      </p>
+      {p.questionId !== NEW_TARGET ? (
+        <p className="text-[15px] text-body">
+          <span className="text-sm text-muted">Question </span>
+          {p.question}
+        </p>
+      ) : null}
       {(p.passages?.length ?? 0) > 1 ? (
         passagesOf(p).map((x, i) => (
           <Evidence
@@ -503,4 +506,12 @@ export function ReplyMatcher({
       </span>
     </section>
   );
+}
+
+/** Where an answer landed: its question, a settled decision, a decision not in the brief yet, or something new. */
+function targetTag(p: Proposal): string {
+  if (p.settled) return "ALREADY SETTLED";
+  if (p.questionId === NEW_TARGET) return "NEW REQUIREMENT";
+  if (p.questionId.startsWith("D:")) return "NOT YET IN BRIEF";
+  return p.questionId;
 }

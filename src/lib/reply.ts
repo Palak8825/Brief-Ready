@@ -1,4 +1,4 @@
-import { buildChecklist, type ChecklistDecision, type ChecklistRow } from "./checklist";
+import { buildChecklist, CHECKLIST_DECISIONS, type ChecklistDecision, type ChecklistRow } from "./checklist";
 import { conditionAndFallback, isDelegatedReason, isUnknownReason, type Span } from "./clause";
 import { decisionName, isHumanLabel } from "./copy";
 import { isFiller } from "./filler";
@@ -42,7 +42,18 @@ export interface MatchQuestion {
    * Sent so a reply that changes it is caught; it is never "unanswered".
    */
   settled?: boolean;
+  /**
+   * A decision with no open question that isn't settled either: dormant or not
+   * yet in the brief ("D:<decision>"), e.g. delivery area before ordering is
+   * mentioned. Never "unanswered".
+   */
+  dormant?: boolean;
+  /** NEW_TARGET: a requirement the brief doesn't cover yet. Never "unanswered". */
+  isNew?: boolean;
 }
+
+/** The match target for requirements the brief doesn't cover yet (reservations, an Instagram link). */
+export const NEW_TARGET = "NEW";
 
 /** A verified match, before it gets an id in the reply state. */
 export interface ProposalDraft {
@@ -491,15 +502,26 @@ export function innerContradictions(decision: ChecklistDecision, passages: reado
  * joined in reply order, parts re-assigned across them, statuses combined
  * (the weakest wins) and contradictions between them flagged.
  */
+/**
+ * Passages about one item form one group: one per question, but new
+ * requirements group by the item they name ("Instagram link" ≠ "Table
+ * reservations"), as the model labels them.
+ */
+function groupKey(d: ProposalDraft): string {
+  if (d.questionId !== NEW_TARGET) return d.questionId;
+  return `${d.questionId}|${d.label.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()}`;
+}
+
 export function groupByQuestion(drafts: readonly ProposalDraft[]): ProposalDraft[] {
   const order: string[] = [];
   const byQuestion = new Map<string, ProposalDraft[]>();
   for (const d of drafts) {
-    if (!byQuestion.has(d.questionId)) {
-      order.push(d.questionId);
-      byQuestion.set(d.questionId, []);
+    const key = groupKey(d);
+    if (!byQuestion.has(key)) {
+      order.push(key);
+      byQuestion.set(key, []);
     }
-    byQuestion.get(d.questionId)!.push(d);
+    byQuestion.get(key)!.push(d);
   }
   return order.map((id) => {
     const list = [...byQuestion.get(id)!].sort((a, b) => a.offsets.start - b.offsets.start);
@@ -883,7 +905,40 @@ function recomputeQuestions(
  * `shownText` gives the wording the client saw, when the freelancer edited it.
  */
 export function matchContext(effective: AnalyzeResponse, shownText: (questionId: string) => string | undefined): MatchQuestion[] {
-  return [...openContext(effective, shownText), ...settledContext(effective)];
+  const open = openContext(effective, shownText);
+  const settled = settledContext(effective);
+  return [...open, ...settled, ...dormantContext(effective, [...open, ...settled]), newContext(effective)];
+}
+
+/** Every other decision in the catalogue (dormant, hidden or open without a question), with its evidence. */
+function dormantContext(effective: AnalyzeResponse, covered: readonly MatchQuestion[]): MatchQuestion[] {
+  const byId = new Map(effective.items.map((i) => [i.id, i]));
+  const seen = new Set(covered.map((q) => q.decision));
+  return CHECKLIST_DECISIONS.filter((d) => d !== "other" && !seen.has(d)).map((decision) => {
+    const row = effective.checklist.find((r) => r.decision === decision);
+    const items = (row?.itemIds ?? []).map((id) => byId.get(id)).filter((i) => i !== undefined);
+    return {
+      id: `D:${decision}`,
+      decision,
+      text: `Not in the brief yet: ${decisionName(decision)}`,
+      state: row?.state ?? "Dormant",
+      evidence: items.map((i) => ({ sentenceId: i.sentenceId, quote: i.quote, status: i.status })),
+      dormant: true,
+    };
+  });
+}
+
+/** Requirements the brief doesn't cover yet; evidence: what it already lists as other features. */
+function newContext(effective: AnalyzeResponse): MatchQuestion {
+  const other = effective.items.filter((i) => i.decision === "other" && i.status !== "Rejected" && i.status !== "Superseded");
+  return {
+    id: NEW_TARGET,
+    decision: "other",
+    text: "Something new the brief doesn't cover yet (a feature, a detail of a page, a link)",
+    state: "Missing",
+    evidence: other.map((i) => ({ sentenceId: i.sentenceId, quote: i.quote, status: i.status })),
+    isNew: true,
+  };
 }
 
 function openContext(effective: AnalyzeResponse, shownText: (questionId: string) => string | undefined): MatchQuestion[] {

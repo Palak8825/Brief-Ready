@@ -10,6 +10,7 @@ import {
   EMPTY_REPLIES,
   findContradictions,
   matchContext,
+  NEW_TARGET,
   partSummary,
   passagesOf,
   paymentMethodQuestion,
@@ -20,7 +21,7 @@ import {
   type ReplyAction,
   type ReplyState,
 } from "./reply";
-import { matchReply, type MatchOutput } from "./reply-match";
+import { formatMatchInput, matchReply, type MatchOutput } from "./reply-match";
 import type { Candidate } from "./schema";
 import { splitSentences } from "./sentences";
 import type { BriefItem } from "./status";
@@ -172,7 +173,7 @@ describe("matching", () => {
   });
 
   it("matches against every open question: unticked and removed ones too, never answered ones", () => {
-    const ids = context(BAKERY).filter((q) => !q.settled).map((q) => q.id);
+    const ids = context(BAKERY).filter((q) => !q.settled && !q.dormant && !q.isNew).map((q) => q.id);
     expect(ids).toEqual(BAKERY.questions.filter((q) => q.decision).map((q) => q.id));
     expect(ids.length).toBeGreaterThan(5); // more than the 5 ticked by default
   });
@@ -188,6 +189,30 @@ describe("matching", () => {
         { sentenceId: "S4", quote: "we'll take cash at the counter", status: "Confirmed" },
       ],
     });
+  });
+
+  it("D1: also sends every other decision (dormant or not in the brief yet) and a NEW entry, none of them 'unanswered'", async () => {
+    const ctx = context(BAKERY);
+    expect(ctx.filter((q) => q.dormant).map((q) => q.id)).toEqual(["D:delivery_area", "D:done_criteria", "D:analytics"]);
+    expect(ctx.find((q) => q.id === "D:delivery_area")).toMatchObject({ state: "Dormant", evidence: [] });
+    expect(ctx.at(-1)).toMatchObject({ id: NEW_TARGET, decision: "other", isNew: true });
+    expect(formatMatchInput(ctx, [])).toContain("D:delivery_area [delivery_area] NOT YET IN BRIEF");
+    const { result } = await run(BAKERY, "15 January works for us.", [m(LAUNCH, "R1", "15 January works for us")]);
+    expect(result.unanswered).not.toContain(NEW_TARGET);
+    expect(result.unanswered.filter((id) => id.startsWith("D:"))).toEqual([]);
+  });
+
+  it("D1: new requirements group by the item they name, never into one proposal", async () => {
+    const reply = "Please add an Instagram link in the footer. Our handle is @sweetcrumbs. We'd also like gift cards.";
+    const { result } = await run(BAKERY, reply, [
+      m(NEW_TARGET, "R1", "Please add an Instagram link in the footer", { label: "Instagram link in the footer" }),
+      m(NEW_TARGET, "R2", "Our handle is @sweetcrumbs", { label: "Instagram link in the footer" }),
+      m(NEW_TARGET, "R3", "We'd also like gift cards", { label: "Gift cards" }),
+    ]);
+    expect(result.proposals.map((p) => [p.label, p.decision, passagesOf(p).map((x) => x.sentenceId)])).toEqual([
+      ["Instagram link in the footer", "other", ["R1", "R2"]],
+      ["Gift cards", "other", ["R3"]],
+    ]);
   });
 
   it("sends the wording the client saw when the freelancer edited a question", () => {

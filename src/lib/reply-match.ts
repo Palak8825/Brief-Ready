@@ -49,6 +49,8 @@ Rules:
 - The questions are the developer's wording, not the client's: never use them as the client's answer.
 - Entries marked SETTLED are decisions the client already settled. Match a passage to one when it changes that decision, or when it agrees with it, repeats it, or says "yes", "that's right" or "fine" about it: that counts as restating it. Otherwise leave it out.
   Example: SETTLED payment, client said earlier "we'll take cash at the counter"; reply "Yes, cash at the counter is fine" -> match that entry, status clear.
+- Entries marked NOT YET IN BRIEF are decisions with no question yet (e.g. delivery area). Match a passage to one only when it says something about that decision.
+- NEW is for a requirement no other entry covers: a new feature, a detail of an existing page, a link. Passages about the same item share the same label; different items get different labels. Online ordering, table reservations and online registration are different features: never match one to another's entry.
 - If the reply answers nothing, return an empty list.`;
 
 export const matchOutputSchema = z.object({
@@ -104,9 +106,10 @@ export function replySentences(reply: string, first = 1): Sentence[] {
 export function formatMatchInput(questions: readonly MatchQuestion[], sentences: readonly Sentence[]): string {
   const qs = questions.map((q) => {
     const earlier = q.evidence.length
-      ? q.evidence.map((e) => `${e.sentenceId} "${e.quote}"`).join("; ")
+      ? q.evidence.map((e) => `${e.sentenceId} "${e.quote}"${e.status === "OutOfScope" ? " (ruled out)" : ""}`).join("; ")
       : "nothing yet";
-    return `${q.id} [${q.decision}]${q.settled ? " SETTLED" : ""} ${q.text}\n   Client said earlier: ${earlier}`;
+    const mark = q.settled ? " SETTLED" : q.dormant ? " NOT YET IN BRIEF" : "";
+    return `${q.id} [${q.decision}]${mark} ${q.text}\n   Client said earlier: ${earlier}`;
   });
   return [
     "Open questions:",
@@ -319,8 +322,8 @@ export function verifyMatches(
   const grouped = groupByQuestion(proposals).map(markMissingParts).map(markConditions);
   proposals.splice(0, proposals.length, ...grouped);
   const answered = new Set(proposals.map((p) => p.questionId));
-  // Settled decisions are not questions: they are never "unanswered".
-  const unanswered = questions.filter((q) => !q.settled && !answered.has(q.id)).map((q) => q.id);
+  // Settled, dormant and NEW entries are not questions: they are never "unanswered".
+  const unanswered = questions.filter((q) => !q.settled && !q.dormant && !q.isNew && !answered.has(q.id)).map((q) => q.id);
   return { proposals, unverified, unanswered };
 }
 
