@@ -228,3 +228,48 @@ describe("exclusion alone", () => {
     expect(rowOf(b, "blog")?.note).toBeUndefined();
   });
 });
+
+const YOGA =
+  "We need a simple site for our yoga studio by 15 January. Add online payments. " +
+  "Actually, no online payments please. Payments are not a priority anyway. " +
+  "Once the site launches, add analytics. If budget allows, add a blog. We don't want a newsletter.";
+
+/** What gemini-3.5-flash-lite returned live for YOGA before the 2B prompt fix: nothing for S2. */
+const YOGA_LIVE: Fixture[] = [
+  ["Website for yoga studio", "project", "required", "S1", "We need a simple site for our yoga studio"],
+  ["Launch by 15 January", "launch_date", "required", "S1", "by 15 January"],
+  ["No online payments", "payment", "excluded", "S3", "no online payments please"],
+  ["Payments", "payment", "weak_negative", "S4", "Payments are not a priority anyway"],
+  ["Analytics", "analytics", "conditional", "S5", "add analytics"],
+  ["Blog", "blog", "conditional", "S6", "add a blog"],
+  ["Newsletter", "other", "excluded", "S7", "We don't want a newsletter"],
+];
+const YOGA_VAGUE: VagueTerm[] = [{ term: "simple", sentenceId: "S1" }];
+const YOGA_S2: Fixture = ["Online payments", "payment", "required", "S2", "Add online payments"];
+
+describe("F1: nothing from the request silently disappears", () => {
+  it("lists a sentence with no verified item and no vague term under 'Not used in the brief'", () => {
+    const b = brief(YOGA, YOGA_LIVE, YOGA_VAGUE);
+    expect(b.notUsed).toEqual([
+      {
+        sentenceId: "S2",
+        text: "Add online payments.",
+        note: "No requirement was extracted from this sentence — check it manually",
+      },
+    ]);
+  });
+
+  it("a sentence whose only candidate was rejected is also not used", () => {
+    const b = brief("Add a gallery page.", [["Gallery", "pages", "required", "S1", "Add a photo gallery"]]);
+    expect(b.notUsed.map((n) => n.sentenceId)).toEqual(["S1"]);
+  });
+
+  it("a sentence with only a vague term counts as used", () => {
+    const b = brief("Make it nice.", [], [{ term: "nice", sentenceId: "S1" }]);
+    expect(b.notUsed).toEqual([]);
+  });
+
+  it("is empty once every sentence is extracted", () => {
+    expect(brief(YOGA, [...YOGA_LIVE, YOGA_S2], YOGA_VAGUE).notUsed).toEqual([]);
+  });
+});

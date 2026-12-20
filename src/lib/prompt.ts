@@ -4,6 +4,7 @@ export const SYSTEM_INSTRUCTION = `You extract website project requirements from
 The message is given as numbered sentences (S1, S2, ...).
 Rules:
 - Extract atomic requirements: one idea per candidate.
+- Extract every sentence that asks for, changes or rules out something, even if a later sentence contradicts it. Never merge or skip contradictory statements.
 - "quote" must be copied verbatim from the cited sentence: an exact substring, same spelling and case. Do not paraphrase.
 - Keep each quote within one clause: do not let it run across a comma, semicolon or "but" into another statement.
 - "sentenceId" is the id of the sentence the quote comes from.

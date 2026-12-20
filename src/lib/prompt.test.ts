@@ -24,3 +24,11 @@ describe("system instruction", () => {
     expect(SYSTEM_INSTRUCTION).toContain("Keep each quote within one clause");
   });
 });
+
+describe("system instruction (2B)", () => {
+  it("asks for every statement, including contradicted ones", () => {
+    expect(SYSTEM_INSTRUCTION).toContain(
+      "Extract every sentence that asks for, changes or rules out something, even if a later sentence contradicts it. Never merge or skip contradictory statements.",
+    );
+  });
+});

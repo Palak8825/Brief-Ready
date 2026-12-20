@@ -12,6 +12,26 @@ export interface Brief {
   coverage: Ratio;
   resolution: Ratio;
   vagueTerms: VagueTerm[];
+  /** Sentences that produced no verified item and no vague term. */
+  notUsed: NotUsedSentence[];
+}
+
+export interface NotUsedSentence {
+  sentenceId: string;
+  text: string;
+  note: string;
+}
+
+export const NOT_USED_NOTE = "No requirement was extracted from this sentence — check it manually";
+
+/** Nothing from the request may silently disappear. */
+export function findNotUsed(
+  sentences: readonly Sentence[],
+  usedSentenceIds: ReadonlySet<string>,
+): NotUsedSentence[] {
+  return sentences
+    .filter((s) => !usedSentenceIds.has(s.id))
+    .map((s) => ({ sentenceId: s.id, text: s.text, note: NOT_USED_NOTE }));
 }
 
 /** Keep only vague terms that really occur (case-insensitively) in the cited sentence. */
@@ -34,5 +54,7 @@ export function buildBrief(
   const vagueTerms = verifyVagueTerms(output.vagueTerms, sentences);
   const { project, items } = assignStatuses({ request, sentences, verified, rejected, vagueTerms, referenceDate });
   const { rows, coverage, resolution } = buildChecklist(items);
-  return { project, items, checklist: rows, coverage, resolution, vagueTerms };
+  const used = new Set([...verified, ...vagueTerms].map((x) => x.sentenceId));
+  const notUsed = findNotUsed(sentences, used);
+  return { project, items, checklist: rows, coverage, resolution, vagueTerms, notUsed };
 }
