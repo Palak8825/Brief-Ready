@@ -1,5 +1,42 @@
 # DEVLOG
 
+## 2026-12-20: Final UX pass (Review layout, tours, export)
+
+No changes to analysis or matching logic, except item 11 (sources on open lines).
+
+**Done** (one commit each)
+- **Layout.** Review reads top to bottom: step bar, summary, 01 Source / 02 Sorted / 03 Questions, then the client reply section at full width. Step 3 still scrolls to it.
+- **Review tour.** Top down: scores ("Addressed = decisions the client mentioned. Settled = decisions clear enough to build."), source, the whole first Confirmed card (the popover sits beside it, never over the quote), legend, questions including Copy client message, client reply.
+- **Tab-aware "How it works".** The Brief tab gets a 3-step Brief tour: Confirmed deliverables, To be confirmed, then the client message and Copy brief. Copy brief moved into a "The brief" card under the client message so one step covers both.
+- **Decluttered Review.** Each Confirmed card's check line is behind a "Why?" toggle. "Not needed yet", "Sentences with no requirement" and "Corrected by the client" are folded, with a count; a fold opens by itself when a source button points into it. Accepted, rejected and kept proposals sit in one folded "Reviewed (n)" list; only pending ones (and this reply's Confirms cards) stay as full cards. Text that repeated the legend is gone; "Confirmed means … not yet signed off" is now the Confirmed legend's (i) tooltip. The model/timing line is a small footer, last on the page.
+- **Brief export.** "Paste into email, Google Docs or Notion." under Copy brief, and a toast "Brief copied. Paste it anywhere." Download PDF opens the print dialog with a print stylesheet that shows the brief alone. Download .md saves the copied Markdown as `<project>-brief.md`. The header reads "From the client's message and N client repl(y/ies)" once an update is accepted.
+- **Sources.** An accepted Partial answer on an open decision cited both the request and the reply ("Launch date … (S1, R1)"). It now cites the reply only, with a muted "replaces S1", on screen and in the copied/downloaded brief.
+- **Small fixes.** The one-time hints have real titles, because driver.js otherwise has the placeholder "Popover Title". A real space in "Agrees with “…”". The landing page lists "04 Match their reply". "Try an example" fills and runs; "Try a sample reply" already only filled.
+
+**Decisions made during implementation**
+- Download PDF uses the browser's print dialog ("Save as PDF"), so no PDF library was added. While printing, the page title is "<project> brief", which most browsers suggest as the file name.
+- "Reviewed (n)" collects handled proposals from every reply, which replaces the old "Earlier replies" fold. Proposals from earlier replies that are still pending stay as full cards.
+- The Confirmed legend tooltip opens to the right, so it stays on screen at 390px.
+
+**Checks**
+- 525 tests in 29 files; lint and build clean.
+- Not checked in a browser: there was no browser in this session, so nothing was looked at at 390 or 1440. Untested by eye or by click: tour popover placement (including "never over the quote"), the toast, the print preview and the PDF it saves, the .md download, the folds opening when a source is clicked, and "Try an example" running straight away. The render tests cover markup, order, classes and wording only.
+
+## 2026-12-20: Live-run fixes (F1/F2/F5/F6 on Vercel)
+
+The three earlier small fixes (constraints in the client's words, the fulfilment question, Out-of-scope parents hiding "Not needed yet" children) were already done and skipped.
+
+**Done** (one commit each, b9b752c…d95058a)
+- **"Not answered in this reply"** lists only open client questions, by their text. It never shows decision ids, dormant decisions, Out-of-scope items or "NEW". The request schema keeps the settled/dormant/NEW flags, and the NEW tag reads "ADDED BY THE CLIENT".
+- **New-requirement titles** use the model's label when it is readable, never "Something else". The fallback is a short phrase from the first quote ("Reserve tables online").
+- **Conditional new features (F6).** When the model splits the condition and the fallback into two groups, code merges them into one Partial proposal showing "Condition: …" and "Fallback: …" in the client's words. The payment trigger shows inside it as "Also activates: Payment (UPI)". "for now" and "for the time being" are timing words, not vague terms.
+- **"Agrees with"** lists only existing items whose own quote shares content words with the reply passage.
+- **Plain wording.** "By part (checked in code)" is gone, "Not in the brief yet: X" reads "New for the brief: X", and a "later" proposal never shows "AI check: may disagree".
+- **F1 elaborations.** "We could publish articles about our projects every month" joins the blog's later group when the model links it to the same decision or it names the item ("blog"). Otherwise it stays Not matched.
+
+**Checks**
+- 508 tests in 28 files; lint and build clean.
+
 ## 2026-12-20: Round 2 final logic batch (decisions, questions, reply kinds)
 
 **Already done in the 2E fixes, skipped:** A1 uncertainty is not refusal, A2 delegation is not authorisation, A3 timing words are not conditions, C1 no questions from unused sentences, D3 grouping, combined status and sub-parts, and the default cap of 5 ticked questions.
