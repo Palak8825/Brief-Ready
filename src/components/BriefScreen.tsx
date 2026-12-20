@@ -7,7 +7,7 @@ import { downloadMarkdown, printBrief } from "@/components/export";
 import { AddForm, btnMuted, btnQuiet, btnSecondary, EditableText, EditTag, monoLabel, Pill } from "@/components/ui";
 import { briefToMarkdown, clientMessage, type BriefDoc, type DocLine, type EditAction } from "@/lib/brief-doc";
 import { humanDetail, primaryReason } from "@/lib/copy";
-import { BRIEF_COPIED_TOAST, BRIEF_COPY_HINT } from "@/lib/export";
+import { BRIEF_COPIED_TOAST, BRIEF_COPY_HINT, briefSourceLine } from "@/lib/export";
 import type { AnalyzeResponse } from "@/lib/types";
 
 type Dispatch = (action: EditAction) => void;
@@ -132,6 +132,7 @@ export function BriefScreen({
   doc,
   dispatch,
   pendingReplies = 0,
+  acceptedReplies = 0,
   onMatchReply,
   onMessageCopied,
 }: {
@@ -140,6 +141,8 @@ export function BriefScreen({
   dispatch: Dispatch;
   /** Proposed updates from client replies still waiting for a decision. */
   pendingReplies?: number;
+  /** Client replies with at least one accepted update: named in the header. */
+  acceptedReplies?: number;
   /** Opens "Match client reply" on the Review tab. */
   onMatchReply?: () => void;
   /** The client message was copied. */
@@ -187,7 +190,7 @@ export function BriefScreen({
               </p>
             ))}
             <p className="text-[15px] text-body">
-              From the client’s message · Addressed {result.coverage.num}/{result.coverage.den} · Settled{" "}
+              {briefSourceLine(acceptedReplies)} · Addressed {result.coverage.num}/{result.coverage.den} · Settled{" "}
               {result.resolution.num}/{result.resolution.den}
             </p>
           </header>

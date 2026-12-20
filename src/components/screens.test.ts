@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { acceptedReplyCount } from "@/lib/export";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -775,6 +776,9 @@ describe("client reply (2E)", () => {
     const doc = buildBriefDoc(effective, EMPTY_EDITS);
     const brief = textOf(renderToStaticMarkup(createElement(BriefScreen, { result: effective, doc, dispatch: () => {}, onMatchReply: () => {} })));
     expect(brief).toContain("R1 replaces S1 CLARIFIED IN REPLY");
+    expect(brief).toContain("From the client’s message · Addressed");
+    const named = textOf(renderToStaticMarkup(createElement(BriefScreen, { result: effective, doc, dispatch: () => {}, acceptedReplies: acceptedReplyCount(accepted) })));
+    expect(named).toContain("From the client’s message and 1 client reply · Addressed");
     expect(brief).toContain("Client replied?");
     expect(copyText(doc, effective)).toContain("(R1; replaces S1) (clarified in reply)");
     expect(clientMessage(doc)).not.toContain("ASAP");

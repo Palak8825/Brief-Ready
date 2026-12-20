@@ -13,6 +13,7 @@ import { HINT_TEXT, recordTourChoice, shouldOfferTour, takeHint, tourSelector, t
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction } from "@/lib/brief-doc";
 import { browserStorage, clearDraft, loadDraft, saveDraft } from "@/lib/draft";
 import { EXAMPLE_REQUEST, isExampleRequest, SAMPLE_REPLY } from "@/lib/example";
+import { acceptedReplyCount } from "@/lib/export";
 import {
   addMatchResult,
   applyReplyAction,
@@ -251,6 +252,7 @@ export default function BriefApp() {
               doc={doc}
               dispatch={dispatch}
               pendingReplies={replies.proposals.filter((p) => p.state === "pending").length}
+              acceptedReplies={acceptedReplyCount(replies)}
               onMatchReply={() => {
                 setView("review");
                 setReplyOpen(true);
