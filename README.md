@@ -32,7 +32,7 @@ npm run build                # production build
 | Name | Required | Description |
 | --- | --- | --- |
 | `GEMINI_API_KEY` | yes | Google AI Studio API key. Used only on the server, in [src/app/api/analyze/route.ts](src/app/api/analyze/route.ts). |
-| `GEMINI_MODEL` | no | Gemini model id. Defaults to `gemini-3.8-flash`. |
+| `GEMINI_MODEL` | no | Gemini model id. Defaults to `gemini-3.5-flash-lite`. |
 
 `.env.local` is git-ignored. On Vercel, set both under Project → Settings → Environment Variables.
 

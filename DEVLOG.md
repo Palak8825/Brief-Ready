@@ -14,8 +14,10 @@
 - 31 unit tests: splitter, schema, quote verification, orchestrator retry and error mapping, route validation.
 
 **Findings**
-- The default model id `gemini-3.8-flash` was checked against Google's models page and against the models this key can list.
-- At build time, `gemini-3.8-flash` was very slow (55–74s for a 2-sentence prompt, with or without thinking), so it exceeds the 25s timeout. `gemini-3.7-flash` returned 503 "high demand". `gemini-3.5-flash-lite` answered the full example in about 1.9s with correct results (blog → tentative, online payments → excluded). Use `GEMINI_MODEL` to switch models without a code change.
+- **Default model: `gemini-3.5-flash-lite`** (set in `src/lib/gemini.ts`; the `GEMINI_MODEL` env var still overrides it).
+  - Checked on 2026-12-20 at https://aistudio.google.com/docs/models/gemini-3.5-flash-lite. That page lists model code `gemini-3.5-flash-lite` as Stable, and its capabilities table marks "Structured outputs" as supported. The old URLs https://ai.google.dev/gemini-api/docs/models and https://ai.google.dev/gemini-api/docs/structured-output now redirect to https://aistudio.google.com/docs/models and https://aistudio.google.com/docs/structured-output. The structured-output page has no per-model support list.
+  - Reason, from latency measured during build: `gemini-3.8-flash` took 55–74s for a 2-sentence prompt (with or without thinking), well over the 25s timeout. `gemini-3.7-flash` returned 503 "high demand". `gemini-3.5-flash-lite` answered the full bakery example in about 1.9s with correct results (blog → tentative, online payments → excluded).
+- Retry policy: one retry only when the model output fails JSON or Zod validation. 429, 503, timeouts and other API errors are not retried. They map to a user-safe error, and the UI's Retry button handles them. The 25s timeout applies per attempt.
 - Next 16 enables Cache Components, which rejects the `runtime` route-segment export. It was removed, since Node.js is the default.
 
 **Next (Milestone 2)**

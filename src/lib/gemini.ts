@@ -4,8 +4,13 @@ import { SYSTEM_INSTRUCTION } from "./prompt";
 
 /** Server-only. Never import this module from client components. */
 
-/** Verified against https://ai.google.dev/gemini-api/docs/models (Dec 2026). */
-export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
+/**
+ * Model id and structured-output support checked 2026-12-20 at
+ * https://aistudio.google.com/docs/models/gemini-3.5-flash-lite (see DEVLOG).
+ * Override with the GEMINI_MODEL env var.
+ */
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+/** Per attempt: every call starts its own timer. */
 export const GEMINI_TIMEOUT_MS = 25_000;
 
 export type ModelCallErrorKind = "quota" | "timeout" | "upstream";
