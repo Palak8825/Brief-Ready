@@ -14,11 +14,11 @@ Built for the CodeUnited India 2026 hackathon (Round 2).
 4. TypeScript checks every quote against the cited sentence ([src/lib/verifyQuote.ts](src/lib/verifyQuote.ts)). Only whitespace and curly/straight quotes are normalised; there is no fuzzy matching. A candidate whose quote isn't an exact substring of its sentence is rejected and shown separately.
 5. The Evidence Lock ([src/lib/status.ts](src/lib/status.ts)) expands each quote to its clause ([src/lib/clause.ts](src/lib/clause.ts)) and assigns Confirmed / Unclear / OutOfScope from the wording: negation, tentative or conditional words, vague terms and concrete dates. The model's modality can only lower a status.
 6. The decision checklist ([src/lib/checklist.ts](src/lib/checklist.ts)) marks each website decision Settled, Unclear, Missing or "Not needed yet" (dormant), and computes two scores. **Addressed** counts the decisions the client mentioned at all; **Settled** counts those stated clearly enough to build from. Any sentence that produced nothing is listed under "Sentences with no requirement", so nothing disappears silently.
-7. Client questions ([src/lib/questions.ts](src/lib/questions.ts)) come from fixed templates, one per unresolved decision, ranked High → Low. There is no extra AI call. See [How questions are chosen](#how-questions-are-chosen).
+7. Client questions ([src/lib/questions.ts](src/lib/questions.ts)) come from fixed templates, one per unresolved decision, ranked High → Low. There is no extra AI call. See [How decisions and questions are chosen](#how-decisions-and-questions-are-chosen).
 8. The editable brief ([src/lib/brief-doc.ts](src/lib/brief-doc.ts)) is rebuilt from the analysis plus your edits, so every line keeps its source. Edited client lines are tagged "edited", and your own lines "Added by you". Your own lines never count as Confirmed. The draft autosaves to localStorage ([src/lib/draft.ts](src/lib/draft.ts)).
 9. Corrections ("actually", "instead", "scratch that", …): a later item that disagrees with an earlier one on the same decision marks the earlier one Superseded. Superseded items are not counted.
 10. AI review ([src/lib/review.ts](src/lib/review.ts)): a second Gemini call checks each Confirmed item against the client's words. It can only lower a status: "doubtful" → Unclear. It gets one retry on a 503, 429 or timeout, inside its 25s cap. If extraction needed its invalid-output retry, too little time is left, or the review still fails, Confirmed items become Unclear "not reviewed".
-11. Client-reply matching ([src/lib/reply.ts](src/lib/reply.ts), [src/lib/reply-match.ts](src/lib/reply-match.ts)): paste the client's answer and one Gemini call proposes which open questions it answers, with an exact quote from the reply. Code then decides what can be offered:
+11. Client-reply matching ([src/lib/reply.ts](src/lib/reply.ts), [src/lib/reply-match.ts](src/lib/reply-match.ts)): paste the client's answer and one Gemini call proposes what it says about the brief, with an exact quote from the reply. Code then decides what can be offered (see [How replies update the brief](#how-replies-update-the-brief)):
     - The reply is split into sentences `R1`, `R2`, … The numbering continues across replies.
     - Every quote must be an exact substring of the reply sentence it cites, with the same normalisation as the request. A paraphrased, missing, empty or misplaced quote, or a match to a question that isn't open, is listed under "Couldn't verify" and can't be accepted.
     - Each clause of the quote is checked on its own ("We already bought sweetcrumbs.in" | "I don't know anything about hosting"), so a "don't" in one clause never lowers the other. "I don't know", "no idea" and "not sure about…" mean undecided (Partial), never a refusal; "you can suggest", "up to you" and similar ask for a recommendation (Partial), never a go-ahead. A bare "when", "once" or "after" is timing, not a condition.
@@ -33,18 +33,65 @@ Built for the CodeUnited India 2026 hackathon (Round 2).
 
 Status (Milestone 2F-UX): paste a request and click Analyze. The Review tab shows a "What happens next" step bar, the source, "What the client said, sorted" with a status legend, and the ranked client questions; the top 5 go into "Copy client message" by default. The Brief tab is the editable document. "Match client reply" on the Review tab (or from the Brief tab) matches the client's answer as described above. Your work, including matched replies and your decisions on them, autosaves in this browser; "New request" clears it.
 
-## How questions are chosen
+## How decisions and questions are chosen
 
-Questions come only from the decision checklist, never from loose sentences:
+The checklist is a fixed catalogue ([src/lib/checklist.ts](src/lib/checklist.ts)): no per-industry lists, and the AI never decides what is relevant.
 
-- **Open checklist decisions.** A decision this kind of site needs that the client never mentioned (Missing) gets its template question, e.g. "Which pages should the site have?".
-- **Unclear items.** One question per decision, picked from what made it unclear: a vague word ("What date does \"ASAP\" mean for you?"), tentative wording, a condition, "not a priority", "I don't know" ("Would you like me to recommend an option for …?") or a request for a recommendation ("For hosting, I'd recommend ___. Shall I go ahead and set it up?").
-- **Conflicts and corrections.** Two statements that disagree get "Which should we go with?"; a correction gets a gentle "Just to confirm".
-- **Partial answers in a reply.** Accepting a Partial answer adds a narrower follow-up about the part still open, e.g. "For payment on collection, should customers pay by cash, card/UPI, or both?".
+- **Core decisions**, needed by every website: pages, visual style, launch date, content owner, domain and hosting.
+- **Conditional decisions** stay hidden until something triggers them:
+  - Online ordering triggers order handling, fulfilment and delivery area.
+  - Payment is triggered by any money taken online: ordering, registration or course fees, bookings, deposits.
+  - Done criteria counts only when the client raises completion or acceptance themselves.
+  - A conditional decision shows as "Not needed yet" only when its parent is mentioned, e.g. delivery area when ordering is mentioned but delivery isn't.
+- **Settled by how things arrive.** "Customers should call us to place orders" or "orders on WhatsApp" settles order handling, so it gets no question.
+- **Distinct features stay distinct.** Table reservations, appointments and online registration are their own features, never online ordering. When the model files one as online ordering, code refiles it and records why.
 
-Sentences that produced no requirement are listed under "Sentences with no requirement" for you to check. They never become questions. Greetings, thanks, apologies and other pleasantries ("Hi!", "Thanks so much!", "Let me know if you need anything") are not listed at all; short real decisions such as "No blog." always are.
+Questions come only from that checklist, never from loose sentences:
 
-At most 5 questions are ticked for "Copy client message" by default: the highest ranked, then a follow-up when its answered question frees a slot. You can tick, untick, edit, remove or add questions freely.
+- **Open decisions.** A triggered decision nobody mentioned (Missing) gets its template question, e.g. "Which pages should the site have?". The order-handling question depends on context:
+  - online ordering confirmed: "When someone places an order, how should you be notified: email, WhatsApp, or an admin page?"
+  - otherwise: "Should the site take orders, or just send customers to call/WhatsApp you?"
+- **Unclear and Partial items.** There is one question per decision, picked from what made it unclear:
+  - a vague word ("What date does \"ASAP\" mean for you?")
+  - tentative wording
+  - "not a priority"
+  - "I don't know"
+  - a request for a recommendation ("For hosting, I'd recommend ___. Shall I go ahead and set it up?")
+  - a real condition ("Shall I build online registration with UPI fee payment? If not, I'll keep manual registration.")
+- **Partial answers ask for the missing part.** They never ask "What does that depend on?":
+  - "Your domain's sorted. Do you also have hosting, or should I set it up?"
+  - "For payment on collection, should customers pay by cash, card/UPI, or both?"
+- **Conflicts and corrections.** Two statements that disagree get "Which should we go with?". A correction in the request gets a gentle "Just to confirm".
+
+Only "only if", "only when", "depends on", "provided", "as long as", "unless" and "if … isn't possible" make a condition. A bare "when", "once" or "after" is timing ("pay when they collect"). "Actually … too/also" adds an option; it never corrects one.
+
+Sentences that produced no requirement are listed under "Sentences with no requirement" for you to check. They never become questions. Pleasantries and context are not listed at all, for example "Hi!", "Thanks so much!", "Sorry for the late reply" or "I saw the first design". Short real decisions such as "No blog." are always handled.
+
+After you accept reply updates, the questions are recomputed from the updated brief. There is no separate patching. Answered questions move to Answered; open ones keep their id and any edit you made; whatever the brief newly leaves open is added. At most 5 questions are ticked for "Copy client message" by default. You can tick, untick, edit, remove or add questions freely.
+
+## How replies update the brief
+
+The model sees the whole brief, not only the open questions:
+
+- open questions
+- settled decisions, with their Confirmed and Out-of-scope quotes
+- every other decision in the catalogue (dormant or not in the brief yet)
+- a NEW entry for requirements the brief doesn't cover
+
+Related reply sentences are grouped per item before anything is proposed. For example, R10 "We already bought sweetcrumbs.in, but I don't know anything about hosting" and R11 "You can suggest what would be best" make one hosting proposal. Each group becomes one proposal of one kind:
+
+| Kind | What it does | Who decides |
+|---|---|---|
+| answers | fills an open, missing or unclear decision (Clear, Partial or Ambiguous) | code checks the wording; it can only lower the model's status |
+| confirms | restates an existing decision; information only, never a duplicate item | code finds the agreement |
+| changes | contradicts an existing decision; shows the conflict card with both quotes, and you choose | code finds the contradiction, never the model |
+| refines | a new requirement on top of an existing item ("Category filters on Projects page"); added as a separate item, the existing one untouched | model suggests, code keeps it apart from agreement |
+| later | "not in the first version", "later once it's running": the version-1 status stays, and the item gains "Possible later (R…)". It is never a Confirmed deliverable and never removes an Out-of-scope entry | model or code (deferral wording) |
+| none | context or small talk; not a proposal and not listed as unmatched | model, only for verified sentences |
+
+Within a group, a contradiction between passages shows a choice. Otherwise the weakest status wins (Clear + Partial → Partial). A group can settle one part and leave the other open: "Domain: already bought (R1) · Hosting: recommendation requested (R2)". Accepting settles only the settled part, and the follow-up asks for the rest. A real condition stays visible ("Condition: … · Fallback: …") and is never Clear.
+
+**Nothing in the brief changes until you press Accept** (or "Use the reply" / "Keep the original" on a conflict). Rejecting changes nothing. Accepted reply items cite only the reply (`R…`). When they replace something the client said in the request, a muted "replaces S4" appears, on screen and in the copied or downloaded brief.
 
 ## First visit
 

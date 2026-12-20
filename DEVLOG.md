@@ -1,5 +1,44 @@
 # DEVLOG
 
+## 2026-12-20: Round 2 final logic batch (decisions, questions, reply kinds)
+
+**Already done in the 2E fixes, skipped:** A1 uncertainty is not refusal, A2 delegation is not authorisation, A3 timing words are not conditions, C1 no questions from unused sentences, D3 grouping, combined status and sub-parts, and the default cap of 5 ticked questions.
+
+**Done** (one commit each)
+- **B1/B2.** Core decisions are pages, visual style, launch date, content owner and domain/hosting. Done criteria counts only when the client raises it.
+- **B3.** Conditional decisions stay hidden until triggered. "Not needed yet" shows only when the parent is mentioned.
+- **B4.** Payment is triggered by any money taken online (fees, deposits, bookings, purchases).
+- **B5.** "Customers should call us to place orders" settles order handling (by phone).
+- **B6.** A restated exclusion is a note ("Restated in S3"), never a second Out-of-scope item. Titles never show ids or lowercase decision names.
+- **C2.** "I saw the first design"-style context is filler.
+- **C3.** A partial answer asks for the missing part. A domain-only answer is Partial ("Hosting not mentioned yet").
+- **C4.** The order-handling question asks how the client is notified once online ordering is confirmed, otherwise whether the site takes orders at all. It never asks about staffing.
+- **C5.** Questions are recomputed from the updated brief after Accept; the separate follow-up patching is gone.
+- **A4.** "Only if Y … If Y isn't possible, we'll Z" is one Partial proposal showing "Condition: Y · Fallback: Z". The follow-up is "Shall I build X? If not, I'll keep Z."
+- **D1.** The match model sees settled, dormant and not-yet-in-brief decisions and a NEW entry, as well as the open questions.
+- **D2.** Kinds: answers, confirms, changes, refines, later, none. Code decides changes and confirms itself. An accepted "later" adds "Possible later (R…)" and keeps the version-1 status.
+- **D4.** "Actually … too/also" adds an option; "instead" still corrects.
+- **D5.** Reservations, appointments and registration are never online ordering (prompt and code).
+- **D6.** Accepted reply items cite only R… sources, plus a muted "replaces S4".
+- **E.** [src/lib/fixtures.test.ts](src/lib/fixtures.test.ts) runs F1–F10 and the bakery sample reply end to end with scripted model output.
+
+**Decisions made during implementation**
+- Condition, fallback and "possible later" are stored as reason codes, so they show on the proposal card, on the brief item and in the follow-up without a schema change.
+- A NEW requirement groups by the label the model gives it. A refinement is always its own group, and a restatement is never merged into a change.
+- A domain/hosting answer is lowered for a missing part only when another part is settled. "Not sure about hosting" alone is just Partial.
+- Praise of the existing design ("It's nice") is not a vague requirement word. "It would be nice if they could …" is a wish, not a hedge or a condition.
+- A bare "Yes" only agrees with the clause next to it.
+- PROMPT_VERSION went 2f-4 → 2f-7: the match prompt gained targets, then kinds, and the extraction prompt gained D5.
+
+**Fixtures that do not fully match the spec**
+- F5: the optional follow-up "What should the reservation form ask for (date, time, party size, phone)?" is not generated. Code does not invent form fields.
+- F6: the condition reads "students can pay the registration fee through UPI" (the client's words, not shortened to "UPI"). The follow-up ends "If not, I'll keep manual registration." rather than "…an enquiry form for manual registration": the enquiry form is not in the client's words.
+- F8: the summary reads "Domain: already bought (R1) · Hosting: recommendation requested (R1, R2)", with sources, rather than "Domain bought · Hosting: recommendation requested".
+- All fixtures use scripted model output. Whether Gemini returns the expected kinds, labels and groups is not tested here; it needs the live run.
+
+**Checks**
+- 489 tests in 27 files; lint and build clean.
+
 ## 2026-12-20: Milestone 2F-UX, a self-explaining site for first-time visitors
 
 No changes to analysis or matching logic.
