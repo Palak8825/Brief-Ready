@@ -942,3 +942,74 @@ describe("A4: a real condition keeps its condition and fallback visible", () => 
     );
   });
 });
+
+describe("D2: reply kinds", () => {
+  it("later (F1): ONE 'not in version 1' proposal; accepting keeps the exclusion and only adds a note", async () => {
+    const STUDIO = analysisOf("We need a website for our architecture studio. We don't need a blog.", [
+      ["Studio website", "project", "required", "S1", "We need a website for our architecture studio"],
+      ["Blog", "blog", "excluded", "S2", "We don't need a blog"],
+    ]);
+    const reply =
+      "A blog might be useful after all. We could publish articles about our projects every month. " +
+      "But let's not include it in the first version. Maybe add it later once the website is running.";
+    const { state } = await run(STUDIO, reply, [
+      m("D:blog", "R1", "A blog might be useful after all", { modality: "tentative", kind: "answers" }),
+      m("D:blog", "R2", "We could publish articles about our projects every month", { modality: "tentative" }),
+      m("D:blog", "R3", "let's not include it in the first version", { kind: "later" }),
+      m("D:blog", "R4", "Maybe add it later once the website is running", { modality: "tentative" }),
+    ]);
+    expect(state.proposals).toHaveLength(1);
+    const p = state.proposals[0];
+    expect(p).toMatchObject({ kind: "later", state: "pending", label: "Blog: not in version 1; possible after launch" });
+    expect(p.status).not.toBe("Clear");
+
+    const after = withReplies(STUDIO, applyReplyAction(state, STUDIO, { type: "accept", id: "P1" }));
+    const blog = after.items.filter((i) => i.decision === "blog");
+    expect(blog.map((i) => [i.label, i.status])).toEqual([["Blog", "OutOfScope"]]);
+    expect(reasonLabels(blog[0].reasons)).toContain("Possible later (R1–R4)");
+    expect(after.checklist.find((r) => r.decision === "blog")).toMatchObject({ state: "Settled", note: "Not wanted" });
+    expect(after.questions.filter((q) => q.decision === "blog" && !q.answeredIn)).toEqual([]);
+    const doc = buildBriefDoc(after, EMPTY_EDITS);
+    expect(doc.lines.find((l) => l.section === "outOfScope")?.detail).toBe('"We don\'t need a blog" · Possible later (R1–R4)');
+    expect(doc.lines.filter((l) => l.section === "deliverables").map((l) => l.text)).not.toContain("Blog");
+  });
+
+  it("code sees deferral wording even when the model calls it an answer", async () => {
+    const { state } = await run(BAKERY, "Let's add the blog after launch.", [
+      m(questionId(BAKERY, "blog"), "R1", "Let's add the blog after launch"),
+    ]);
+    expect(state.proposals[0]).toMatchObject({ kind: "later", status: "Partial" });
+  });
+
+  it("refines (F2): a new item beside the settled one, never 'already settled'", async () => {
+    const PORTFOLIO = analysisOf("We need a portfolio website with a Projects page.", [
+      ["Portfolio website", "project", "required", "S1", "We need a portfolio website"],
+      ["Projects page", "pages", "required", "S1", "with a Projects page"],
+    ]);
+    const { state } = await run(PORTFOLIO, "Also, the Projects page should have filters by category.", [
+      m("D:pages", "R1", "the Projects page should have filters by category", { kind: "refines", label: "Category filters on Projects page" }),
+    ]);
+    const p = state.proposals[0];
+    expect(p).toMatchObject({ kind: "refines", state: "pending", label: "Category filters on Projects page" });
+    const after = withReplies(PORTFOLIO, applyReplyAction(state, PORTFOLIO, { type: "accept", id: "P1" }));
+    expect(after.items.filter((i) => i.decision === "pages").map((i) => [i.label, i.status])).toEqual([
+      ["Projects page", "Confirmed"],
+      ["Category filters on Projects page", "Confirmed"],
+    ]);
+  });
+
+  it("none: context is never a proposal and never listed as unmatched", async () => {
+    const { state } = await run(BAKERY, "It's lovely. 15 January works for us.", [
+      m(VISUAL, "R1", "It's lovely", { kind: "none" }),
+      m(LAUNCH, "R2", "15 January works for us"),
+    ]);
+    expect(state.proposals.map((p) => p.questionId)).toEqual([LAUNCH]);
+    expect(state.last?.unused).toEqual([]);
+  });
+
+  it("the model's 'changes' or 'confirms' alone decides nothing: code checks", async () => {
+    const { state } = await run(BAKERY, "15 January works for us.", [m(LAUNCH, "R1", "15 January works for us", { kind: "changes" })]);
+    expect(state.proposals[0].kind).toBeUndefined();
+    expect(state.proposals[0].state).toBe("pending");
+  });
+});

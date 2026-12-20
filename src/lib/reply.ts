@@ -52,6 +52,15 @@ export interface MatchQuestion {
   isNew?: boolean;
 }
 
+/**
+ * What a group of reply passages does to the brief (D2). The model suggests
+ * one; code decides: "changes" only when code finds the contradiction,
+ * "confirms" only when code finds the agreement, "later" also when code sees
+ * deferral wording, and "none" is never a proposal.
+ */
+export const REPLY_KINDS = ["answers", "confirms", "changes", "refines", "later", "none"] as const;
+export type ReplyKind = (typeof REPLY_KINDS)[number];
+
 /** The match target for requirements the brief doesn't cover yet (reservations, an Instagram link). */
 export const NEW_TARGET = "NEW";
 
@@ -86,6 +95,8 @@ export interface ProposalDraft {
   aiContradiction: boolean;
   /** Matched to a settled decision rather than an open question. */
   settled?: boolean;
+  /** Unset: answers (or, once added, what code decided: changes / confirms). */
+  kind?: ReplyKind;
   /**
    * The answer clause by clause, each checked on its own ("We already bought
    * sweetcrumbs.in" | "I don't know anything about hosting"). Only set when there
@@ -150,6 +161,8 @@ export interface MatchResult {
   unverified: UnverifiedMatch[];
   /** Ids of the questions sent that no verified match answers. */
   unanswered: string[];
+  /** Reply sentences that are only context or small talk (kind "none"): never listed as unmatched. */
+  none?: string[];
   /** retries: transient-error retries (503, 429, timeout), 0 or 1. */
   meta: { model: string; ms: number; retries: number; cached?: boolean };
 }
@@ -193,7 +206,7 @@ export function addMatchResult(
   state: ReplyState,
   analysis: Pick<AnalyzeResponse, "sentences" | "items">,
   reply: string,
-  result: Pick<MatchResult, "sentences" | "proposals" | "unverified" | "unanswered">,
+  result: Pick<MatchResult, "sentences" | "proposals" | "unverified" | "unanswered" | "none">,
 ): ReplyState {
   const gap = state.texts.length ? 2 : 0;
   const offset = replyBase(analysis) + state.logLength + gap;
@@ -218,15 +231,31 @@ export function addMatchResult(
       round,
       state: "pending",
     };
+    // "Not in the first version; maybe later": a note for later, never a contradiction of the v1 decision.
+    if (p.kind === "later") {
+      proposal.label = laterLabel(p);
+      proposals.push(proposal);
+      continue;
+    }
     const conflicts = findContradictions(proposal, analysis.items);
+    // A refinement adds to an item; only a contradiction makes it a change.
+    if (p.kind === "refines" && conflicts.length === 0) {
+      proposal.label = replyLabel(p, analysis.items);
+      proposals.push(proposal);
+      continue;
+    }
+    if (p.kind === "refines" || p.kind === "confirms" || p.kind === "changes") delete proposal.kind;
     const agrees = conflicts.length ? [] : findAgreements(proposal, analysis.items);
+    if (conflicts.length) proposal.kind = "changes";
     if (p.settled && conflicts.length === 0) {
       if (agrees.length === 0) continue;
       proposal.state = "confirms";
+      proposal.kind = "confirms";
       proposal.agreesWith = agrees.map((i) => ({ sentenceId: i.sentenceId, quote: i.quote }));
     } else if (conflicts.length === 0 && restatesOnly(proposal, analysis.items)) {
       // "We still don't want online ordering": the brief already says this. Never a second item.
       proposal.state = "confirms";
+      proposal.kind = "confirms";
       proposal.agreesWith = agrees.map((i) => ({ sentenceId: i.sentenceId, quote: i.quote }));
     }
     proposal.label = delegationLabel(p) ?? replyLabel(p, [...conflicts, ...agrees, ...analysis.items]);
@@ -242,7 +271,7 @@ export function addMatchResult(
       unverified: result.unverified,
       // "Hi!" or "Thanks so much" is not an unmatched answer.
       unused: result.sentences
-        .filter((s) => !isFiller(s.text))
+        .filter((s) => !isFiller(s.text) && !result.none?.includes(s.id))
         .map((s) => s.id)
         .filter((id) => !proposals.some((p) => passagesOf(p).some((x) => x.sentenceId === id))),
     },
@@ -372,6 +401,26 @@ export function partsOf(p: ProposalDraft): PartOutcome[] {
     (part) =>
       outcomes.find((o) => o.part === part) ?? { part, status: "Partial" as MatchStatus, passages: [], missing: true },
   );
+}
+
+/** "not in the first version", "later once the website is running", "after launch", "phase 2". */
+const DEFERRAL =
+  /\b(?:not|n['’]t)\b[^.;]*\b(?:first|initial)\s+(?:version|release|launch)\b|\blater\s+(?:on\s+)?(?:once|when|after)\b|\b(?:after|post)[\s-](?:the\s+)?(?:site\s+|website\s+)?launch(?:es)?\b|\bonce\s+the\s+(?:site|website)\s+is\s+(?:running|live|up)\b|\b(?:phase|version)\s+(?:2|two)\b|\bv2\b/i;
+
+/**
+ * "later": the whole group is about after version 1 when the model says so or
+ * any passage defers it. It never settles version 1, so it is never Clear.
+ */
+export function markLater<T extends ProposalDraft>(p: T): T {
+  const deferred = p.kind === "later" || passagesOf(p).some((x) => DEFERRAL.test(x.clause));
+  if (!deferred || p.kind === "refines") return p;
+  return { ...p, kind: "later", status: p.status === "Clear" ? "Partial" : p.status };
+}
+
+/** "Blog: not in version 1; possible after launch". */
+export function laterLabel(p: Pick<ProposalDraft, "decision" | "label" | "questionId">): string {
+  const topic = p.questionId === NEW_TARGET ? p.label : decisionName(p.decision, p.label);
+  return `${topic}: not in version 1; possible after launch`;
 }
 
 /**
@@ -508,7 +557,8 @@ export function innerContradictions(decision: ChecklistDecision, passages: reado
  * reservations"), as the model labels them.
  */
 function groupKey(d: ProposalDraft): string {
-  if (d.questionId !== NEW_TARGET) return d.questionId;
+  // A refinement is its own item beside the answer ("Category filters on Projects page").
+  if (d.questionId !== NEW_TARGET && d.kind !== "refines") return d.questionId;
   return `${d.questionId}|${d.label.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()}`;
 }
 
@@ -534,6 +584,7 @@ export function groupByQuestion(drafts: readonly ProposalDraft[]): ProposalDraft
         modelStatus: list.map((d) => d.modelStatus).reduce((a, b) => (MATCH_STATUS_RANK[a] >= MATCH_STATUS_RANK[b] ? a : b)),
         answer: [...new Set(list.map((d) => d.answer).filter(Boolean))].join("; "),
         aiContradiction: list.some((d) => d.aiContradiction),
+        ...(list.some((d) => d.kind === "later") && { kind: "later" as const }),
       },
       passages,
     );
@@ -818,8 +869,15 @@ export function withReplies(analysis: AnalyzeResponse, state: ReplyState): Analy
   const byId = new Map(items.map((i) => [i.id, i]));
   const answered = new Map<string, string>();
   const latest = new Map<ChecklistDecision, Proposal>();
+  const deferred = new Set<ChecklistDecision>();
 
   for (const p of accepted) {
+    if (p.kind === "later") {
+      laterNote(p, items, byId);
+      if (!answered.has(p.questionId)) answered.set(p.questionId, p.sentenceId);
+      deferred.add(p.decision);
+      continue;
+    }
     const added = proposalItems(p);
     const [item] = added;
     const clarifies = items.filter((i) => inRow(i, p.decision) && !i.fromReply && i.status !== "Rejected").map((i) => i.id);
@@ -834,8 +892,8 @@ export function withReplies(analysis: AnalyzeResponse, state: ReplyState): Analy
       item.supersedes = [...(item.supersedes ?? []), id];
     }
     // A clear answer settles the decision: the open statements it answers are kept as evidence, marked clarified.
-    // An answer that leaves a part open (hosting) settles nothing earlier.
-    if (added.every((a) => a.status !== "Unclear")) {
+    // An answer that leaves a part open (hosting) settles nothing earlier; a refinement leaves the item it refines untouched.
+    if (p.kind !== "refines" && added.every((a) => a.status !== "Unclear")) {
       for (const earlier of items.filter((i) => inRow(i, p.decision) && i.status === "Unclear")) {
         earlier.status = "Superseded";
         earlier.supersededBy = item.id;
@@ -848,13 +906,45 @@ export function withReplies(analysis: AnalyzeResponse, state: ReplyState): Analy
       items.push(a);
       byId.set(a.id, a);
     }
-    if (!answered.has(p.questionId)) answered.set(p.questionId, p.sentenceId);
+    if (p.kind !== "refines" && !answered.has(p.questionId)) answered.set(p.questionId, p.sentenceId);
     latest.set(p.decision, p);
   }
 
   const { rows, coverage, resolution } = buildChecklist(items);
-  const questions = recomputeQuestions(analysis, buildQuestions(items, rows, analysis.sentences), answered, latest);
+  const fresh = buildQuestions(items, rows, analysis.sentences).filter((q) => !q.decision || !deferred.has(q.decision) || latest.has(q.decision));
+  const questions = recomputeQuestions(analysis, fresh, answered, latest);
   return { ...analysis, items, checklist: rows, coverage, resolution, questions };
+}
+
+/**
+ * An accepted "later": the version-1 status stays as it is (an Out-of-scope
+ * entry is never removed) and its items gain "Possible later (R…)". With
+ * nothing on that decision yet, one Out-of-scope entry records it: never a
+ * Confirmed deliverable.
+ */
+function laterNote(p: Proposal, items: BriefItem[], byId: Map<string, BriefItem>): void {
+  const note = `possible later (${sentenceRange(passagesOf(p))})`;
+  const own = p.questionId === NEW_TARGET ? [] : items.filter(
+    (i) => inRow(i, p.decision) && i.status !== "Rejected" && i.status !== "Superseded",
+  );
+  for (const i of own) if (!i.reasons.includes(note)) i.reasons.push(note);
+  if (own.length > 0) return;
+  const item: BriefItem = {
+    ...proposalItems(p)[0],
+    label: p.label,
+    status: "OutOfScope",
+    reasons: ["not in version 1", note],
+  };
+  items.push(item);
+  byId.set(item.id, item);
+}
+
+/** "R1–R4" for consecutive reply sentences, else "R1, R3". */
+function sentenceRange(passages: readonly Passage[]): string {
+  const ids = [...new Set(passages.map((x) => x.sentenceId))];
+  const nums = ids.map((id) => Number(id.slice(1)));
+  const consecutive = ids.every((id) => /^R\d+$/.test(id)) && nums.every((n, i) => i === 0 || n === nums[i - 1] + 1);
+  return consecutive && ids.length > 1 ? `${ids[0]}–${ids.at(-1)}` : ids.join(", ");
 }
 
 /**

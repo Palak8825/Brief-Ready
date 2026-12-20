@@ -8,8 +8,10 @@ import {
   combinedStatus,
   groupByQuestion,
   markConditions,
+  markLater,
   markMissingParts,
   MATCH_STATUS_RANK,
+  REPLY_KINDS,
   summarise,
   type MatchQuestion,
   type Passage,
@@ -41,6 +43,13 @@ Return one match for every open question that the reply answers:
 - status: clear (answers the question directly and fully), partial (answers part of it, or leaves details open), ambiguous (unclear what they mean).
 - contradicts: true only if it disagrees with what the client said earlier for that question.
 - vagueTerms: vague, unmeasurable words inside the quote (e.g. "ASAP", "soon", "modern", "nice"); empty if none.
+- kind: what the passage does to the brief:
+  answers: fills an open, missing or unclear decision.
+  confirms: restates what the brief already says.
+  changes: contradicts what the client said earlier.
+  refines: adds a new requirement or preference on top of an existing item ("the Projects page should have filters by category"); the existing item stays.
+  later: not for the first version ("not in the first version", "later once the site is running", "after launch").
+  none: context or small talk with no requirement ("I saw the first design", "It's nice").
 Rules:
 - A reply may answer several questions, and one passage may answer more than one question: return one match per question and passage.
 - When several passages answer the same question (one says what they already have, a later one asks you to choose), return a match for each passage. Do not merge them into one quote.
@@ -65,6 +74,7 @@ export const matchOutputSchema = z.object({
       status: z.enum(["clear", "partial", "ambiguous"]),
       contradicts: z.boolean(),
       vagueTerms: z.array(z.string()),
+      kind: z.enum(REPLY_KINDS).optional(),
     }),
   ),
 });
@@ -89,9 +99,10 @@ export const geminiMatchSchema: Schema = {
           status: { type: Type.STRING, format: "enum", enum: ["clear", "partial", "ambiguous"] },
           contradicts: { type: Type.BOOLEAN },
           vagueTerms: { type: Type.ARRAY, items: { type: Type.STRING } },
+          kind: { type: Type.STRING, format: "enum", enum: [...REPLY_KINDS] },
         },
-        required: ["questionId", "sentenceId", "quote", "answer", "label", "modality", "status", "contradicts", "vagueTerms"],
-        propertyOrdering: ["questionId", "sentenceId", "quote", "answer", "label", "modality", "status", "contradicts", "vagueTerms"],
+        required: ["questionId", "sentenceId", "quote", "answer", "label", "modality", "status", "contradicts", "vagueTerms", "kind"],
+        propertyOrdering: ["questionId", "sentenceId", "quote", "answer", "label", "modality", "status", "contradicts", "vagueTerms", "kind"],
       },
     },
   },
@@ -253,9 +264,10 @@ export function verifyMatches(
   output: MatchOutput,
   questions: readonly MatchQuestion[],
   referenceDate: Date,
-): Pick<MatchResult, "proposals" | "unverified" | "unanswered"> {
+): Pick<MatchResult, "proposals" | "unverified" | "unanswered" | "none"> {
   const byId = new Map(questions.map((q) => [q.id, q]));
   const proposals: ProposalDraft[] = [];
+  const none = new Set<string>();
   const unverified: UnverifiedMatch[] = [];
   const seen = new Set<string>();
 
@@ -275,6 +287,11 @@ export function verifyMatches(
       continue;
     }
     const c = check.candidate;
+    // Context or small talk: verified, never a proposal, and not listed as unmatched.
+    if (m.kind === "none") {
+      none.add(c.sentenceId);
+      continue;
+    }
     const key = `${m.questionId}|${c.start}|${c.end}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -313,18 +330,21 @@ export function verifyMatches(
       offsets: { start: c.start, end: c.end },
       clauseOffsets,
       aiContradiction: m.contradicts,
+      ...(m.kind && m.kind !== "answers" && { kind: m.kind }),
       ...(question.settled && { settled: true }),
       ...(multiple && { passages }),
     });
   }
 
   // Several passages answering one question make one proposal (R10 + R11), never two competing ones.
-  const grouped = groupByQuestion(proposals).map(markMissingParts).map(markConditions);
+  const grouped = groupByQuestion(proposals).map(markLater).map(markMissingParts).map(markConditions);
   proposals.splice(0, proposals.length, ...grouped);
   const answered = new Set(proposals.map((p) => p.questionId));
   // Settled, dormant and NEW entries are not questions: they are never "unanswered".
   const unanswered = questions.filter((q) => !q.settled && !q.dormant && !q.isNew && !answered.has(q.id)).map((q) => q.id);
-  return { proposals, unverified, unanswered };
+  // A sentence some proposal quotes is not context, whatever else the model said about it.
+  const quoted = new Set(proposals.flatMap((p) => (p.passages ?? [p]).map((x) => x.sentenceId)));
+  return { proposals, unverified, unanswered, none: [...none].filter((id) => !quoted.has(id)) };
 }
 
 /** The match call, retry included: the route's maxDuration is 30s. */

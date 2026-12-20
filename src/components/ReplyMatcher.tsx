@@ -53,7 +53,19 @@ function beforeText(effective: AnalyzeResponse, p: Proposal): string {
 function afterText(effective: AnalyzeResponse, p: Proposal): { headline: string; detail?: string } {
   const missing = (effective.checklist.find((r) => r.decision === p.decision)?.state ?? "Missing") === "Missing";
   const date = p.parsedDate ? ` (${formatIsoDate(p.parsedDate)})` : "";
+  if (p.kind === "later") {
+    return {
+      headline: "No change to version 1 · adds a note: possible later",
+      detail: "Never a confirmed deliverable; anything ruled out for version 1 stays ruled out.",
+    };
+  }
   if (p.status === "Ambiguous") return { headline: "No change · the question stays open" };
+  if (p.kind === "refines") {
+    return {
+      headline: `New item${p.status === "Clear" ? "" : ", still to be confirmed"} · ${p.label}`,
+      detail: "Added beside the existing item, which stays as it is.",
+    };
+  }
   const parts = partsOf(p);
   const followUp = followUpFor(p);
   if (parts.length > 0 && p.status === "Partial") {
@@ -155,7 +167,7 @@ function ProposalCard({
         </span>
         <Pill tone={STATUS_TONE[p.status]}>{p.status}</Pill>
       </div>
-      {p.questionId !== NEW_TARGET ? (
+      {p.questionId !== NEW_TARGET && p.kind !== "refines" && !(p.kind === "later" && p.questionId.startsWith("D:")) ? (
         <p className="text-[15px] text-body">
           <span className="text-sm text-muted">Question </span>
           {p.question}
@@ -510,6 +522,8 @@ export function ReplyMatcher({
 
 /** Where an answer landed: its question, a settled decision, a decision not in the brief yet, or something new. */
 function targetTag(p: Proposal): string {
+  if (p.kind === "later") return "POSSIBLE LATER";
+  if (p.kind === "refines") return "REFINES";
   if (p.settled) return "ALREADY SETTLED";
   if (p.questionId === NEW_TARGET) return "NEW REQUIREMENT";
   if (p.questionId.startsWith("D:")) return "NOT YET IN BRIEF";

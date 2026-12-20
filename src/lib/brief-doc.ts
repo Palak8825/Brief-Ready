@@ -1,3 +1,4 @@
+import { reasonLabel } from "./copy";
 import type { NotUsedSentence } from "./brief";
 import type { Span } from "./clause";
 import type { ChecklistDecision } from "./checklist";
@@ -153,8 +154,10 @@ function baseLines(analysis: AnalyzeResponse): Omit<DocLine, "edited" | "hidden"
     });
   }
   for (const i of analysis.items.filter((i) => i.status === "OutOfScope")) {
+    // "Possible later (R3–R4)": a later note sits beside the v1 exclusion, never replaces it.
+    const later = i.reasons.filter((r) => r.startsWith("possible later (")).map(reasonLabel);
     line(
-      { id: `item:${i.id}`, section: "outOfScope", text: i.label, detail: `"${i.quote}"`, sources: sourcesOf(i), spans: spansOf([i]), checkable: false },
+      { id: `item:${i.id}`, section: "outOfScope", text: i.label, detail: [`"${i.quote}"`, ...later].join(" · "), sources: sourcesOf(i), spans: spansOf([i]), checkable: false },
       !!i.fromReply,
     );
   }
