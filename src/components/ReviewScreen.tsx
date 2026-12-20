@@ -640,13 +640,14 @@ export function ReviewScreen({
           />
         )}
 
-        <p className="border-t border-line pt-4 font-mono text-xs text-muted">
+        {/* Technical detail, last on the page: small and muted. */}
+        <footer className="pt-2 font-mono text-[11px] text-muted">
           Model: {result.meta.model} · {result.meta.ms} ms{result.meta.retries ? ` (${retryCount(result.meta.retries)})` : ""}
           {result.meta.cached && " · cached"} · AI
           review: {REVIEW_STATUS_NAMES[review]}
           {result.meta.reviewMs !== null &&
             ` (${result.meta.reviewMs} ms${result.meta.reviewRetries ? `, ${retryCount(result.meta.reviewRetries)}` : ""})`}
-        </p>
+        </footer>
       </div>
     </SourceProvider>
   );

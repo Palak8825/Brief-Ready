@@ -131,6 +131,18 @@ describe("review screen", () => {
     expect(text).toContain("Model: test-model · 3000 ms · cached · AI review: done (800 ms)");
   });
 
+  it("the model/timing line is the page's footer: small, muted, after the client reply, said once", () => {
+    const result = analysis();
+    const html = renderToStaticMarkup(createElement(ReviewScreen, {
+      result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {},
+      reply: { replies: EMPTY_REPLIES, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
+    }));
+    expect(html).toMatch(/<footer class="[^"]*text-\[11px\] text-muted">Model: test-model/);
+    expect(html.match(/Model: /g)).toHaveLength(1);
+    expect(html.indexOf("<footer")).toBeGreaterThan(html.indexOf('id="client-reply"'));
+    expect(html.slice(html.indexOf("</footer>")).replace(/<\/(div|section)>/g, "")).toBe("</footer>");
+  });
+
   it("the timing line shows retries only when there were any", () => {
     expect(renderReview()).toContain("Model: test-model · 3000 ms · AI review: done (800 ms)");
     const result = { ...analysis(), meta: { ...analysis().meta, retries: 1, reviewRetries: 1 } };
