@@ -32,3 +32,9 @@ describe("system instruction (2B)", () => {
     );
   });
 });
+
+describe("system instruction (F4)", () => {
+  it("says delivery of the website itself is launch_date", () => {
+    expect(SYSTEM_INSTRUCTION).toContain('"Delivery" of the website or project itself is launch_date, not fulfilment.');
+  });
+});

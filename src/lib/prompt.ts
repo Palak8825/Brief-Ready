@@ -13,7 +13,7 @@ Rules:
   online_ordering: customers ordering online. When the same phrase says how orders are fulfilled ("order cakes online for pickup"), keep it as ONE online_ordering candidate; do not split out the fulfilment.
   order_handling: how the business receives and manages orders (notifications, order list).
   payment: how customers pay (online payments, card, cash).
-  fulfilment: pickup or delivery, when stated on its own.
+  fulfilment: pickup or delivery of customer orders, when stated on its own. "Delivery" of the website or project itself is launch_date, not fulfilment.
   delivery_area: where delivery is offered.
   pages: site pages or sections (menu, about, contact, gallery).
   visual_style: look, feel and branding.

@@ -176,7 +176,8 @@ describe("edge cases", () => {
     const b = brief("Delivery must be no later than Friday.", [
       ["Delivery by Friday", "fulfilment", "required", "S1", "Delivery must be no later than Friday"],
     ]);
-    expect(b.items[0]).toMatchObject({ status: "Confirmed", reasons: ["stated as required"] });
+    expect(b.items[0].status).toBe("Confirmed");
+    expect(b.items[0].reasons).not.toContain("negation in clause");
   });
 
   it('model says required for "We don\'t want a blog" → Unclear (negation in clause), not Confirmed', () => {
@@ -359,5 +360,28 @@ describe("F3: conflicts need a positive item against an OutOfScope item", () => 
       ["No blog", "blog", "excluded", "S2", "We don't want a blog"],
     ]);
     expect(out.items[0].reasons).toEqual(["conditional", "conflicting statements"]);
+  });
+});
+
+describe("F4: standalone fulfilment", () => {
+  it('"Delivery must be no later than Friday." with no ordering → filed as other, no online_ordering row', () => {
+    const b = brief("Delivery must be no later than Friday.", [
+      ["Delivery by Friday", "fulfilment", "required", "S1", "Delivery must be no later than Friday"],
+    ]);
+    expect(b.items[0]).toMatchObject({ decision: "other", status: "Confirmed" });
+    expect(b.items[0].fulfilment).toBeUndefined();
+    expect(b.checklist.map((r) => r.decision)).not.toContain("online_ordering");
+    expect(stateOf(b, "delivery_area")).toBe("Dormant");
+    expect(stateOf(b, "other")).toBe("Settled");
+  });
+
+  it("with an ordering item, a fulfilment item still attaches to online_ordering", () => {
+    const b = brief("Customers can order cakes online. We also deliver locally.", [
+      ["Online ordering", "online_ordering", "required", "S1", "Customers can order cakes online"],
+      ["Local delivery", "fulfilment", "required", "S2", "We also deliver locally"],
+    ]);
+    expect(b.items[1]).toMatchObject({ decision: "fulfilment", fulfilment: ["delivery"] });
+    expect(b.checklist.find((r) => r.decision === "online_ordering")?.note).toBe("Fulfilment settled: delivery.");
+    expect(stateOf(b, "delivery_area")).toBe("Missing");
   });
 });

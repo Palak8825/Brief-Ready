@@ -234,6 +234,20 @@ function markConflicts(items: BriefItem[]): void {
   }
 }
 
+export const STANDALONE_FULFILMENT_REASON = "fulfilment without online ordering, filed as other";
+
+/** Fulfilment only attaches to online ordering when an ordering item exists. */
+function fileStandaloneFulfilment(items: BriefItem[]): void {
+  const hasOrdering = items.some((i) => i.decision === "online_ordering" && i.status !== "Rejected");
+  if (hasOrdering) return;
+  for (const item of items) {
+    if (item.decision !== "fulfilment" || item.status === "Rejected") continue;
+    item.decision = "other";
+    delete item.fulfilment;
+    item.reasons.push(STANDALONE_FULFILMENT_REASON);
+  }
+}
+
 export function assignStatuses(input: StatusInput): StatusResult {
   const { request, sentences, verified, rejected, vagueTerms, referenceDate } = input;
   const project: ProjectOverview[] = [];
@@ -322,6 +336,7 @@ export function assignStatuses(input: StatusInput): StatusResult {
 
   for (const d of derived) items.push({ ...d, id: newId() });
 
+  fileStandaloneFulfilment(items);
   markConflicts(items);
   return { project, items };
 }
