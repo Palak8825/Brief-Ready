@@ -24,9 +24,13 @@ describe("analyzeRequest", () => {
       "S1: We need a modern website for our bakery ASAP.\nS2: Maybe a blog later.",
     );
     expect(result.sentences).toHaveLength(2);
-    expect(result.verified.map((c) => c.label)).toEqual(["Website"]);
-    expect(result.rejected).toMatchObject([{ label: "Blog", reason: "quote_not_in_sentence" }]);
+    expect(result.project.map((p) => p.label)).toEqual(["Website"]);
+    expect(result.items.map((i) => [i.label, i.status])).toEqual([
+      ["Blog", "Rejected"],
+      ['Launch date: "ASAP"', "Unclear"],
+    ]);
     expect(result.vagueTerms).toEqual([{ term: "ASAP", sentenceId: "S1" }]);
+    expect(result.coverage).toEqual({ num: 1, den: 6 });
     expect(result.meta.model).toBe("test-model");
   });
 
@@ -34,7 +38,7 @@ describe("analyzeRequest", () => {
     const call = vi.fn().mockResolvedValueOnce("not json").mockResolvedValueOnce(VALID);
     const result = await analyzeRequest(TEXT, call, "m");
     expect(call).toHaveBeenCalledTimes(2);
-    expect(result.verified).toHaveLength(1);
+    expect(result.project).toHaveLength(1);
   });
 
   it("fails cleanly after two invalid outputs", async () => {

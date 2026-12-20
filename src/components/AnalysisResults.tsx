@@ -1,54 +1,92 @@
+import type { BriefItem, ItemStatus } from "@/lib/status";
 import type { AnalyzeResponse } from "@/lib/types";
 
-const REASON_TEXT: Record<AnalyzeResponse["rejected"][number]["reason"], string> = {
-  sentence_not_found: "sentence not found",
-  quote_not_in_sentence: "quote not in sentence",
-};
+const GROUPS: { status: ItemStatus; title: string }[] = [
+  { status: "Confirmed", title: "Confirmed" },
+  { status: "Unclear", title: "Unclear" },
+  { status: "OutOfScope", title: "Out of scope" },
+  { status: "Rejected", title: "Rejected (quote not found)" },
+];
+
+function ItemLine({ item, byId }: { item: BriefItem; byId: Map<string, BriefItem> }) {
+  return (
+    <li>
+      <strong>{item.label}</strong> · {item.decision} ·{" "}
+      <span className="font-mono text-sm">{item.sentenceId}</span> · “{item.quote}”
+      {item.reasons.length > 0 && <em className="text-gray-600"> ({item.reasons.join("; ")})</em>}
+      {item.parsedDate && <span> · date {item.parsedDate}</span>}
+      {item.conflictsWith?.map((id) => (
+        <span key={id} className="text-red-700">
+          {" "}
+          · conflicts with “{byId.get(id)?.quote}”
+        </span>
+      ))}
+    </li>
+  );
+}
 
 export function AnalysisResults({ result }: { result: AnalyzeResponse }) {
+  const byId = new Map(result.items.map((i) => [i.id, i]));
+
   return (
     <div className="flex flex-col gap-6">
       <section>
-        <h2 className="font-semibold">Request</h2>
-        <ol className="mt-2 flex flex-col gap-1">
-          {result.sentences.map((s) => (
-            <li key={s.id}>
-              <span className="mr-2 font-mono text-sm text-gray-500">{s.id}</span>
-              {s.text}
-            </li>
-          ))}
-        </ol>
+        <h2 className="font-semibold">Project</h2>
+        {result.project.length === 0 ? (
+          <p className="mt-2 text-gray-500">No project statement found.</p>
+        ) : (
+          result.project.map((p) => (
+            <p key={p.id} className="mt-2">
+              <strong>{p.label}</strong> · “{p.clause}”
+            </p>
+          ))
+        )}
+        <p className="mt-2">
+          Coverage {result.coverage.num}/{result.coverage.den} · Resolution {result.resolution.num}/
+          {result.resolution.den}
+        </p>
       </section>
+
+      {GROUPS.map(({ status, title }) => {
+        const items = result.items.filter((i) => i.status === status);
+        if (items.length === 0) return null;
+        return (
+          <section key={status}>
+            <h2 className="font-semibold">
+              {title} ({items.length})
+            </h2>
+            <ul className="mt-2 flex flex-col gap-2">
+              {items.map((item) => (
+                <ItemLine key={item.id} item={item} byId={byId} />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
 
       <section>
-        <h2 className="font-semibold">Requirement candidates ({result.verified.length})</h2>
-        {result.verified.length === 0 ? (
-          <p className="mt-2 text-gray-500">No verified candidates.</p>
-        ) : (
-          <ul className="mt-2 flex flex-col gap-2">
-            {result.verified.map((c, i) => (
-              <li key={`${c.sentenceId}-${c.start}-${i}`}>
-                <strong>{c.label}</strong> · {c.modality} · {c.decision} ·{" "}
-                <span className="font-mono text-sm">{c.sentenceId}</span> · “{c.matchedText}”
-              </li>
+        <h2 className="font-semibold">Decision checklist</h2>
+        <table className="mt-2 w-full border-collapse text-left text-sm">
+          <thead>
+            <tr>
+              <th className="border p-1">Decision</th>
+              <th className="border p-1">State</th>
+              <th className="border p-1">Evidence</th>
+              <th className="border p-1">Note</th>
+            </tr>
+          </thead>
+          <tbody>
+            {result.checklist.map((row) => (
+              <tr key={row.decision}>
+                <td className="border p-1 font-mono">{row.decision}</td>
+                <td className="border p-1">{row.state}</td>
+                <td className="border p-1">{row.itemIds.map((id) => byId.get(id)?.label).join(", ")}</td>
+                <td className="border p-1">{row.note}</td>
+              </tr>
             ))}
-          </ul>
-        )}
+          </tbody>
+        </table>
       </section>
-
-      {result.rejected.length > 0 && (
-        <section>
-          <h2 className="font-semibold">Rejected (quote not found) ({result.rejected.length})</h2>
-          <ul className="mt-2 flex flex-col gap-2 text-gray-600">
-            {result.rejected.map((c, i) => (
-              <li key={`${c.sentenceId}-${i}`}>
-                <s>{c.label}</s> · <span className="font-mono text-sm">{c.sentenceId}</span> · “
-                {c.quote}” <em>({REASON_TEXT[c.reason]})</em>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
 
       <section>
         <h2 className="font-semibold">Vague terms</h2>
@@ -63,6 +101,18 @@ export function AnalysisResults({ result }: { result: AnalyzeResponse }) {
             ))}
           </ul>
         )}
+      </section>
+
+      <section>
+        <h2 className="font-semibold">Request</h2>
+        <ol className="mt-2 flex flex-col gap-1">
+          {result.sentences.map((s) => (
+            <li key={s.id}>
+              <span className="mr-2 font-mono text-sm text-gray-500">{s.id}</span>
+              {s.text}
+            </li>
+          ))}
+        </ol>
       </section>
 
       <p className="text-sm text-gray-500">

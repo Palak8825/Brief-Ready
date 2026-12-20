@@ -1,9 +1,9 @@
 import { ModelCallError, type ModelCall } from "./gemini";
 import { formatSentences } from "./prompt";
-import { modelOutputSchema, type ModelOutput, type VagueTerm } from "./schema";
-import { splitSentences, type Sentence } from "./sentences";
+import { buildBrief } from "./brief";
+import { modelOutputSchema, type ModelOutput } from "./schema";
+import { splitSentences } from "./sentences";
 import type { AnalyzeResponse } from "./types";
-import { normalise, verifyCandidates } from "./verifyQuote";
 
 /** An error whose message is safe to show to the user. */
 export class AnalyzeError extends Error {
@@ -34,31 +34,19 @@ async function getValidOutput(call: ModelCall, prompt: string): Promise<ModelOut
   throw new AnalyzeError(502, "AI returned an unexpected response, try again");
 }
 
-/** Keep only vague terms that really occur (case-insensitively) in the cited sentence. */
-function verifyVagueTerms(terms: readonly VagueTerm[], sentences: readonly Sentence[]): VagueTerm[] {
-  return terms.filter((t) => {
-    const sentence = sentences.find((s) => s.id === t.sentenceId);
-    if (!sentence) return false;
-    const term = normalise(t.term).text.trim().toLowerCase();
-    return term.length > 0 && normalise(sentence.text).text.toLowerCase().includes(term);
-  });
-}
-
 export async function analyzeRequest(
   text: string,
   call: ModelCall,
   model: string,
+  referenceDate: Date = new Date(),
 ): Promise<AnalyzeResponse> {
   const startedAt = performance.now();
   const sentences = splitSentences(text);
   const output = await getValidOutput(call, formatSentences(sentences));
-  const { verified, rejected } = verifyCandidates(output.candidates, sentences, text);
 
   return {
     sentences,
-    verified,
-    rejected,
-    vagueTerms: verifyVagueTerms(output.vagueTerms, sentences),
+    ...buildBrief(text, sentences, output, referenceDate),
     meta: { model, ms: Math.round(performance.now() - startedAt) },
   };
 }

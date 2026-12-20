@@ -1,12 +1,9 @@
-import type { VagueTerm } from "./schema";
+import type { Brief } from "./brief";
 import type { Sentence } from "./sentences";
-import type { RejectedCandidate, VerifiedCandidate } from "./verifyQuote";
 
-export interface AnalyzeResponse {
+/** project, items, checklist, coverage, resolution and vagueTerms come from Brief. */
+export interface AnalyzeResponse extends Brief {
   sentences: Sentence[];
-  verified: VerifiedCandidate[];
-  rejected: RejectedCandidate[];
-  vagueTerms: VagueTerm[];
   meta: { model: string; ms: number };
 }
 
