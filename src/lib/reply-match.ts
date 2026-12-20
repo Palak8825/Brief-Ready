@@ -1,7 +1,7 @@
 import { Type, type Schema } from "@google/genai";
 import { z } from "zod";
 import { AnalyzeError } from "./analyze";
-import { clauseSpans, detectSignals, expandToClause, isModifierClause, type ClauseMatch, type ClauseSignals } from "./clause";
+import { clauseSpans, detectSignals, expandToClause, isModifierClause, isTimingPhrase, type ClauseMatch, type ClauseSignals } from "./clause";
 import { callWithRetry, type ModelCall } from "./gemini";
 import {
   assignParts,
@@ -9,6 +9,7 @@ import {
   groupByQuestion,
   markConditions,
   markLater,
+  mergeConditionalGroups,
   markReopens,
   markMissingParts,
   MATCH_STATUS_RANK,
@@ -321,7 +322,8 @@ export function verifyMatches(
     const clause = reply.slice(clauseOffsets.start, clauseOffsets.end);
     const vague = [
       ...new Set([
-        ...m.vagueTerms.filter((t) => containsWord(c.matchedText, t)).map((t) => t.trim()),
+        // "for now" is timing, never a vague term.
+        ...m.vagueTerms.filter((t) => containsWord(c.matchedText, t) && !isTimingPhrase(t)).map((t) => t.trim()),
         ...CODE_VAGUE_WORDS.filter((w) => containsWord(c.matchedText, w)),
       ].map((t) => t.toLowerCase())),
     ];
@@ -358,7 +360,7 @@ export function verifyMatches(
   }
 
   // Several passages answering one question make one proposal (R10 + R11), never two competing ones.
-  const grouped = groupByQuestion(proposals).map(markLater).map(markReopens).map(markMissingParts).map(markConditions);
+  const grouped = mergeConditionalGroups(groupByQuestion(proposals)).map(markLater).map(markReopens).map(markMissingParts).map(markConditions);
   proposals.splice(0, proposals.length, ...grouped);
   const answered = new Set(proposals.map((p) => p.questionId));
   // Settled, dormant and NEW entries are not questions: they are never "unanswered".

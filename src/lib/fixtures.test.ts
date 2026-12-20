@@ -504,3 +504,40 @@ describe("new-requirement titles (F5 live)", () => {
     }
   });
 });
+
+describe("F6 live-shaped: the model splits the conditional feature", () => {
+  const COACHING = analysisOf(
+    "We need a website for our coaching institute. Students should be able to view courses, faculty profiles and contact information.",
+    [
+      ["Coaching institute website", "project", "required", "S1", "We need a website for our coaching institute"],
+      ["Courses, faculty profiles and contact pages", "pages", "required", "S2", "Students should be able to view courses, faculty profiles and contact information"],
+    ],
+  );
+  const REPLY =
+    "We'd like online registration, but only if students can pay the registration fee through UPI. " +
+    "If UPI integration isn't possible, we'll continue with manual registration for now. " +
+    "The course pages and faculty profiles are definitely required.";
+
+  it("condition and fallback groups merge into ONE Partial proposal; the payment trigger shows inside it; 'for now' is not vague", async () => {
+    const { state } = await run(COACHING, REPLY, [
+      m(NEW_TARGET, "R1", "We'd like online registration, but only if students can pay the registration fee through UPI", { modality: "conditional", label: "Online registration with UPI fee payment", status: "partial" }),
+      m("D:payment", "R1", "students can pay the registration fee through UPI", { label: "UPI payment for registration fee" }),
+      m(NEW_TARGET, "R2", "If UPI integration isn't possible, we'll continue with manual registration for now", { label: "Manual registration", vagueTerms: ["for now"] }),
+      m("D:pages", "R3", "The course pages and faculty profiles are definitely required", { kind: "confirms" }),
+    ]);
+    const pending = state.proposals.filter((p) => p.state === "pending");
+    expect(pending).toHaveLength(1);
+    const p = pending[0];
+    expect(p).toMatchObject({ label: "Online registration with UPI fee payment", status: "Partial", decision: "other" });
+    expect([...new Set(passagesOf(p).map((x) => x.sentenceId))]).toEqual(["R1", "R2"]);
+    expect(partSummary(p)).toBe(
+      "Condition: students can pay the registration fee through UPI · Fallback: manual registration · Also activates: Payment (UPI)",
+    );
+    expect(p.reasons.join(" ")).not.toMatch(/vague/);
+    expect(state.proposals.some((x) => x.decision === "payment")).toBe(false);
+    expect(state.last?.unused).toEqual([]);
+
+    const after = accept(COACHING, state, p.id);
+    expect(rowOf(after, "payment")).toBeDefined();
+  });
+});

@@ -126,6 +126,7 @@ const REASON_RULES: ReasonRule[] = [
   { match: "client wants to discuss", label: "Client wants to discuss" },
   { match: /^condition: "(.+)"$/, label: (m) => `Condition: ${m[1]}` },
   { match: /^fallback: "(.+)"$/, label: (m) => `Fallback: ${m[1]}` },
+  { match: /^also activates: ([a-z_]+)(?: \((.+)\))?$/, label: (m) => `Also activates: ${DECISION_NAMES[m[1] as Decision] ?? m[1]}${m[2] ? ` (${m[2]})` : ""}` },
   { match: /^vague: "(.+)"$/, label: (m) => `Vague: “${m[1]}”` },
   { match: "no concrete date", label: "No concrete date" },
   { match: "payment method not stated", label: "Payment method not stated" },

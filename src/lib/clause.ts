@@ -162,6 +162,21 @@ const FALLBACK_VERB =
  * "We'd like X, but only if Y. If Y isn't possible, we'll continue with Z for
  * now" → { condition: "Y", fallback: "Z" }. Null when no condition is stated.
  */
+/** "If UPI integration isn't possible, we'll continue with manual registration": what happens if a condition fails. */
+export function isFallbackClause(text: string): boolean {
+  return !CONDITION_TEXT.test(text) && FALLBACK_TEXT.test(text);
+}
+
+/** A clause stating a real condition ("…, but only if students can pay through UPI"). */
+export function hasCondition(text: string): boolean {
+  return CONDITION_TEXT.test(text);
+}
+
+/** "for now", "for the time being": timing words, never a vague term. */
+export function isTimingPhrase(term: string): boolean {
+  return /^(?:for\s+now|for\s+the\s+(?:time\s+being|moment)|at\s+the\s+moment|right\s+now|for\s+a\s+while)$/i.test(term.trim());
+}
+
 export function conditionAndFallback(texts: readonly string[]): { condition: string; fallback?: string } | null {
   let condition: string | undefined;
   let fallback: string | undefined;

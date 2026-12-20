@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clauseSpans, conditionAndFallback, detectSignals, expandToClause, isModifierClause, maskIdioms } from "./clause";
+import { clauseSpans, conditionAndFallback, detectSignals, expandToClause, isModifierClause, isTimingPhrase, maskIdioms } from "./clause";
 
 function clauseOf(sentence: string, quote: string) {
   const at = sentence.indexOf(quote);
@@ -212,5 +212,13 @@ describe("fixture-driven wording rules", () => {
     const sig = detectSignals(s, clauseOf(s, "it would be nice if they could reserve tables online").match);
     expect(sig.tentative).toBe(false);
     expect(sig.conditional).toBe(false);
+  });
+});
+
+describe("timing phrases are not vague terms", () => {
+  it("'for now' and 'for the time being' are timing; 'soon' is still vague", () => {
+    expect(isTimingPhrase("for now")).toBe(true);
+    expect(isTimingPhrase("For the time being")).toBe(true);
+    expect(isTimingPhrase("soon")).toBe(false);
   });
 });

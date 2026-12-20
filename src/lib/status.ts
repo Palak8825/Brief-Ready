@@ -1,6 +1,7 @@
 import * as chrono from "chrono-node";
 import {
   detectSignals,
+  isTimingPhrase,
   expandToClause,
   type ClauseSignals,
   type Span,
@@ -515,7 +516,8 @@ export function assignStatuses(input: StatusInput): StatusResult {
     const clauseOffsets = { start: sentence.start + match.start, end: sentence.start + match.end };
     const clause = request.slice(clauseOffsets.start, clauseOffsets.end);
     const offsets = { start: c.start, end: c.end };
-    const sentenceTerms = vagueTerms.filter((t) => t.sentenceId === c.sentenceId);
+    // "for now", "for the time being": timing words, never vague terms.
+    const sentenceTerms = vagueTerms.filter((t) => t.sentenceId === c.sentenceId && !isTimingPhrase(t.term));
 
     if (c.decision === "project") {
       project.push({ id, label: c.label, sentenceId: c.sentenceId, quote: c.matchedText, clause, offsets, clauseOffsets });

@@ -1,6 +1,6 @@
 import { buildChecklist, CHECKLIST_DECISIONS, type ChecklistDecision, type ChecklistRow } from "./checklist";
-import { conditionAndFallback, isDelegatedReason, isUnknownReason, type Span } from "./clause";
-import { decisionName, featureTitle, isHumanLabel } from "./copy";
+import { conditionAndFallback, hasCondition, isDelegatedReason, isFallbackClause, isUnknownReason, type Span } from "./clause";
+import { decisionName, featureTitle, isHumanLabel, reasonLabel } from "./copy";
 import { isFiller } from "./filler";
 import { buildQuestions, followUpForItems, followUpQuestion, paymentMethodQuestion, type Priority, type Question } from "./questions";
 
@@ -535,13 +535,53 @@ export function markConditions<T extends ProposalDraft>(p: T): T {
   };
 }
 
-/** "Condition: Y · Fallback: Z" from an answer's reasons, or null. */
+/** "Condition: Y · Fallback: Z · Also activates: Payment (UPI)" from an answer's reasons, or null. */
 export function conditionSummary(reasons: readonly string[]): string | null {
   const value = (key: string) => reasons.map((r) => new RegExp(`^${key}: "(.+)"$`).exec(r)?.[1]).find(Boolean);
   const condition = value("condition");
   if (!condition) return null;
   const fallback = value("fallback");
-  return fallback ? `Condition: ${condition} · Fallback: ${fallback}` : `Condition: ${condition}`;
+  const also = reasons.filter((r) => r.startsWith("also activates: ")).map(reasonLabel);
+  return [`Condition: ${condition}`, ...(fallback ? [`Fallback: ${fallback}`] : []), ...also].join(" · ");
+}
+
+const PAYMENT_METHODS = /\b(?:UPI|cards?|cash|net\s*banking|wallets?|PayPal|Stripe|bank\s+transfers?)\b/gi;
+const sentenceNo = (id: string) => Number(id.replace(/^\D+/, ""));
+
+/**
+ * A conditional new feature told over several groups, as the model often
+ * splits it (F6): the fallback group ("If UPI isn't possible, we'll continue
+ * with manual registration") joins the group with the condition, and a payment
+ * answer quoting only the condition's own sentences is that feature's payment
+ * trigger, shown inside it ("Also activates: Payment (UPI)"), not a card.
+ */
+export function mergeConditionalGroups(groups: readonly ProposalDraft[]): ProposalDraft[] {
+  let out = [...groups];
+  for (const original of groups) {
+    let p = out.find((g) => g === original);
+    if (!p || !passagesOf(p).some((x) => hasCondition(x.clause))) continue;
+    const mine = new Set(passagesOf(p).map((x) => x.sentenceId));
+    const last = Math.max(...[...mine].map(sentenceNo));
+    for (const q of [...out]) {
+      if (q === p) continue;
+      const qs = passagesOf(q);
+      const fallback = qs.every((x) => isFallbackClause(x.clause) && sentenceNo(x.sentenceId) >= last && sentenceNo(x.sentenceId) <= last + 2);
+      const trigger = q.decision === "payment" && p.decision !== "payment" && qs.every((x) => mine.has(x.sentenceId));
+      if (!fallback && !trigger) continue;
+      const at = out.indexOf(p);
+      let next: ProposalDraft;
+      if (fallback) {
+        next = groupByQuestion([p, { ...q, questionId: p.questionId, decision: p.decision, label: p.label, ...(p.kind ? { kind: p.kind } : {}) }])[0];
+      } else {
+        const methods = [...new Set([...q.quote.matchAll(PAYMENT_METHODS)].map((m) => m[0].toUpperCase() === "UPI" ? "UPI" : m[0].toLowerCase()))];
+        next = { ...p, reasons: [...p.reasons, `also activates: payment${methods.length ? ` (${methods.join(", ")})` : ""}`] };
+      }
+      out = out.filter((g) => g !== q);
+      out[out.indexOf(p) === -1 ? at : out.indexOf(p)] = next;
+      p = next;
+    }
+  }
+  return out;
 }
 
 /** The status the whole answer gets from its passages (or parts). */
