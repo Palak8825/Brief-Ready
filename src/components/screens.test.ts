@@ -255,6 +255,23 @@ describe("step bar", () => {
     for (const id of ["client-said", "client-questions"]) expect(html).toContain(`id="${id}"`);
     expect(renderReview()).not.toContain("What happens next");
   });
+
+  it("review order: step bar → summary → 01 source / 02 sorted / 03 questions → client reply, full width below", () => {
+    const result = analysis();
+    const html = renderToStaticMarkup(createElement(ReviewScreen, {
+      result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {},
+      progress: { active: 1, onStep: () => {}, onMessageCopied: () => {} },
+      reply: { replies: EMPTY_REPLIES, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
+    }));
+    const at = (s: string) => html.indexOf(s);
+    const order = ['aria-label="What happens next"', 'aria-label="Summary"', 'data-tour="source"', 'id="client-said"', 'id="client-questions"', 'id="client-reply"'];
+    for (const s of order) expect(at(s), s).toBeGreaterThan(-1);
+    expect(order.map(at)).toEqual([...order.map(at)].sort((a, b) => a - b));
+    // Not inside the three-column grid: the grid closes before the reply section opens.
+    const grid = html.slice(at("xl:grid-cols-"), at('id="client-reply"'));
+    const depth = (grid.match(/<div/g) ?? []).length - (grid.match(/<\/div>/g) ?? []).length;
+    expect(depth).toBeLessThan(0);
+  });
 });
 
 describe("brief screen", () => {

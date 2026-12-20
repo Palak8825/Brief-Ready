@@ -575,6 +575,15 @@ export function ReviewScreen({
           )}
         </section>
 
+        <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)_minmax(0,1.1fr)] xl:gap-7">
+          <div className="min-w-0 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:self-start xl:overflow-auto">
+            <SourcePanel sentences={result.sentences} wavy={wavy} replySentences={reply?.replies.sentences ?? []} />
+          </div>
+          <Trace result={result} />
+          <Questions doc={doc} result={result} dispatch={dispatch} onMessageCopied={progress?.onMessageCopied} />
+        </div>
+
+        {/* Full width below the three columns: step 3 of the bar scrolls here. */}
         {reply && (
           <ReplyMatcher
             effective={result}
@@ -587,14 +596,6 @@ export function ReviewScreen({
             sampleReply={reply.sampleReply}
           />
         )}
-
-        <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)_minmax(0,1.1fr)] xl:gap-7">
-          <div className="min-w-0 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:self-start xl:overflow-auto">
-            <SourcePanel sentences={result.sentences} wavy={wavy} replySentences={reply?.replies.sentences ?? []} />
-          </div>
-          <Trace result={result} />
-          <Questions doc={doc} result={result} dispatch={dispatch} onMessageCopied={progress?.onMessageCopied} />
-        </div>
 
         <p className="border-t border-line pt-4 font-mono text-xs text-muted">
           Model: {result.meta.model} · {result.meta.ms} ms{result.meta.retries ? ` (${retryCount(result.meta.retries)})` : ""}
