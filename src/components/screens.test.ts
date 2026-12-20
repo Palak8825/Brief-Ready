@@ -379,6 +379,20 @@ describe("client reply (2E)", () => {
     expect(text).not.toMatch(/\bD:|\bNEW\b/);
   });
 
+  it("plain wording: a dormant decision reads 'New for the brief: …'; a later proposal never shows the AI-may-disagree note", async () => {
+    const { a, state } = await matched("We'll deliver within 5 km. Let's add the blog after launch.", [
+      { questionId: "D:delivery_area", sentenceId: "R1", quote: "We'll deliver within 5 km", label: "Delivery within 5 km" },
+      { questionId: "blog", sentenceId: "R2", quote: "Let's add the blog after launch", contradicts: true },
+    ]);
+    expect(state.proposals.map((p) => p.kind ?? "answers")).toEqual(["answers", "later"]);
+    const text = review(a, state, true);
+    expect(text).toContain("New for the brief: Delivery area");
+    expect(text).not.toContain("Not in the brief yet");
+    expect(text).not.toContain("Question New for the brief");
+    expect(text).not.toContain("AI check: this may disagree");
+    expect(text).not.toContain("By part");
+  });
+
   it("offers Match client reply and explains that nothing changes without approval", () => {
     const text = review(bakery(), EMPTY_REPLIES);
     expect(text).toContain("Match client reply");
@@ -438,7 +452,8 @@ describe("client reply (2E)", () => {
     ]);
     const text = review(a, state);
     expect(text.match(/DOMAIN AND HOSTING ·/g)).toHaveLength(1);
-    expect(text).toContain("By part (checked in code) Domain: already bought (R1) · Hosting: recommendation requested (R1, R2)");
+    expect(text).toContain("Domain: already bought (R1) · Hosting: recommendation requested (R1, R2)");
+    expect(text).not.toContain("By part");
     for (const q of ["“We already bought sweetcrumbs.in”", "“I don't know anything about hosting”", "“You can suggest what would be best”"]) expect(text).toContain(q);
     expect(text).toContain("Domain: settled · Hosting: still to be confirmed");
     expect(text).toContain("Follow-up question: For hosting, I'd recommend ___. Shall I go ahead and set it up?");

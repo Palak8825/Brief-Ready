@@ -175,10 +175,15 @@ function ProposalCard({
         <Pill tone={STATUS_TONE[p.status]}>{p.status}</Pill>
       </div>
       {p.questionId !== NEW_TARGET && p.kind !== "refines" && !((p.kind === "later" || p.kind === "reopens") && p.questionId.startsWith("D:")) ? (
-        <p className="text-[15px] text-body">
-          <span className="text-sm text-muted">Question </span>
-          {p.question}
-        </p>
+        p.questionId.startsWith("D:") ? (
+          // A decision, not a question the client was asked: "New for the brief: Delivery area".
+          <p className="text-[15px] text-body">{p.question.replace(/^Not in the brief yet: /, "New for the brief: ")}</p>
+        ) : (
+          <p className="text-[15px] text-body">
+            <span className="text-sm text-muted">Question </span>
+            {p.question}
+          </p>
+        )
       ) : null}
       {(p.passages?.length ?? 0) > 1 ? (
         passagesOf(p).map((x, i) => (
@@ -197,7 +202,6 @@ function ProposalCard({
       </p>
       {summary && (
         <p className="text-[15px] text-ink" data-part-summary>
-          <span className="text-sm text-muted">By part (checked in code) </span>
           {summary}
         </p>
       )}
@@ -206,7 +210,7 @@ function ProposalCard({
           {[...reasons, ...(p.modelStatus !== p.status ? [`AI said ${p.modelStatus}; the wording checks lowered it`] : [])].join(" · ")}
         </p>
       )}
-      {p.aiContradiction && conflicts.length === 0 && (
+      {p.aiContradiction && conflicts.length === 0 && p.kind !== "later" && (
         <p className="text-sm text-muted">AI check: this may disagree with something the client said earlier. Compare before accepting.</p>
       )}
 

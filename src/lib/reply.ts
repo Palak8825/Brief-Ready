@@ -1165,7 +1165,7 @@ function dormantContext(effective: AnalyzeResponse, covered: readonly MatchQuest
     return {
       id: `D:${decision}`,
       decision,
-      text: `Not in the brief yet: ${decisionName(decision)}`,
+      text: `New for the brief: ${decisionName(decision)}`,
       state: row?.state ?? "Dormant",
       evidence: items.map((i) => ({ sentenceId: i.sentenceId, quote: i.quote, status: i.status })),
       dormant: true,
