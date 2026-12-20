@@ -356,6 +356,20 @@ describe("2E polish", () => {
     expect(text).not.toMatch(/no doubts · pickup/);
   });
 
+  it("each Confirmed card folds its check line behind a closed 'Why?' toggle", () => {
+    const result = analysis();
+    const html = renderToStaticMarkup(createElement(ReviewScreen, { result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {} }));
+    const confirmed = result.items.filter((i) => i.status === "Confirmed").length;
+    const folds = [...html.matchAll(/<details([^>]*)><summary[^>]*>Why\?<\/summary><p[^>]*>([^<]*)<\/p><\/details>/g)];
+    expect(folds).toHaveLength(confirmed);
+    for (const [, attrs, line] of folds) {
+      expect(attrs).not.toContain("open");
+      expect(line).toMatch(/^Exact quote found/);
+    }
+    // Never shown outside its toggle.
+    expect(html.match(/Exact quote found/g)).toHaveLength(confirmed);
+  });
+
   it("puts each question's Edit and Remove inline as 'Edit · Remove', both real buttons", () => {
     const result = analysis();
     const doc = buildBriefDoc(result, EMPTY_EDITS);

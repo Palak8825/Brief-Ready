@@ -142,6 +142,18 @@ function checksLine(item: BriefItem, review: AnalyzeResponse["meta"]["reviewStat
   return parts.join(" · ");
 }
 
+/** The evidence checks behind an item, folded away until asked for. */
+function Why({ children }: { children: ReactNode }) {
+  return (
+    <details className="group text-[13px] text-muted">
+      <summary className="flex min-h-11 w-fit cursor-pointer items-center gap-1 font-medium text-teal">
+        Why?
+      </summary>
+      <p className="pb-1">{children}</p>
+    </details>
+  );
+}
+
 function Trace({ result }: { result: AnalyzeResponse }) {
   const byId = new Map(result.items.map((i) => [i.id, i]));
   const of = (status: BriefItem["status"]) => result.items.filter((i) => i.status === status);
@@ -186,7 +198,7 @@ function Trace({ result }: { result: AnalyzeResponse }) {
                 </div>
                 {item.fromReply && <ReplyTag item={item} />}
                 <Quote item={item} />
-                <p className="text-[13px] text-muted">{checksLine(item, result.meta.reviewStatus)}</p>
+                <Why>{checksLine(item, result.meta.reviewStatus)}</Why>
               </Card>
             ))}
           </ul>
