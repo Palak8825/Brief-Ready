@@ -1,5 +1,17 @@
 # DEVLOG
 
+## 2026-12-20: Milestone 2D, approved UI design
+
+**Done**
+- The UI follows design/01-input.html, 02-review.html and 03-brief.html: input screen, Review (source, requirement trace, client questions) and Brief (editable document plus a ready-to-copy client message). Fonts are Manrope, Inter and IBM Plex Mono via next/font. Colours are Tailwind theme tokens in globals.css.
+- `copy.ts` maps decision names and reason codes to plain English. A test scans the lib source for reason strings and fails if one has no label. Render smoke tests (`screens.test.ts`) fail if an internal code reaches the screen or the copied brief.
+- The correction confirm question is now Low, so it is unticked by default.
+- The prompt says newsletters, email lists, social media, loyalty programs and app integrations are `other`, never `pages`.
+
+**Findings (local dev server, live gemini-3.5-flash-lite)**
+- Yoga input, 3 runs after the newsletter hint: the newsletter was labelled `other` 3/3 times (OutOfScope, Settled "Not wanted"), and the pages question was there every time. Before the hint it was `pages` in 2 of 6 runs. Server time was 2.8–3.9s, with the review included.
+- Contrast: #6B7471 on the page background is 4.38:1, so text there uses #5F6866 (5.22:1). The reference's #6B7471 is kept for dashed borders and for text on white.
+
 ## 2026-12-20: Milestone 2C, AI review, corrections, source highlighting, question cap
 
 **Done**
