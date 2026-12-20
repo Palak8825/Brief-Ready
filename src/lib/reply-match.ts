@@ -39,7 +39,8 @@ Rules:
 - Leave out every question the reply does not address. Never force a match when the connection is uncertain.
 - Never infer an answer from context or assumptions. Ignore passages unrelated to the questions.
 - The questions are the developer's wording, not the client's: never use them as the client's answer.
-- Entries marked SETTLED are decisions the client already settled. Match a passage to one only if it clearly restates or changes that decision; otherwise leave it out.
+- Entries marked SETTLED are decisions the client already settled. Match a passage to one when it changes that decision, or when it agrees with it, repeats it, or says "yes", "that's right" or "fine" about it: that counts as restating it. Otherwise leave it out.
+  Example: SETTLED payment, client said earlier "we'll take cash at the counter"; reply "Yes, cash at the counter is fine" -> match that entry, status clear.
 - If the reply answers nothing, return an empty list.`;
 
 export const matchOutputSchema = z.object({
