@@ -54,6 +54,24 @@ function Group({ title, note, children }: { title: string; note?: string; childr
   );
 }
 
+/**
+ * A group folded by default: "Title (n)" opens it. It opens by itself while a
+ * source button or question points at one of its entries, and stays open.
+ */
+function Folded({ title, count, note, ids, children }: { title: string; count: number; note?: string; ids: string[]; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const pointedAt = useIsTarget(...ids);
+  return (
+    <details open={open || pointedAt} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="flex min-h-11 w-fit cursor-pointer items-center font-display text-base font-bold text-ink">
+        {title} ({count})
+        {note && <span className="ml-1 font-sans text-sm font-normal text-muted">· {note}</span>}
+      </summary>
+      <div className="pt-1">{children}</div>
+    </details>
+  );
+}
+
 /** Outlined (2px teal) while a source button or question points at it. */
 function Card({ ids, className, tour, children }: { ids: string[]; className: string; tour?: string; children: ReactNode }) {
   const active = useIsTarget(...ids);
@@ -245,7 +263,7 @@ function Trace({ result }: { result: AnalyzeResponse }) {
       )}
 
       {dormant.length > 0 && (
-        <Group title="Not needed yet" note="only if the project grows">
+        <Folded title="Not needed yet" count={dormant.length} note="only if the project grows" ids={dormant.map((r) => `decision:${r.decision}`)}>
           <ul className="flex flex-col gap-2">
             {dormant.map((row) => (
               <Card key={row.decision} ids={[`decision:${row.decision}`]} className="border border-dashed border-dormant px-5 py-2.5">
@@ -256,11 +274,15 @@ function Trace({ result }: { result: AnalyzeResponse }) {
               </Card>
             ))}
           </ul>
-        </Group>
+        </Folded>
       )}
 
       {corrected.length > 0 && (
-        <Group title={corrected.some((i) => i.reasons.some((r) => r.startsWith("clarified by "))) ? "Corrected or clarified by the client" : "Corrected by the client"}>
+        <Folded
+          title={corrected.some((i) => i.reasons.some((r) => r.startsWith("clarified by "))) ? "Corrected or clarified by the client" : "Corrected by the client"}
+          count={corrected.length}
+          ids={corrected.flatMap((i) => [i.id, ...(i.supersededBy ? [i.supersededBy] : [])])}
+        >
           <ul className="flex flex-col gap-3">
             {corrected.map((item) => {
               const later = item.supersededBy ? byId.get(item.supersededBy) : undefined;
@@ -285,11 +307,11 @@ function Trace({ result }: { result: AnalyzeResponse }) {
               );
             })}
           </ul>
-        </Group>
+        </Folded>
       )}
 
       {result.notUsed.length > 0 && (
-        <Group title="Sentences with no requirement">
+        <Folded title="Sentences with no requirement" count={result.notUsed.length} ids={result.notUsed.map((n) => `sentence:${n.sentenceId}`)}>
           <ul className="flex flex-col gap-3">
             {result.notUsed.map((n) => {
               const sentence = result.sentences.find((s) => s.id === n.sentenceId);
@@ -309,7 +331,7 @@ function Trace({ result }: { result: AnalyzeResponse }) {
               );
             })}
           </ul>
-        </Group>
+        </Folded>
       )}
 
       {rejected.length > 0 && (

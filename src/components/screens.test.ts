@@ -349,6 +349,26 @@ describe("brief screen", () => {
   });
 });
 
+describe("folded groups", () => {
+  it("'Not needed yet', 'Sentences with no requirement' and 'Corrected by the client' are closed, with counts", () => {
+    const result = analysis();
+    const html = renderToStaticMarkup(createElement(ReviewScreen, { result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {} }));
+    const dormant = result.checklist.filter((r) => r.state === "Dormant").length;
+    const corrected = result.items.filter((i) => i.status === "Superseded").length;
+    expect(dormant).toBeGreaterThan(0);
+    expect(corrected).toBeGreaterThan(0);
+    expect(result.notUsed.length).toBeGreaterThan(0);
+    for (const title of [`Not needed yet (${dormant})`, `Corrected by the client (${corrected})`, `Sentences with no requirement (${result.notUsed.length})`]) {
+      const at = html.indexOf(title);
+      expect(at, title).toBeGreaterThan(-1);
+      const open = html.lastIndexOf("<details", at);
+      expect(html.slice(open, html.indexOf(">", open))).not.toContain("open");
+    }
+    // The entries are still there, ready to open: "Our cat is called Biscuit."
+    expect(textOf(html)).toContain("Our cat is called Biscuit");
+  });
+});
+
 describe("2E polish", () => {
   it("ends the Confirmed checks line with 'Fulfilment: pickup', not a bare mode", () => {
     const text = renderReview();
