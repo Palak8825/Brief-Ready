@@ -57,7 +57,7 @@ export function InputScreen({
   const canAnalyze = !loading && length >= MIN_REQUEST_CHARS && text.length <= MAX_REQUEST_CHARS;
 
   return (
-    <div className="mx-auto flex w-full max-w-[1180px] flex-col px-[5%] pb-16">
+    <div className="mx-auto flex w-full max-w-[1180px] flex-col px-[5%] pb-16 break-words">
       <header className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-b border-line py-6">
         <Wordmark />
         <span className="font-mono text-[13px] tracking-[0.12em] text-muted">EVIDENCE-BACKED PROJECT BRIEFS</span>

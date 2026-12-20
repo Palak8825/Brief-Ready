@@ -83,7 +83,7 @@ export function InfoTip({ label, children }: { label: string; children: ReactNod
         <span
           role="tooltip"
           id={id}
-          className="absolute top-full left-0 z-20 mt-1 w-64 max-w-[80vw] rounded-lg bg-ink px-3 py-2 text-sm font-normal text-paper shadow-lg"
+          className="absolute top-full right-0 z-20 mt-1 w-64 max-w-[calc(100vw-2rem)] rounded-lg bg-ink px-3 py-2 text-sm font-normal text-paper shadow-lg"
         >
           {children}
         </span>

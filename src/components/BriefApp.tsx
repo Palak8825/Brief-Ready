@@ -105,7 +105,7 @@ export default function BriefApp() {
   return (
     <div className="flex flex-1 flex-col">
       <AppHeader project={projectName(doc)} view={view} onView={setView} hasEdits={hasEdits} onNewRequest={startOver} />
-      <div className="mx-auto flex w-full max-w-[1360px] flex-col px-[3%] pb-16">
+      <div className="mx-auto flex w-full max-w-[1360px] flex-col px-[3%] pb-16 break-words">
         {restoredNotice}
         <div className="pt-6">
           {view === "review" ? (
