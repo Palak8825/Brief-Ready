@@ -76,6 +76,9 @@ export function toPublicError(error: unknown): AnalyzeError {
         if (error.upstreamStatus === 401 || error.upstreamStatus === 403) {
           return new AnalyzeError(500, "Server not configured");
         }
+        if (error.upstreamStatus === 503) {
+          return new AnalyzeError(503, "AI service is busy, try again shortly");
+        }
         return new AnalyzeError(502, "AI service error, try again");
     }
   }

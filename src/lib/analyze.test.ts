@@ -66,6 +66,10 @@ describe("toPublicError", () => {
       status: 500,
       message: "Server not configured",
     });
+    expect(toPublicError(new ModelCallError("upstream", 503))).toMatchObject({
+      status: 503,
+      message: "AI service is busy, try again shortly",
+    });
   });
 
   it("never exposes unknown error details", () => {
