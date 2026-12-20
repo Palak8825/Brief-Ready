@@ -209,7 +209,7 @@ describe("fixture-driven wording rules", () => {
 
   it("'it would be nice if they could …' is a wish: neither a hedge nor a condition", () => {
     const s = "But it would be nice if they could reserve tables online.";
-    const sig = detectSignals(s, clauseOf(s, "it would be nice if they could reserve tables online"));
+    const sig = detectSignals(s, clauseOf(s, "it would be nice if they could reserve tables online").match);
     expect(sig.tentative).toBe(false);
     expect(sig.conditional).toBe(false);
   });
