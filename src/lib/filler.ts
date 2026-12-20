@@ -49,6 +49,11 @@ const FILLER: readonly RegExp[] = [
     String.raw`^(?:(?:that(?:'s|’s|\s+is)|this\s+is|sounds|all|it\s+all\s+sounds)\s+)?(?:really\s+|very\s+|so\s+)?(?:great|good|perfect|fine|wonderful|awesome|lovely|brilliant|ok|okay|nice)${END}`,
     "i",
   ),
+  // Context about the conversation itself: "I saw the first design.", "We got your email.", "I've reviewed the draft."
+  new RegExp(
+    String.raw`^(?:i|we)(?:'ve|’ve|\s+have)?\s+(?:just\s+)?(?:saw|seen|looked\s+at|checked|got|received|reviewed|read|gone\s+through|went\s+through)\s+(?:the|your)\s+(?:first\s+|new\s+|latest\s+|updated\s+|second\s+)?(?:design|designs|draft|drafts|mockups?|version|proposal|email|message|quote|brief|questions?)${END}`,
+    "i",
+  ),
   // Sign-offs: "Best regards, Meera", "Kind regards", "Best", "Warm wishes".
   new RegExp(String.raw`^(?:best|kind|warm|warmest)?\s*(?:regards|wishes|best)${NAME}${END}`, "i"),
 ];

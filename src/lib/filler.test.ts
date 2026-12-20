@@ -14,6 +14,7 @@ describe("conversational filler", () => {
     ["let me know", ["Let me know if you need anything else.", "Please let us know what you think."]],
     ["that's great", ["That's great!", "Sounds good.", "Perfect.", "Okay."]],
     ["sign-off", ["Best regards, Meera", "Kind regards", "Warm wishes."]],
+    ["context", ["I saw the first design.", "We got your email.", "I've reviewed the draft.", "We have gone through the questions."]],
   ])("%s is filler", (_, sentences) => {
     for (const s of sentences) expect(isFiller(s), s).toBe(true);
   });
@@ -30,6 +31,8 @@ describe("conversational filler", () => {
     "Let me know the price.",
     "Sorry, no blog.",
     "Great photos are important.",
+    "I saw the first design and want it darker.",
+    "We saw your design for the bakery next door and want ours similar.",
   ])("%j is not filler: a real (or partly real) sentence is never suppressed", (s) => {
     expect(isFiller(s)).toBe(false);
   });
