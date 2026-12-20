@@ -95,7 +95,16 @@ export function SourceButton({
   );
 }
 
-export function SourcePanel({ sentences, wavy }: { sentences: readonly Sentence[]; wavy: readonly Span[] }) {
+export function SourcePanel({
+  sentences,
+  wavy,
+  replySentences = [],
+}: {
+  sentences: readonly Sentence[];
+  wavy: readonly Span[];
+  /** Client replies (R…), in their own offset range after the request. */
+  replySentences?: readonly Sentence[];
+}) {
   const { active } = useHighlight();
   const firstMark = useRef<HTMLElement | null>(null);
 
@@ -105,7 +114,45 @@ export function SourcePanel({ sentences, wavy }: { sentences: readonly Sentence[
 
   const spans = active?.spans ?? [];
   // The first highlighted quote is the one scrolled into view.
-  const firstHitId = sentences.find((s) => sentenceHit(s, spans))?.id;
+  const firstHitId = [...sentences, ...replySentences].find((s) => sentenceHit(s, spans))?.id;
+
+  const list = (items: readonly Sentence[], label: string) => (
+    <ol aria-label={label} className="flex flex-col">
+      {items.map((s) => {
+        const hit = sentenceHit(s, spans);
+        const segments = segmentMarked(s, spans, wavy);
+        const firstQuote = s.id === firstHitId ? segments.findIndex((seg) => seg.quote) : -1;
+        return (
+          <li
+            key={s.id}
+            className={`flex gap-3 rounded-lg px-3 py-3.5 text-[16px] leading-relaxed break-words ${hit ? "bg-source-active" : ""}`}
+          >
+            <span className={`shrink-0 font-mono text-[13px] leading-7 ${hit ? "font-medium text-teal" : "text-muted"}`}>
+              {s.id}
+            </span>
+            <span className="min-w-0">
+              {segments.map((seg, i) => {
+                const cls = seg.wavy ? "wavy" : undefined;
+                return seg.quote ? (
+                  <mark
+                    key={i}
+                    ref={i === firstQuote ? firstMark : undefined}
+                    className={`rounded-sm bg-mark px-0.5 text-ink ${cls ?? ""}`}
+                  >
+                    {seg.text}
+                  </mark>
+                ) : (
+                  <span key={i} className={cls}>
+                    {seg.text}
+                  </span>
+                );
+              })}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
 
   return (
     <section data-source-panel aria-labelledby="source-heading" className="flex min-w-0 flex-col gap-3">
@@ -116,41 +163,15 @@ export function SourcePanel({ sentences, wavy }: { sentences: readonly Sentence[
         <p aria-live="polite" className="px-3 pt-2 text-sm text-muted empty:hidden">
           {active && spans.length === 0 ? "No client sentence supports this." : ""}
         </p>
-        <ol className="flex flex-col">
-          {sentences.map((s) => {
-            const hit = sentenceHit(s, spans);
-            const segments = segmentMarked(s, spans, wavy);
-            const firstQuote = s.id === firstHitId ? segments.findIndex((seg) => seg.quote) : -1;
-            return (
-              <li
-                key={s.id}
-                className={`flex gap-3 rounded-lg px-3 py-3.5 text-[16px] leading-relaxed break-words ${hit ? "bg-source-active" : ""}`}
-              >
-                <span className={`shrink-0 font-mono text-[13px] leading-7 ${hit ? "font-medium text-teal" : "text-muted"}`}>
-                  {s.id}
-                </span>
-                <span className="min-w-0">
-                  {segments.map((seg, i) => {
-                    const cls = seg.wavy ? "wavy" : undefined;
-                    return seg.quote ? (
-                      <mark
-                        key={i}
-                        ref={i === firstQuote ? firstMark : undefined}
-                        className={`rounded-sm bg-mark px-0.5 text-ink ${cls ?? ""}`}
-                      >
-                        {seg.text}
-                      </mark>
-                    ) : (
-                      <span key={i} className={cls}>
-                        {seg.text}
-                      </span>
-                    );
-                  })}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
+        {list(sentences, "Client request")}
+        {replySentences.length > 0 && (
+          <>
+            <h3 className="mt-2 border-t border-line-soft px-3 pt-3 font-mono text-[13px] font-medium tracking-[0.08em] text-teal uppercase">
+              Client reply
+            </h3>
+            {list(replySentences, "Client reply")}
+          </>
+        )}
       </div>
       <p className="text-sm leading-relaxed text-muted">
         Click any item to see the exact words it came from. Wavy lines mark vague or tentative wording.

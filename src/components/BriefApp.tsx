@@ -8,7 +8,18 @@ import { InputScreen } from "@/components/InputScreen";
 import { ReviewScreen } from "@/components/ReviewScreen";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction } from "@/lib/brief-doc";
 import { browserStorage, clearDraft, loadDraft, saveDraft } from "@/lib/draft";
-import { EMPTY_REPLIES, type ReplyState } from "@/lib/reply";
+import {
+  addMatchResult,
+  applyReplyAction,
+  EMPTY_REPLIES,
+  matchContext,
+  withReplies,
+  type MatchErrorResponse,
+  type MatchQuestion,
+  type MatchResult,
+  type ReplyAction,
+  type ReplyState,
+} from "@/lib/reply";
 import type { AnalyzeErrorResponse, AnalyzeResponse } from "@/lib/types";
 
 const EXAMPLE =
@@ -28,6 +39,20 @@ async function requestAnalysis(text: string): Promise<AnalyzeResponse> {
   return data as AnalyzeResponse;
 }
 
+async function requestMatch(reply: string, questions: MatchQuestion[], firstSentence: number): Promise<MatchResult> {
+  const res = await fetch("/api/match-reply", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ reply, questions, firstSentence }),
+  });
+  const data: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    const message = (data as MatchErrorResponse | null)?.error;
+    throw new Error(message ?? `Request failed (${res.status}), try again`);
+  }
+  return data as MatchResult;
+}
+
 /** Renders only in the browser: it restores the draft from localStorage on first render. */
 export default function BriefApp() {
   use(browser("The draft is restored from localStorage."));
@@ -41,13 +66,16 @@ export default function BriefApp() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>("review");
+  const [replyOpen, setReplyOpen] = useState(false);
 
   // Autosave: localStorage is the external system being synchronised.
   useEffect(() => {
     saveDraft(browserStorage(), { request: text, analysis: result, edits, replies });
   }, [text, result, edits, replies]);
 
-  const doc = useMemo(() => (result ? buildBriefDoc(result, edits) : null), [result, edits]);
+  // The analysis plus accepted reply answers: what both screens and the brief show.
+  const effective = useMemo(() => (result ? withReplies(result, replies) : null), [result, replies]);
+  const doc = useMemo(() => (effective ? buildBriefDoc(effective, edits) : null), [effective, edits]);
 
   async function analyze() {
     setLoading(true);
@@ -57,6 +85,7 @@ export default function BriefApp() {
       setResult(analysis);
       setEdits(EMPTY_EDITS);
       setReplies(EMPTY_REPLIES);
+      setReplyOpen(false);
       setRestored(false);
       setView("review");
     } catch (e) {
@@ -67,8 +96,22 @@ export default function BriefApp() {
   }
 
   function dispatch(action: EditAction) {
+    if (!effective) return;
+    setEdits((prev) => applyEdit(prev, buildBriefDoc(effective, prev), action));
+  }
+
+  async function matchClientReply(reply: string) {
+    if (!result || !effective || !doc) return;
+    const shown = new Map(doc.questions.map((q) => [q.id, q.text]));
+    const questions = matchContext(effective, (id) => shown.get(id));
+    if (questions.length === 0) throw new Error("There are no open questions to match this reply against.");
+    const matched = await requestMatch(reply, questions, replies.sentences.length + 1);
+    setReplies((prev) => addMatchResult(prev, result, reply, matched));
+  }
+
+  function replyAction(action: ReplyAction) {
     if (!result) return;
-    setEdits((prev) => applyEdit(prev, buildBriefDoc(result, prev), action));
+    setReplies((prev) => applyReplyAction(prev, result, action));
   }
 
   function startOver() {
@@ -77,6 +120,7 @@ export default function BriefApp() {
     setResult(null);
     setEdits(EMPTY_EDITS);
     setReplies(EMPTY_REPLIES);
+    setReplyOpen(false);
     setError(null);
     setRestored(false);
   }
@@ -90,7 +134,7 @@ export default function BriefApp() {
     </p>
   );
 
-  if (!result || !doc) {
+  if (!result || !effective || !doc) {
     return (
       <InputScreen
         text={text}
@@ -104,7 +148,7 @@ export default function BriefApp() {
     );
   }
 
-  const hasEdits = JSON.stringify(edits) !== JSON.stringify(EMPTY_EDITS);
+  const hasEdits = JSON.stringify(edits) !== JSON.stringify(EMPTY_EDITS) || replies.texts.length > 0;
 
   return (
     <div className="flex flex-1 flex-col">
@@ -113,9 +157,29 @@ export default function BriefApp() {
         {restoredNotice}
         <div className="pt-6">
           {view === "review" ? (
-            <ReviewScreen result={result} doc={doc} dispatch={dispatch} />
+            <ReviewScreen
+              result={effective}
+              doc={doc}
+              dispatch={dispatch}
+              reply={{
+                replies,
+                replyOpen,
+                onReplyOpenChange: setReplyOpen,
+                onMatchReply: matchClientReply,
+                onReplyAction: replyAction,
+              }}
+            />
           ) : (
-            <BriefScreen result={result} doc={doc} dispatch={dispatch} />
+            <BriefScreen
+              result={effective}
+              doc={doc}
+              dispatch={dispatch}
+              pendingReplies={replies.proposals.filter((p) => p.state === "pending").length}
+              onMatchReply={() => {
+                setView("review");
+                setReplyOpen(true);
+              }}
+            />
           )}
         </div>
       </div>

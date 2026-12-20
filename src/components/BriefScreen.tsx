@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { projectName } from "@/components/AppHeader";
 import { CopyButton } from "@/components/CopyButton";
-import { AddForm, btnMuted, btnQuiet, EditableText, EditTag, monoLabel, Pill } from "@/components/ui";
+import { AddForm, btnMuted, btnQuiet, btnSecondary, EditableText, EditTag, monoLabel, Pill } from "@/components/ui";
 import { briefToMarkdown, clientMessage, type BriefDoc, type DocLine, type EditAction } from "@/lib/brief-doc";
 import { humanDetail, primaryReason } from "@/lib/copy";
 import type { AnalyzeResponse } from "@/lib/types";
@@ -51,7 +51,16 @@ const rowClass = "flex flex-wrap items-start gap-x-3 gap-y-1 border-b border-lin
 
 function Sources({ line }: { line: DocLine }) {
   if (!line.sources.length) return null;
-  return <span className="font-mono text-[13px] text-teal">{line.sources.join(", ")}</span>;
+  return (
+    <>
+      <span className="font-mono text-[13px] text-teal">{line.sources.join(", ")}</span>
+      {line.clarified && (
+        <span className="ml-2 rounded border border-edit-line px-1.5 py-px font-mono text-xs font-medium tracking-wide text-teal">
+          CLARIFIED IN REPLY
+        </span>
+      )}
+    </>
+  );
 }
 
 /** "YOUR EDIT · Was “…”." under a client line the user changed. */
@@ -97,7 +106,21 @@ function Empty({ children }: { children: ReactNode }) {
   return <p className="py-2 text-muted">{children}</p>;
 }
 
-export function BriefScreen({ result, doc, dispatch }: { result: AnalyzeResponse; doc: BriefDoc; dispatch: Dispatch }) {
+export function BriefScreen({
+  result,
+  doc,
+  dispatch,
+  pendingReplies = 0,
+  onMatchReply,
+}: {
+  result: AnalyzeResponse;
+  doc: BriefDoc;
+  dispatch: Dispatch;
+  /** Proposed updates from client replies still waiting for a decision. */
+  pendingReplies?: number;
+  /** Opens "Match client reply" on the Review tab. */
+  onMatchReply?: () => void;
+}) {
   const visible = (section: DocLine["section"]) => doc.lines.filter((l) => l.section === section && !l.hidden);
   const [title, ...moreOverview] = visible("overview");
   const deliverables = visible("deliverables");
@@ -106,7 +129,7 @@ export function BriefScreen({ result, doc, dispatch }: { result: AnalyzeResponse
   const added = visible("added");
   const hidden = doc.lines.filter((l) => l.hidden);
   const included = doc.questions.filter((q) => q.included).length;
-  const unticked = doc.questions.length - included;
+  const unticked = doc.questions.filter((q) => !q.answeredIn).length - included;
   const edit = (line: DocLine) => (text: string) => dispatch({ type: "editLine", id: line.id, text });
 
   return (
@@ -306,11 +329,29 @@ export function BriefScreen({ result, doc, dispatch }: { result: AnalyzeResponse
           )}
           <CopyButton primary label="Copy client message" getText={() => clientMessage(doc)} />
         </section>
+        {onMatchReply && (
+          <section aria-labelledby="reply-card-heading" className="flex flex-col gap-2 rounded-xl border border-line bg-white px-5 py-4">
+            <h2 id="reply-card-heading" className="font-display font-bold text-ink">
+              Client replied?
+            </h2>
+            <p className="text-sm text-body">
+              Match the reply against the open questions. You accept or reject each proposed update on the Review tab.
+            </p>
+            {pendingReplies > 0 && (
+              <p className="text-sm font-medium text-unclear-fg">
+                {pendingReplies === 1 ? "1 proposed update is" : `${pendingReplies} proposed updates are`} waiting for you.
+              </p>
+            )}
+            <button type="button" className={`${btnSecondary} self-start`} onClick={onMatchReply}>
+              Match client reply
+            </button>
+          </section>
+        )}
         <section aria-labelledby="saved-heading" className="flex flex-col gap-1 rounded-xl border border-line px-5 py-4">
           <h2 id="saved-heading" className="font-display font-bold text-ink">
             Saved in this browser
           </h2>
-          <p className="text-sm text-body">Your edits save automatically. New request clears the request, brief and edits.</p>
+          <p className="text-sm text-body">Your edits and matched replies save automatically. New request clears the request, brief, replies and edits.</p>
         </section>
       </aside>
     </div>

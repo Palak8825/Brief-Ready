@@ -1,0 +1,375 @@
+"use client";
+
+import { useState } from "react";
+import { SourceButton } from "@/components/SourceHighlight";
+import { btnPrimary, btnSecondary, monoLabel, Pill, type Tone } from "@/components/ui";
+import { decisionName, formatIsoDate, primaryReason, reasonLabel, reasonLabels } from "@/lib/copy";
+import {
+  findContradictions,
+  followUpText,
+  MAX_REPLY_CHARS,
+  MIN_REPLY_CHARS,
+  type MatchStatus,
+  type Proposal,
+  type ReplyAction,
+  type ReplyState,
+  type UnverifiedReason,
+} from "@/lib/reply";
+import type { BriefItem } from "@/lib/status";
+import type { AnalyzeResponse } from "@/lib/types";
+
+const STATUS_TONE: Record<MatchStatus, Tone> = { Clear: "confirmed", Partial: "unclear", Ambiguous: "missing" };
+
+const UNVERIFIED_TEXT: Record<UnverifiedReason, string> = {
+  unknown_question: "matched to a question that isn’t open",
+  sentence_not_found: "cited a reply sentence that doesn’t exist",
+  quote_not_in_sentence: "the quoted words aren’t in that sentence of the reply",
+};
+
+const DECIDED_TEXT: Record<Exclude<Proposal["state"], "pending">, string> = {
+  accepted: "Accepted · applied to the brief",
+  rejected: "Rejected · the brief is unchanged",
+  kept_open: "Kept open · the question stays open",
+  kept_original: "Kept the original · the brief is unchanged",
+};
+
+/** What the decision looks like now, in one line. */
+function beforeText(effective: AnalyzeResponse, p: Proposal): string {
+  const row = effective.checklist.find((r) => r.decision === p.decision);
+  if (!row || row.state === "Missing") return "Missing · never mentioned";
+  if (row.state === "Settled") return row.note ? `Settled · ${reasonLabel(row.note)}` : "Settled";
+  const codes = row.itemIds.flatMap((id) => effective.items.find((i) => i.id === id)?.reasons ?? []);
+  const reason = primaryReason([...codes.filter((c) => !c.startsWith("stated as ")), ...(row.note ? [row.note] : [])]);
+  return reason ? `To be confirmed · ${reason}` : "To be confirmed";
+}
+
+/** What accepting would do. */
+function afterText(effective: AnalyzeResponse, p: Proposal): { headline: string; detail?: string } {
+  const missing = (effective.checklist.find((r) => r.decision === p.decision)?.state ?? "Missing") === "Missing";
+  const date = p.parsedDate ? ` (${formatIsoDate(p.parsedDate)})` : "";
+  if (p.status === "Ambiguous") return { headline: "No change · the question stays open" };
+  if (p.status === "Partial") {
+    return {
+      headline: `${missing ? "New entry, still to be confirmed" : "Still to be confirmed"} · gains this reply as evidence`,
+      detail: `Follow-up question: ${followUpText(p)}`,
+    };
+  }
+  if (p.itemStatus === "OutOfScope") return { headline: `${missing ? "New entry: " : ""}Out of scope · ${p.label}` };
+  return {
+    headline: `${missing ? "New entry: " : "Settled · "}${p.label}${date}`,
+    detail: "Listed under Confirmed deliverables, marked as from the client’s reply.",
+  };
+}
+
+function Evidence({ label, item }: { label: string; item: Pick<BriefItem, "id" | "quote" | "sentenceId" | "offsets" | "label"> }) {
+  return (
+    <p className="flex flex-wrap items-center gap-x-1 text-[15px] text-ink">
+      <span className="mr-1 text-sm text-muted">{label}</span>“{item.quote}”
+      <SourceButton
+        sourceKey={`evidence:${item.id}`}
+        spans={item.offsets ? [item.offsets] : []}
+        targets={[item.id]}
+        label={item.sentenceId}
+        describe={item.label}
+      />
+    </p>
+  );
+}
+
+function ProposalCard({
+  p,
+  effective,
+  onAction,
+}: {
+  p: Proposal;
+  effective: AnalyzeResponse;
+  onAction: (action: ReplyAction) => void;
+}) {
+  const topic = decisionName(p.decision, p.label);
+  const replyEvidence = { id: `P:${p.id}`, quote: p.quote, sentenceId: p.sentenceId, offsets: p.offsets, label: p.label };
+
+  if (p.state !== "pending") {
+    return (
+      <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-line bg-white px-5 py-3 text-sm">
+        <span className="font-mono text-xs font-medium tracking-wide text-muted">{topic.toUpperCase()}</span>
+        <span className="min-w-0 flex-1 text-body">
+          “{p.quote}” <span className="font-mono text-xs text-teal">{p.sentenceId}</span>
+        </span>
+        <span className="font-medium text-ink">{DECIDED_TEXT[p.state]}</span>
+      </li>
+    );
+  }
+
+  const conflicts = findContradictions(p, effective.items);
+  const after = afterText(effective, p);
+  const reasons = reasonLabels(p.reasons.filter((r) => !r.startsWith("stated as ") && r !== "explicit exclusion"));
+  const ask = (verb: string) => `${verb}: ${p.label}`;
+
+  return (
+    <li
+      className={`flex min-w-0 flex-col gap-3 rounded-xl border bg-white px-5 py-4 ${
+        conflicts.length ? "border-out-line" : p.status === "Clear" ? "border-line" : "border-unclear-line"
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-mono text-xs font-medium tracking-wide text-muted">
+          {topic.toUpperCase()} · {p.questionId}
+        </span>
+        <Pill tone={STATUS_TONE[p.status]}>{p.status}</Pill>
+      </div>
+      <p className="text-[15px] text-body">
+        <span className="text-sm text-muted">Question </span>
+        {p.question}
+      </p>
+      <Evidence label="Client’s words" item={replyEvidence} />
+      <p className="text-[15px] text-ink">
+        <span className="text-sm text-muted">Proposed answer (AI summary) </span>
+        {p.answer || p.label}
+      </p>
+      {(reasons.length > 0 || p.modelStatus !== p.status) && (
+        <p className="text-sm text-unclear-fg">
+          {[...reasons, ...(p.modelStatus !== p.status ? [`AI said ${p.modelStatus}; the wording checks lowered it`] : [])].join(" · ")}
+        </p>
+      )}
+      {p.aiContradiction && conflicts.length === 0 && (
+        <p className="text-sm text-muted">AI check: this may disagree with something the client said earlier. Compare before accepting.</p>
+      )}
+
+      <div className="grid gap-2 rounded-lg bg-field p-3 text-sm sm:grid-cols-[auto_1fr] sm:gap-x-3">
+        <span className="font-mono text-xs font-medium tracking-[0.08em] text-muted uppercase">Before</span>
+        <span className="text-body">{beforeText(effective, p)}</span>
+        <span className="font-mono text-xs font-medium tracking-[0.08em] text-muted uppercase">
+          After <span aria-hidden>→</span>
+        </span>
+        <span className="flex flex-col text-ink">
+          <span className="font-medium">{after.headline}</span>
+          {after.detail && <span className="text-body">{after.detail}</span>}
+        </span>
+      </div>
+
+      {conflicts.length > 0 ? (
+        <div role="group" aria-label={`Contradiction: ${p.label}`} className="flex flex-col gap-2 rounded-lg border border-out-line bg-out-card p-3">
+          <p className="font-semibold text-out-fg">This contradicts what the client said earlier. Choose which one the brief should use.</p>
+          {conflicts.map((c) => (
+            <Evidence key={c.id} label="Earlier" item={c} />
+          ))}
+          <Evidence label="Reply" item={replyEvidence} />
+          <div className="flex flex-wrap gap-2 pt-1">
+            <button type="button" className={`${btnSecondary} min-h-11`} aria-label={ask("Use the reply")} onClick={() => onAction({ type: "useReply", id: p.id })}>
+              Use the reply
+            </button>
+            <button type="button" className={`${btnSecondary} min-h-11`} aria-label={ask("Keep the original")} onClick={() => onAction({ type: "keepOriginal", id: p.id })}>
+              Keep the original
+            </button>
+          </div>
+        </div>
+      ) : p.status === "Ambiguous" ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className={`${btnSecondary} min-h-11`} aria-label={ask("Keep question open")} onClick={() => onAction({ type: "keepOpen", id: p.id })}>
+            Keep question open
+          </button>
+          <span className="text-sm text-muted">An ambiguous answer can’t settle anything. Ask again.</span>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={`${btnPrimary} min-h-11`} aria-label={ask("Accept")} onClick={() => onAction({ type: "accept", id: p.id })}>
+            Accept
+          </button>
+          <button type="button" className={`${btnSecondary} min-h-11`} aria-label={ask("Reject")} onClick={() => onAction({ type: "reject", id: p.id })}>
+            Reject
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+/**
+ * Paste the client's reply; review each proposed update. Nothing reaches the
+ * brief until Accept (or "Use the reply") on that one proposal.
+ */
+export function ReplyMatcher({
+  effective,
+  replies,
+  open,
+  onOpenChange,
+  onMatch,
+  onAction,
+}: {
+  effective: AnalyzeResponse;
+  replies: ReplyState;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onMatch: (reply: string) => Promise<void>;
+  onAction: (action: ReplyAction) => void;
+}) {
+  const [text, setText] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const length = text.trim().length;
+  const canMatch = !loading && length >= MIN_REPLY_CHARS && text.length <= MAX_REPLY_CHARS;
+  const pending = replies.proposals.filter((p) => p.state === "pending").length;
+  const last = replies.last;
+  const lastRound = replies.proposals.filter((p) => p.round === last?.round);
+  const earlier = replies.proposals.filter((p) => p.round !== last?.round);
+  const questionText = (id: string) => effective.questions.find((q) => q.id === id)?.text ?? id;
+
+  async function match() {
+    setLoading(true);
+    setError(null);
+    try {
+      await onMatch(text);
+      setText("");
+      onOpenChange(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong, try again");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function cancel() {
+    setText("");
+    setError(null);
+    onOpenChange(false);
+  }
+
+  return (
+    <section aria-labelledby="reply-heading" className="flex flex-col gap-4 rounded-xl border border-line bg-white p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
+          <h2 id="reply-heading" className={`${monoLabel} text-teal`}>
+            Client reply
+          </h2>
+          <p className="text-sm text-body">
+            Paste what the client wrote back. BriefReady matches it against the open questions and proposes updates.
+            Nothing changes in the brief until you accept each one.
+          </p>
+          {replies.texts.length > 0 && (
+            <p className="text-sm text-muted">
+              {replies.texts.length === 1 ? "1 reply matched" : `${replies.texts.length} replies matched`}
+              {pending > 0 && ` · ${pending} ${pending === 1 ? "update" : "updates"} waiting for you`}
+            </p>
+          )}
+        </div>
+        {!open && (
+          <button type="button" className={btnSecondary} onClick={() => onOpenChange(true)}>
+            Match client reply
+          </button>
+        )}
+      </div>
+
+      {open && (
+        <div className="flex flex-col gap-3">
+          <label htmlFor="reply" className="sr-only">
+            The client’s reply
+          </label>
+          <textarea
+            id="reply"
+            autoFocus
+            className="min-h-40 w-full resize-y rounded-lg border border-line-strong bg-field p-4 text-[16px] leading-relaxed text-ink placeholder:text-missing disabled:opacity-60"
+            value={text}
+            maxLength={MAX_REPLY_CHARS}
+            disabled={loading}
+            aria-describedby="reply-count"
+            placeholder="Paste the client’s reply here…"
+            onChange={(e) => setText(e.target.value)}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p id="reply-count" className="font-mono text-[13px] text-muted">
+              {text.length} / {MAX_REPLY_CHARS}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={btnSecondary} onClick={cancel} disabled={loading}>
+                Cancel
+              </button>
+              <button type="button" className={btnPrimary} onClick={match} disabled={!canMatch}>
+                Match reply <span aria-hidden>→</span>
+              </button>
+            </div>
+          </div>
+          {loading && (
+            <p role="status" className="flex items-center gap-3 text-body">
+              <span aria-hidden className="size-2.5 animate-pulse rounded-full bg-teal" />
+              Matching the reply to the open questions…
+            </p>
+          )}
+          {error && (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-out-line bg-out-card px-4 py-3 text-out-fg">
+              <span>{error}</span>
+              <button type="button" className={`${btnSecondary} min-h-11`} onClick={match} disabled={!canMatch}>
+                Retry
+              </button>
+            </div>
+          )}
+          <p className="text-sm text-muted">
+            The reply is sent to Google Gemini, like the original request. Don’t paste confidential details.
+          </p>
+        </div>
+      )}
+
+      {last && (
+        <div className="flex flex-col gap-4 border-t border-line-soft pt-4">
+          <h3 className="font-display text-base font-bold text-ink">
+            Proposed updates from reply {last.round}
+            <span className="font-sans text-sm font-normal text-muted"> · review each one</span>
+          </h3>
+          {lastRound.length === 0 ? (
+            <p className="text-body">No answers to open questions were found in this reply.</p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {lastRound.map((p) => (
+                <ProposalCard key={p.id} p={p} effective={effective} onAction={onAction} />
+              ))}
+            </ul>
+          )}
+
+          {last.unanswered.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <h4 className="text-sm font-semibold text-ink">
+                Not answered in this reply ({last.unanswered.length}) <span className="font-normal text-muted">· still open</span>
+              </h4>
+              <ul className="flex flex-col gap-1 rounded-lg border border-dashed border-missing px-4 py-2 text-sm text-body">
+                {last.unanswered.map((id) => (
+                  <li key={id}>{questionText(id)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {last.unverified.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <h4 className="text-sm font-semibold text-ink">
+                Couldn’t verify ({last.unverified.length}) <span className="font-normal text-muted">· not offered</span>
+              </h4>
+              <ul className="flex flex-col gap-1 text-sm text-body">
+                {last.unverified.map((u, i) => (
+                  <li key={i}>
+                    “{u.quote}” <span className="font-mono text-xs text-muted">{u.sentenceId}</span>
+                    <span className="text-muted"> · {UNVERIFIED_TEXT[u.reason]}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {earlier.length > 0 && (
+            <details className="rounded-lg border border-line px-4 py-1">
+              <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-ink">
+                Earlier replies ({earlier.length} {earlier.length === 1 ? "proposal" : "proposals"})
+              </summary>
+              <ul className="flex flex-col gap-2 pb-3">
+                {earlier.map((p) => (
+                  <ProposalCard key={p.id} p={p} effective={effective} onAction={onAction} />
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
+      <span className="sr-only" aria-live="polite">
+        {pending > 0 ? `${pending} proposed updates waiting` : ""}
+      </span>
+    </section>
+  );
+}

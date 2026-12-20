@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import { BriefScreen, copyText } from "@/components/BriefScreen";
 import { ReviewScreen } from "@/components/ReviewScreen";
 import { buildBrief } from "@/lib/brief";
-import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits } from "@/lib/brief-doc";
+import { applyEdit, buildBriefDoc, clientMessage, EMPTY_EDITS, type BriefEdits } from "@/lib/brief-doc";
+import { addMatchResult, applyReplyAction, EMPTY_REPLIES, matchContext, withReplies, type ReplyState } from "@/lib/reply";
+import { matchReply } from "@/lib/reply-match";
 import type { Candidate } from "@/lib/schema";
 import { splitSentences } from "@/lib/sentences";
 import type { AnalyzeResponse } from "@/lib/types";
@@ -169,5 +171,108 @@ describe("2E polish", () => {
       expect(textOf(g).trim()).toBe("Edit · Remove");
       expect(g.match(/<button type="button"/g)).toHaveLength(2);
     }
+  });
+});
+
+describe("client reply (2E)", () => {
+  const BAKERY_TEXT =
+    "We need a modern website for our bakery ASAP. Customers should be able to order cakes online for pickup. " +
+    "Maybe a blog later. We don't want online payments, we'll take cash at the counter.";
+
+  function bakery(): AnalyzeResponse {
+    const sentences = splitSentences(BAKERY_TEXT);
+    const candidates = CANDIDATES.slice(0, 5).map(([label, decision, modality, sentenceId, quote]) => ({ label, decision, modality, sentenceId, quote }));
+    const brief = buildBrief(BAKERY_TEXT, sentences, { candidates, vagueTerms: [{ term: "modern", sentenceId: "S1" }, { term: "ASAP", sentenceId: "S1" }] }, new Date(2026, 11, 20));
+    return { ...brief, sentences, meta: { model: "m", ms: 1, reviewMs: null, reviewStatus: "done" } };
+  }
+
+  async function matched(reply: string, matches: Record<string, unknown>[]) {
+    const a = bakery();
+    const q = (d: string) => a.questions.find((x) => x.decision === d)!.id;
+    const full = matches.map((m) => ({
+      answer: String(m.quote), label: String(m.quote), modality: "required", status: "clear", contradicts: false, vagueTerms: [],
+      ...m, questionId: q(String(m.questionId)),
+    }));
+    const call = async () => JSON.stringify({ matches: full });
+    const result = await matchReply(reply, matchContext(a, () => undefined), call, "m", 1, new Date(2026, 11, 20));
+    return { a, state: addMatchResult(EMPTY_REPLIES, a, reply, result) };
+  }
+
+  function review(a: AnalyzeResponse, state: ReplyState, open = false) {
+    const effective = withReplies(a, state);
+    const doc = buildBriefDoc(effective, EMPTY_EDITS);
+    const reply = { replies: state, replyOpen: open, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} };
+    return textOf(renderToStaticMarkup(createElement(ReviewScreen, { result: effective, doc, dispatch: () => {}, reply })));
+  }
+
+  it("offers Match client reply and explains that nothing changes without approval", () => {
+    const text = review(bakery(), EMPTY_REPLIES);
+    expect(text).toContain("Match client reply");
+    expect(text).toContain("Nothing changes in the brief until you accept each one.");
+  });
+
+  it("shows the reply box with a character count when open", () => {
+    const html = renderToStaticMarkup(
+      createElement(ReviewScreen, {
+        result: bakery(), doc: buildBriefDoc(bakery(), EMPTY_EDITS), dispatch: () => {},
+        reply: { replies: EMPTY_REPLIES, replyOpen: true, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
+      }),
+    );
+    expect(html).toContain('id="reply"');
+    expect(textOf(html)).toContain("0 / 4000");
+    expect(textOf(html)).toContain("Cancel");
+  });
+
+  it("shows a clear proposal with question, quote, status, Before → After, Accept and Reject", async () => {
+    const { a, state } = await matched("15 January works for us.", [{ questionId: "launch_date", sentenceId: "R1", quote: "15 January works for us", label: "Launch on 15 January" }]);
+    const text = review(a, state);
+    expect(text).toContain("What date does \"ASAP\" mean for you?");
+    expect(text).toContain("“15 January works for us” R1");
+    expect(text).toContain("Clear");
+    expect(text).toContain("Before To be confirmed · Vague: “ASAP”");
+    expect(text).toContain("After → Settled · Launch on 15 January (15 Jan 2027)");
+    expect(text).toMatch(/Accept\s+Reject/);
+    expect(text).toContain("Client reply R1 15 January works for us.");
+    expect(text).toContain("Not answered in this reply");
+    for (const re of INTERNAL) expect(text).not.toMatch(re);
+  });
+
+  it("an ambiguous proposal can only keep the question open", async () => {
+    const { a, state } = await matched("ASAP again.", [{ questionId: "launch_date", sentenceId: "R1", quote: "ASAP again" }]);
+    const text = review(a, state);
+    expect(text).toContain("Ambiguous");
+    expect(text).toContain("Keep question open");
+    expect(text).not.toMatch(/\bAccept\b/);
+  });
+
+  it("a missing decision shows the proposed new entry", async () => {
+    const { a, state } = await matched("Orders come by email to Anna.", [{ questionId: "order_handling", sentenceId: "R1", quote: "Orders come by email to Anna", label: "Orders by email to Anna" }]);
+    expect(review(a, state)).toContain("Before Missing · never mentioned After → New entry: Orders by email to Anna");
+  });
+
+  it("lists quotes that failed verification as not offered", async () => {
+    const { a, state } = await matched("15 January works for us.", [{ questionId: "launch_date", sentenceId: "R1", quote: "Launch is 15 January" }]);
+    const text = review(a, state);
+    expect(text).toContain("Couldn’t verify (1)");
+    expect(text).not.toMatch(/\bAccept\b/);
+  });
+
+  it("after Accept: the question moves to Answered, the trace marks the reply evidence, the brief says clarified", async () => {
+    const { a, state } = await matched("15 January works for us.", [{ questionId: "launch_date", sentenceId: "R1", quote: "15 January works for us", label: "Launch on 15 January" }]);
+    const accepted = applyReplyAction(state, a, { type: "accept", id: "P1" });
+    const text = review(a, accepted);
+    expect(text).toContain("Answered (1)");
+    expect(text).toContain("ANSWERED IN R1 What date does \"ASAP\" mean for you?");
+    expect(text).toContain("FROM CLIENT REPLY · R1");
+    expect(text).toContain("Accepted · applied to the brief");
+    expect(text).toContain("Corrected or clarified by the client");
+
+    const effective = withReplies(a, accepted);
+    const doc = buildBriefDoc(effective, EMPTY_EDITS);
+    const brief = textOf(renderToStaticMarkup(createElement(BriefScreen, { result: effective, doc, dispatch: () => {}, onMatchReply: () => {} })));
+    expect(brief).toContain("S1, R1 CLARIFIED IN REPLY");
+    expect(brief).toContain("Client replied?");
+    expect(copyText(doc, effective)).toContain("(S1, R1) (clarified in reply)");
+    expect(clientMessage(doc)).not.toContain("ASAP");
   });
 });

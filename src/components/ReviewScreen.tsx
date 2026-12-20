@@ -2,12 +2,14 @@
 
 import { useState, type ReactNode } from "react";
 import { CopyButton } from "@/components/CopyButton";
+import { ReplyMatcher } from "@/components/ReplyMatcher";
 import { SourceButton, SourcePanel, SourceProvider, useIsTarget } from "@/components/SourceHighlight";
 import { AddForm, btnMuted, EditableText, EditTag, InfoTip, monoLabel, Pill } from "@/components/ui";
 import { clientMessage, type BriefDoc, type DocQuestion, type EditAction } from "@/lib/brief-doc";
 import type { ChecklistRow } from "@/lib/checklist";
 import { decisionName, formatIsoDate, fulfilmentLabel, REVIEW_STATUS_NAMES, reasonLabel, reasonLabels } from "@/lib/copy";
 import { wavySpans } from "@/lib/highlight";
+import type { ReplyAction, ReplyState } from "@/lib/reply";
 import type { BriefItem } from "@/lib/status";
 import type { AnalyzeResponse } from "@/lib/types";
 
@@ -70,6 +72,7 @@ function UnclearCard({ item }: { item: BriefItem }) {
   return (
     <Card ids={[item.id]} className="flex-[1_1_220px] border border-unclear-line bg-unclear-card px-5 py-4">
       <span className="text-[16px] font-semibold text-ink">{unclearTitle(item)}</span>
+      {item.fromReply && <ReplyTag item={item} />}
       <p className="flex flex-wrap items-center gap-x-1 text-sm text-unclear-fg">
         {reasons.join(" · ")}
         {quoteIsTerm && (
@@ -87,11 +90,22 @@ function UnclearCard({ item }: { item: BriefItem }) {
   );
 }
 
+/** Marks evidence that came from a client reply, not the original request. */
+function ReplyTag({ item }: { item: BriefItem }) {
+  return (
+    <span className="self-start rounded border border-edit-line px-1.5 py-px font-mono text-xs font-medium tracking-wide text-teal">
+      FROM CLIENT REPLY · {item.sentenceId}
+    </span>
+  );
+}
+
 function checksLine(item: BriefItem, review: AnalyzeResponse["meta"]["reviewStatus"]): string {
-  const parts = ["Exact quote found"];
+  const parts = [item.fromReply ? "Exact quote found in the client’s reply" : "Exact quote found"];
   parts.push(item.reasons.includes("milestone condition") ? reasonLabel("milestone condition") : "no negation or hedging");
-  if (review === "done") parts.push("AI check: no doubts");
-  if (review === "disabled") parts.push("AI check: off");
+  // The AI review ran on the original request only; reply answers were accepted by you.
+  if (item.fromReply) parts.push("accepted by you");
+  else if (review === "done") parts.push("AI check: no doubts");
+  else if (review === "disabled") parts.push("AI check: off");
   if (item.parsedDate) parts.push(`date: ${formatIsoDate(item.parsedDate)}`);
   if (item.fulfilment?.length) parts.push(fulfilmentLabel(item.fulfilment));
   if (item.reasons.includes("stated as preferred")) parts.push("a preference");
@@ -132,6 +146,7 @@ function Trace({ result }: { result: AnalyzeResponse }) {
                   <span className="text-[17px] font-semibold text-ink">{item.label}</span>
                   <Pill tone="confirmed">Confirmed</Pill>
                 </div>
+                {item.fromReply && <ReplyTag item={item} />}
                 <Quote item={item} />
                 <p className="text-[13px] text-muted">{checksLine(item, result.meta.reviewStatus)}</p>
               </Card>
@@ -195,7 +210,7 @@ function Trace({ result }: { result: AnalyzeResponse }) {
       )}
 
       {corrected.length > 0 && (
-        <Group title="Corrected by the client">
+        <Group title={corrected.some((i) => i.reasons.some((r) => r.startsWith("clarified by "))) ? "Corrected or clarified by the client" : "Corrected by the client"}>
           <ul className="flex flex-col gap-3">
             {corrected.map((item) => {
               const later = item.supersededBy ? byId.get(item.supersededBy) : undefined;
@@ -343,6 +358,8 @@ function QuestionRow({ q, result, dispatch }: { q: DocQuestion; result: AnalyzeR
 function Questions({ doc, result, dispatch }: { doc: BriefDoc; result: AnalyzeResponse; dispatch: Dispatch }) {
   const [adding, setAdding] = useState(false);
   const included = doc.questions.filter((q) => q.included).length;
+  const open = doc.questions.filter((q) => !q.answeredIn);
+  const answered = doc.questions.filter((q) => q.answeredIn);
   return (
     <section aria-labelledby="questions-heading" className="flex min-w-0 flex-col gap-3">
       <h2 id="questions-heading" className={`${monoLabel} text-muted`}>
@@ -350,14 +367,28 @@ function Questions({ doc, result, dispatch }: { doc: BriefDoc; result: AnalyzeRe
       </h2>
       <div className="flex flex-col gap-3 rounded-xl border border-line bg-white p-4">
         <p className="text-sm text-muted">Ticked questions go into the client message. Click a source to see the words it’s about.</p>
-        {doc.questions.length === 0 ? (
-          <p className="text-body">No questions: the client covered everything.</p>
+        {open.length === 0 ? (
+          <p className="text-body">No open questions: the client covered everything.</p>
         ) : (
           <ul className="flex flex-col">
-            {doc.questions.map((q) => (
+            {open.map((q) => (
               <QuestionRow key={q.id} q={q} result={result} dispatch={dispatch} />
             ))}
           </ul>
+        )}
+        {answered.length > 0 && (
+          <div className="flex flex-col gap-1 border-t border-line-soft pt-3">
+            <h3 className="text-sm font-semibold text-ink">
+              Answered ({answered.length}) <span className="font-normal text-muted">· not in the client message</span>
+            </h3>
+            <ul className="flex flex-col gap-1">
+              {answered.map((q) => (
+                <li key={q.id} className="text-[15px] text-muted">
+                  <span className="font-mono text-xs font-medium text-teal">ANSWERED IN {q.answeredIn}</span> {q.text}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
         {adding ? (
           <AddForm
@@ -406,7 +437,26 @@ function Score({ value, caption, tip, tone }: { value: string; caption: string; 
   );
 }
 
-export function ReviewScreen({ result, doc, dispatch }: { result: AnalyzeResponse; doc: BriefDoc; dispatch: Dispatch }) {
+export interface ReplyProps {
+  replies: ReplyState;
+  replyOpen: boolean;
+  onReplyOpenChange: (open: boolean) => void;
+  onMatchReply: (reply: string) => Promise<void>;
+  onReplyAction: (action: ReplyAction) => void;
+}
+
+export function ReviewScreen({
+  result,
+  doc,
+  dispatch,
+  reply,
+}: {
+  result: AnalyzeResponse;
+  doc: BriefDoc;
+  dispatch: Dispatch;
+  /** Client-reply matching; left out where it isn't offered (e.g. tests of the plain screen). */
+  reply?: ReplyProps;
+}) {
   const count = (status: BriefItem["status"]) => result.items.filter((i) => i.status === status).length;
   const missing = result.checklist.filter((r) => r.state === "Missing").length;
   const review = result.meta.reviewStatus;
@@ -414,58 +464,69 @@ export function ReviewScreen({ result, doc, dispatch }: { result: AnalyzeRespons
   const { coverage, resolution } = result;
 
   return (
-    <div className="flex flex-col gap-8">
-      <section aria-label="Summary" className="flex flex-col gap-4 border-b border-line pb-6">
-        <div className="flex flex-wrap items-center gap-x-10 gap-y-4">
-          <Score
-            value={`${coverage.num}/${coverage.den}`}
-            caption="Coverage · decisions the client addressed"
-            tip="Decisions this project needs that the client mentioned at all, settled or still unclear."
-            tone="text-teal"
-          />
-          <Score
-            value={`${resolution.num}/${resolution.den}`}
-            caption="Resolution · decisions fully settled"
-            tip="Decisions this project needs that the client settled clearly. Unclear ones don’t count."
-            tone="text-ink"
-          />
-          <ul aria-label="Item counts" className="flex flex-wrap gap-2">
-            <li><Pill tone="confirmed">{count("Confirmed")} Confirmed</Pill></li>
-            <li><Pill tone="unclear">{count("Unclear")} Unclear</Pill></li>
-            <li><Pill tone="missing">{missing} Missing</Pill></li>
-            <li><Pill tone="out">{count("OutOfScope")} Out of scope</Pill></li>
-          </ul>
-        </div>
-        <p className="text-sm text-body">
-          <strong className="font-semibold text-ink">Confirmed</strong> means stated in the client’s message and passed the
-          evidence checks. It is not yet signed off by the client.
-        </p>
-        {review === "disabled" && (
-          <p role="status" className="rounded-lg border border-line bg-white px-4 py-3 text-sm text-body">
-            AI review is off: Confirmed items haven’t been double-checked.
+    <SourceProvider>
+      <div className="flex flex-col gap-8">
+        <section aria-label="Summary" className="flex flex-col gap-4 border-b border-line pb-6">
+          <div className="flex flex-wrap items-center gap-x-10 gap-y-4">
+            <Score
+              value={`${coverage.num}/${coverage.den}`}
+              caption="Coverage · decisions the client addressed"
+              tip="Decisions this project needs that the client mentioned at all, settled or still unclear."
+              tone="text-teal"
+            />
+            <Score
+              value={`${resolution.num}/${resolution.den}`}
+              caption="Resolution · decisions fully settled"
+              tip="Decisions this project needs that the client settled clearly. Unclear ones don’t count."
+              tone="text-ink"
+            />
+            <ul aria-label="Item counts" className="flex flex-wrap gap-2">
+              <li><Pill tone="confirmed">{count("Confirmed")} Confirmed</Pill></li>
+              <li><Pill tone="unclear">{count("Unclear")} Unclear</Pill></li>
+              <li><Pill tone="missing">{missing} Missing</Pill></li>
+              <li><Pill tone="out">{count("OutOfScope")} Out of scope</Pill></li>
+            </ul>
+          </div>
+          <p className="text-sm text-body">
+            <strong className="font-semibold text-ink">Confirmed</strong> means stated in the client’s message and passed the
+            evidence checks. It is not yet signed off by the client.
           </p>
-        )}
-        {(review === "failed" || review === "skipped_retry") && (
-          <p role="status" className="rounded-lg border border-unclear-line bg-unclear-bg px-4 py-3 text-sm text-unclear-fg">
-            AI review didn’t run; confirmed items are marked Unclear until you check them.
-          </p>
-        )}
-      </section>
+          {review === "disabled" && (
+            <p role="status" className="rounded-lg border border-line bg-white px-4 py-3 text-sm text-body">
+              AI review is off: Confirmed items haven’t been double-checked.
+            </p>
+          )}
+          {(review === "failed" || review === "skipped_retry") && (
+            <p role="status" className="rounded-lg border border-unclear-line bg-unclear-bg px-4 py-3 text-sm text-unclear-fg">
+              AI review didn’t run; confirmed items are marked Unclear until you check them.
+            </p>
+          )}
+        </section>
 
-      <SourceProvider>
+        {reply && (
+          <ReplyMatcher
+            effective={result}
+            replies={reply.replies}
+            open={reply.replyOpen}
+            onOpenChange={reply.onReplyOpenChange}
+            onMatch={reply.onMatchReply}
+            onAction={reply.onReplyAction}
+          />
+        )}
+
         <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)_minmax(0,1.1fr)] xl:gap-7">
           <div className="min-w-0 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:self-start xl:overflow-auto">
-            <SourcePanel sentences={result.sentences} wavy={wavy} />
+            <SourcePanel sentences={result.sentences} wavy={wavy} replySentences={reply?.replies.sentences ?? []} />
           </div>
           <Trace result={result} />
           <Questions doc={doc} result={result} dispatch={dispatch} />
         </div>
-      </SourceProvider>
 
-      <p className="border-t border-line pt-4 font-mono text-xs text-muted">
-        Model: {result.meta.model} · {result.meta.ms} ms · AI review: {REVIEW_STATUS_NAMES[review]}
-        {result.meta.reviewMs !== null && ` (${result.meta.reviewMs} ms)`}
-      </p>
-    </div>
+        <p className="border-t border-line pt-4 font-mono text-xs text-muted">
+          Model: {result.meta.model} · {result.meta.ms} ms · AI review: {REVIEW_STATUS_NAMES[review]}
+          {result.meta.reviewMs !== null && ` (${result.meta.reviewMs} ms)`}
+        </p>
+      </div>
+    </SourceProvider>
   );
 }
