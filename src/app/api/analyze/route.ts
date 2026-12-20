@@ -4,7 +4,6 @@ import { createGeminiCall, DEFAULT_GEMINI_MODEL } from "@/lib/gemini";
 import { MAX_REQUEST_CHARS, MIN_REQUEST_CHARS } from "@/lib/limits";
 import type { AnalyzeErrorResponse, AnalyzeResponse } from "@/lib/types";
 
-export const runtime = "nodejs";
 // Two model attempts of up to 25s each, plus overhead.
 export const maxDuration = 60;
 
