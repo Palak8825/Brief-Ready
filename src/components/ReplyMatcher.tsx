@@ -266,7 +266,12 @@ export function ReplyMatcher({
   }
 
   return (
-    <section aria-labelledby="reply-heading" className="flex flex-col gap-4 rounded-xl border border-line bg-white p-5">
+    <section
+      id="client-reply"
+      data-tour="reply"
+      aria-labelledby="reply-heading"
+      className="flex scroll-mt-4 flex-col gap-4 rounded-xl border border-line bg-white p-5 md:scroll-mt-32"
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
           <h2 id="reply-heading" className={`${monoLabel} text-teal`}>

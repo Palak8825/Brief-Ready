@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { BriefScreen, copyText } from "@/components/BriefScreen";
 import { ReviewScreen, scoreTip } from "@/components/ReviewScreen";
+import { StepBar } from "@/components/StepBar";
 import { buildBrief } from "@/lib/brief";
 import { applyEdit, buildBriefDoc, clientMessage, EMPTY_EDITS, type BriefEdits } from "@/lib/brief-doc";
 import { addMatchResult, applyReplyAction, EMPTY_REPLIES, matchContext, withReplies, type ReplyState } from "@/lib/reply";
@@ -135,6 +136,48 @@ describe("review screen", () => {
     const text = renderReview(edits);
     expect(text).toContain("When do you open?");
     expect(text).toContain("YOUR EDIT");
+  });
+});
+
+describe("step bar", () => {
+  const bar = (active: 1 | 2 | 3 | 4) => renderToStaticMarkup(createElement(StepBar, { active, onStep: () => {} }));
+  const stateOf = (html: string, step: number) => html.match(new RegExp(`data-step="${step}" data-state="(\\w+)"`))?.[1];
+
+  it.each([
+    [1, ["active", "next", "next", "next"], "Check each item against the client’s words: click S1, S2… to see them."],
+    [2, ["done", "active", "next", "next"], "Tick the questions you want, then copy the message."],
+    [3, ["done", "done", "active", "next"], "Paste the client’s answer below, then accept or reject each proposed update."],
+    [4, ["done", "done", "done", "active"], "Open the Brief tab to copy the final brief, or keep editing."],
+  ] as const)("step %i active: earlier steps done, its hint shown", (active, states, hint) => {
+    const html = bar(active);
+    expect([1, 2, 3, 4].map((s) => stateOf(html, s))).toEqual(states);
+    expect(html.match(/aria-current="step"/g)).toHaveLength(1);
+    expect(html).toContain(`data-step="${active}" data-state="active" aria-current="step"`);
+    expect(textOf(html)).toContain(hint);
+  });
+
+  it("names all four steps; on phones only numbers and the active label show", () => {
+    const html = bar(2);
+    const text = textOf(html);
+    for (const label of ["Review what the client said", "Send questions", "Paste their reply", "Copy the final brief"]) {
+      expect(text).toContain(label);
+    }
+    // Labels beside the dots are hidden below sm; the active label leads the hint there instead.
+    expect(html.match(/class="hidden text-\[15px\] sm:inline/g)).toHaveLength(4);
+    expect(html).toContain('<span class="font-semibold text-ink sm:hidden">Send questions: </span>');
+    expect(textOf(html)).toContain("✓"); // step 1 done
+  });
+
+  it("sits at the top of the Review screen when progress is given, sticky from md up", () => {
+    const result = analysis();
+    const html = renderToStaticMarkup(createElement(ReviewScreen, {
+      result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {},
+      progress: { active: 1, onStep: () => {}, onMessageCopied: () => {} },
+    }));
+    expect(html.indexOf('aria-label="What happens next"')).toBeLessThan(html.indexOf('aria-label="Summary"'));
+    expect(html).toMatch(/aria-label="What happens next"[^>]*class="[^"]*md:sticky md:top-0/);
+    for (const id of ["client-said", "client-questions"]) expect(html).toContain(`id="${id}"`);
+    expect(renderReview()).not.toContain("What happens next");
   });
 });
 

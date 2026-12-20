@@ -6,6 +6,7 @@ import { AppHeader, projectName, type View } from "@/components/AppHeader";
 import { BriefScreen } from "@/components/BriefScreen";
 import { InputScreen } from "@/components/InputScreen";
 import { ReviewScreen } from "@/components/ReviewScreen";
+import { activeStep, goToStep, type Step } from "@/lib/steps";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction } from "@/lib/brief-doc";
 import { browserStorage, clearDraft, loadDraft, saveDraft } from "@/lib/draft";
 import {
@@ -67,6 +68,14 @@ export default function BriefApp() {
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>("review");
   const [replyOpen, setReplyOpen] = useState(false);
+  // Step bar: what the user has done since this analysis (not saved with the draft).
+  const [messageCopied, setMessageCopied] = useState(false);
+  const [briefOpened, setBriefOpened] = useState(false);
+
+  function showView(next: View) {
+    setView(next);
+    if (next === "brief") setBriefOpened(true);
+  }
 
   // Autosave: localStorage is the external system being synchronised.
   useEffect(() => {
@@ -88,6 +97,8 @@ export default function BriefApp() {
       setReplyOpen(false);
       setRestored(false);
       setView("review");
+      setMessageCopied(false);
+      setBriefOpened(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong, try again");
     } finally {
@@ -123,6 +134,8 @@ export default function BriefApp() {
     setReplyOpen(false);
     setError(null);
     setRestored(false);
+    setMessageCopied(false);
+    setBriefOpened(false);
   }
 
   const restoredNotice = restored && (
@@ -148,11 +161,25 @@ export default function BriefApp() {
     );
   }
 
-  const hasEdits = JSON.stringify(edits) !== JSON.stringify(EMPTY_EDITS) || replies.texts.length > 0;
+  const edited = JSON.stringify(edits) !== JSON.stringify(EMPTY_EDITS);
+  const hasEdits = edited || replies.texts.length > 0;
+  const step = activeStep({
+    edited,
+    messageCopied,
+    replies: replies.texts.length,
+    pending: replies.proposals.filter((p) => p.state === "pending").length,
+    briefOpened,
+  });
+  const onStep = (target: Step) =>
+    goToStep(target, {
+      getElement: (id) => document.getElementById(id),
+      openBrief: () => showView("brief"),
+      reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    });
 
   return (
     <div className="flex flex-1 flex-col">
-      <AppHeader project={projectName(doc)} view={view} onView={setView} hasEdits={hasEdits} onNewRequest={startOver} />
+      <AppHeader project={projectName(doc)} view={view} onView={showView} hasEdits={hasEdits} onNewRequest={startOver} />
       <div className="mx-auto flex w-full max-w-[1360px] flex-col px-[3%] pb-16 break-words">
         {restoredNotice}
         <div className="pt-6">
@@ -167,8 +194,9 @@ export default function BriefApp() {
                 onReplyOpenChange: setReplyOpen,
                 onMatchReply: matchClientReply,
                 onReplyAction: replyAction,
-                onOpenBrief: () => setView("brief"),
+                onOpenBrief: () => showView("brief"),
               }}
+              progress={{ active: step, onStep, onMessageCopied: () => setMessageCopied(true) }}
             />
           ) : (
             <BriefScreen
@@ -180,6 +208,7 @@ export default function BriefApp() {
                 setView("review");
                 setReplyOpen(true);
               }}
+              onMessageCopied={() => setMessageCopied(true)}
             />
           )}
         </div>

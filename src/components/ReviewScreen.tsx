@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { CopyButton } from "@/components/CopyButton";
 import { ReplyMatcher } from "@/components/ReplyMatcher";
+import { StepBar } from "@/components/StepBar";
 import { SourceButton, SourcePanel, SourceProvider, useIsTarget } from "@/components/SourceHighlight";
 import { AddForm, btnMuted, EditableText, EditTag, InfoTip, monoLabel, Pill, type Tone } from "@/components/ui";
 import { clientMessage, type BriefDoc, type DocQuestion, type EditAction } from "@/lib/brief-doc";
@@ -10,6 +11,7 @@ import type { ChecklistRow } from "@/lib/checklist";
 import { decisionName, formatIsoDate, fulfilmentLabel, REVIEW_STATUS_NAMES, reasonLabel, reasonLabels } from "@/lib/copy";
 import { wavySpans } from "@/lib/highlight";
 import type { ReplyAction, ReplyState } from "@/lib/reply";
+import type { Step } from "@/lib/steps";
 import type { BriefItem } from "@/lib/status";
 import type { AnalyzeResponse } from "@/lib/types";
 
@@ -153,7 +155,7 @@ function Trace({ result }: { result: AnalyzeResponse }) {
   const nameOf = (row: ChecklistRow) => decisionName(row.decision, byId.get(row.itemIds[0] ?? "")?.label);
 
   return (
-    <section aria-labelledby="trace-heading" className="flex min-w-0 flex-col gap-6">
+    <section id="client-said" aria-labelledby="trace-heading" className="flex min-w-0 scroll-mt-4 flex-col gap-6 md:scroll-mt-32">
       <h2 id="trace-heading" className={`${monoLabel} text-muted`}>
         02 / What the client said, sorted
       </h2>
@@ -383,13 +385,28 @@ function QuestionRow({ q, result, dispatch }: { q: DocQuestion; result: AnalyzeR
   );
 }
 
-function Questions({ doc, result, dispatch }: { doc: BriefDoc; result: AnalyzeResponse; dispatch: Dispatch }) {
+function Questions({
+  doc,
+  result,
+  dispatch,
+  onMessageCopied,
+}: {
+  doc: BriefDoc;
+  result: AnalyzeResponse;
+  dispatch: Dispatch;
+  onMessageCopied?: () => void;
+}) {
   const [adding, setAdding] = useState(false);
   const included = doc.questions.filter((q) => q.included).length;
   const open = doc.questions.filter((q) => !q.answeredIn);
   const answered = doc.questions.filter((q) => q.answeredIn);
   return (
-    <section aria-labelledby="questions-heading" className="flex min-w-0 flex-col gap-3">
+    <section
+      id="client-questions"
+      data-tour="questions"
+      aria-labelledby="questions-heading"
+      className="flex min-w-0 scroll-mt-4 flex-col gap-3 md:scroll-mt-32"
+    >
       <h2 id="questions-heading" className={`${monoLabel} text-muted`}>
         03 / Client questions
       </h2>
@@ -442,6 +459,7 @@ function Questions({ doc, result, dispatch }: { doc: BriefDoc; result: AnalyzeRe
           primary
           label={`Copy client message (${included})`}
           getText={() => clientMessage(doc)}
+          onCopied={onMessageCopied}
         />
       </div>
     </section>
@@ -483,15 +501,25 @@ export interface ReplyProps {
   onOpenBrief?: () => void;
 }
 
+/** The step bar's state and what a click on a step does. */
+export interface ProgressProps {
+  active: Step;
+  onStep: (step: Step) => void;
+  onMessageCopied: () => void;
+}
+
 export function ReviewScreen({
   result,
   doc,
   dispatch,
   reply,
+  progress,
 }: {
   result: AnalyzeResponse;
   doc: BriefDoc;
   dispatch: Dispatch;
+  /** The "What happens next" bar; left out in tests of the plain screen. */
+  progress?: ProgressProps;
   /** Client-reply matching; left out where it isn't offered (e.g. tests of the plain screen). */
   reply?: ReplyProps;
 }) {
@@ -504,6 +532,7 @@ export function ReviewScreen({
   return (
     <SourceProvider>
       <div className="flex flex-col gap-8">
+        {progress && <StepBar active={progress.active} onStep={progress.onStep} />}
         <section aria-label="Summary" data-tour="scores" className="flex flex-col gap-4 border-b border-line pb-6">
           <div className="flex flex-wrap items-center gap-x-10 gap-y-4">
             <Score
@@ -558,7 +587,7 @@ export function ReviewScreen({
             <SourcePanel sentences={result.sentences} wavy={wavy} replySentences={reply?.replies.sentences ?? []} />
           </div>
           <Trace result={result} />
-          <Questions doc={doc} result={result} dispatch={dispatch} />
+          <Questions doc={doc} result={result} dispatch={dispatch} onMessageCopied={progress?.onMessageCopied} />
         </div>
 
         <p className="border-t border-line pt-4 font-mono text-xs text-muted">

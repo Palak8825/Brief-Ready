@@ -8,10 +8,13 @@ export function CopyButton({
   label,
   getText,
   primary = false,
+  onCopied,
 }: {
   label: string;
   getText: () => string;
   primary?: boolean;
+  /** Called once the text is copied, or shown for copying by hand. */
+  onCopied?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   const [fallback, setFallback] = useState<string | null>(null);
@@ -29,6 +32,7 @@ export function CopyButton({
       setCopied(false);
       setFallback(text);
     }
+    onCopied?.();
   }
 
   return (

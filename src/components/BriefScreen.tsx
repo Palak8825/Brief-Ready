@@ -112,6 +112,7 @@ export function BriefScreen({
   dispatch,
   pendingReplies = 0,
   onMatchReply,
+  onMessageCopied,
 }: {
   result: AnalyzeResponse;
   doc: BriefDoc;
@@ -120,6 +121,8 @@ export function BriefScreen({
   pendingReplies?: number;
   /** Opens "Match client reply" on the Review tab. */
   onMatchReply?: () => void;
+  /** The client message was copied. */
+  onMessageCopied?: () => void;
 }) {
   const visible = (section: DocLine["section"]) => doc.lines.filter((l) => l.section === section && !l.hidden);
   const [title, ...moreOverview] = visible("overview");
@@ -331,7 +334,7 @@ export function BriefScreen({
                 {unticked === 1 ? "1 more question is" : `${unticked} more questions are`} unticked on the Review tab.
               </p>
             )}
-            <CopyButton primary label="Copy client message" getText={() => clientMessage(doc)} />
+            <CopyButton primary label="Copy client message" getText={() => clientMessage(doc)} onCopied={onMessageCopied} />
           </section>
           {onMatchReply && (
             <section aria-labelledby="reply-card-heading" className="flex flex-col gap-2 rounded-xl border border-line bg-white px-5 py-4">
