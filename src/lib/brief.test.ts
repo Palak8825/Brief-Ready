@@ -24,13 +24,13 @@ function stateOf(b: ReturnType<typeof brief>, decision: Decision) {
   return b.checklist.find((r) => r.decision === decision)?.state;
 }
 
-describe("bakery example", () => {
-  const BAKERY =
-    "We need a modern website for our bakery ASAP. Customers should be able to order cakes online for pickup. " +
-    "Maybe a blog later. We don't want online payments, we'll take cash at the counter.";
+const BAKERY =
+  "We need a modern website for our bakery ASAP. Customers should be able to order cakes online for pickup. " +
+  "Maybe a blog later. We don't want online payments, we'll take cash at the counter.";
 
-  // Matches what gemini-3.5-flash-lite returned for this text with the 2A prompt.
-  const b = brief(
+// Matches what gemini-3.5-flash-lite returned for this text with the 2A prompt.
+function bakery() {
+  return brief(
     BAKERY,
     [
       ["Website for bakery", "project", "required", "S1", "We need a modern website for our bakery"],
@@ -44,6 +44,10 @@ describe("bakery example", () => {
       { term: "ASAP", sentenceId: "S1" },
     ],
   );
+}
+
+describe("bakery example", () => {
+  const b = bakery();
 
   it("puts the project in the overview, not in items or the checklist", () => {
     expect(b.project.map((p) => p.label)).toEqual(["Website for bakery"]);
@@ -383,5 +387,78 @@ describe("F4: standalone fulfilment", () => {
     expect(b.items[1]).toMatchObject({ decision: "fulfilment", fulfilment: ["delivery"] });
     expect(b.checklist.find((r) => r.decision === "online_ordering")?.note).toBe("Fulfilment settled: delivery.");
     expect(stateOf(b, "delivery_area")).toBe("Missing");
+  });
+});
+
+describe("client questions", () => {
+  const list = (b: ReturnType<typeof brief>) => b.questions.map((q) => [q.priority, q.text]);
+
+  it("bakery: the actual ranked list (8 questions)", () => {
+    expect(list(bakery())).toEqual([
+      ["High", 'What date does "ASAP" mean for you?'],
+      ["High", "How should new orders reach you, and who will handle them?"],
+      ["High", "Which pages should the site have?"],
+      ["Medium", 'What does "modern" mean to you? Are there sites you like?'],
+      ["Medium", "Who will provide the photos, text and prices?"],
+      ["Medium", "Do you already have a domain and hosting, or should I set them up?"],
+      ["Medium", "What would make you consider the site finished?"],
+      ["Low", "Should blog be part of this project, or later?"],
+    ]);
+  });
+
+  it("each question links to its decision and source items", () => {
+    const b = bakery();
+    const asap = b.questions[0];
+    const asapItem = b.items.find((i) => i.quote === "ASAP")!;
+    expect(asap).toMatchObject({ id: "Q1", decision: "launch_date", itemIds: [asapItem.id] });
+    expect(b.questions[2]).toMatchObject({ decision: "pages", itemIds: [] });
+  });
+
+  it("yoga (with S2): conflict first, one question per decision", () => {
+    expect(list(brief(YOGA, [...YOGA_LIVE, YOGA_S2], YOGA_VAGUE))).toEqual([
+      ["High", 'You mentioned both "Add online payments" and "no online payments please". Which should we go with?'],
+      ["High", "Which pages should the site have?"],
+      ["Medium", 'What does "simple" mean to you? Are there sites you like?'],
+      ["Medium", "Who will provide the photos, text and prices?"],
+      ["Medium", "Do you already have a domain and hosting, or should I set them up?"],
+      ["Medium", "What would make you consider the site finished?"],
+      ["Low", "Should we include blog now, or only if budget allows?"],
+    ]);
+  });
+
+  it("yoga as returned live (S2 dropped): payment question plus a Low clarify for S2", () => {
+    const qs = brief(YOGA, YOGA_LIVE, YOGA_VAGUE).questions;
+    expect(qs.find((q) => q.decision === "payment")).toMatchObject({ priority: "High", text: "How should customers pay?" });
+    expect(qs.at(-1)).toMatchObject({
+      priority: "Low",
+      kind: "not_used",
+      decision: null,
+      sentenceId: "S2",
+      text: 'Could you clarify: "Add online payments."?',
+    });
+  });
+
+  it("launch date missing, fulfilment not stated, weak negative", () => {
+    const b = brief("Customers can order cakes online. Analytics are not a priority.", [
+      ["Online ordering", "online_ordering", "required", "S1", "Customers can order cakes online"],
+      ["Analytics", "analytics", "weak_negative", "S2", "Analytics are not a priority"],
+    ]);
+    const texts = b.questions.map((q) => q.text);
+    expect(texts).toContain("When do you need the site to go live?");
+    expect(texts).toContain("Should customers pick up orders, get them delivered, or both?");
+    expect(texts).toContain("Should we include analytics, or leave it out for now?");
+    expect(texts).toContain("How should customers pay?");
+    expect(b.questions.findIndex((q) => q.kind === "fulfilment")).toBeLessThan(
+      b.questions.findIndex((q) => q.kind === "order_handling"),
+    );
+  });
+
+  it("no question for Settled or Not wanted decisions", () => {
+    const b = brief("We need the site by 15 January. We don't want a blog.", [
+      ["Launch", "launch_date", "required", "S1", "We need the site by 15 January"],
+      ["No blog", "blog", "excluded", "S2", "We don't want a blog"],
+    ]);
+    expect(b.questions.map((q) => q.decision)).not.toContain("launch_date");
+    expect(b.questions.map((q) => q.decision)).not.toContain("blog");
   });
 });

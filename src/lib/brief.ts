@@ -1,4 +1,5 @@
 import { buildChecklist, type ChecklistRow, type Ratio } from "./checklist";
+import { buildQuestions, type Question } from "./questions";
 import type { ModelOutput, VagueTerm } from "./schema";
 import type { Sentence } from "./sentences";
 import { assignStatuses, type BriefItem, type ProjectOverview } from "./status";
@@ -14,6 +15,8 @@ export interface Brief {
   vagueTerms: VagueTerm[];
   /** Sentences that produced no verified item and no vague term. */
   notUsed: NotUsedSentence[];
+  /** Ranked High → Low. */
+  questions: Question[];
 }
 
 export interface NotUsedSentence {
@@ -56,5 +59,6 @@ export function buildBrief(
   const { rows, coverage, resolution } = buildChecklist(items);
   const used = new Set([...verified, ...vagueTerms].map((x) => x.sentenceId));
   const notUsed = findNotUsed(sentences, used);
-  return { project, items, checklist: rows, coverage, resolution, vagueTerms, notUsed };
+  const questions = buildQuestions(items, rows, notUsed, sentences);
+  return { project, items, checklist: rows, coverage, resolution, vagueTerms, notUsed, questions };
 }
