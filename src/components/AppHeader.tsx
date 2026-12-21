@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import { Wordmark } from "@/components/ui";
 import { projectName } from "@/lib/brief-doc";
 
@@ -20,12 +19,11 @@ const TABS: [View, string][] = [
 /** "Client reply · 2" while updates wait for a decision. */
 export const tabLabel = (view: View, label: string, pending: number) => (view === "reply" && pending > 0 ? `${label} · ${pending}` : label);
 
-/** Dark top bar: wordmark, project, Review | Brief, and New request (confirmed when there are edits). */
+/** Dark top bar: wordmark, project, the three tabs, My briefs, How it works and New request (keeps this brief). */
 export function AppHeader({
   project,
   view,
   onView,
-  hasEdits,
   onNewRequest,
   onHowItWorks,
   pendingReplies = 0,
@@ -34,7 +32,6 @@ export function AppHeader({
   project: string;
   view: View;
   onView: (view: View) => void;
-  hasEdits: boolean;
   onNewRequest: () => void;
   /** Replays the guided tour. */
   onHowItWorks?: () => void;
@@ -43,8 +40,6 @@ export function AppHeader({
   /** Saved briefs in this browser: the "My briefs" link's count. */
   briefCount?: number;
 }) {
-  const [confirming, setConfirming] = useState(false);
-
   return (
     <header className="on-dark bg-header text-paper print:hidden">
       <div className="mx-auto flex w-full max-w-[1360px] flex-wrap items-center gap-x-6 gap-y-2 px-[3%] py-3">
@@ -67,15 +62,13 @@ export function AppHeader({
           ))}
         </nav>
         <div className="ml-auto flex flex-wrap items-center gap-2 sm:ml-0">
-          {!confirming && (
-            <Link
-              href="/briefs"
-              className="inline-flex min-h-11 items-center rounded-lg px-3 font-medium whitespace-nowrap text-header-text hover:bg-header-2 hover:text-paper"
-            >
-              My briefs{briefCount > 0 && ` (${briefCount})`}
-            </Link>
-          )}
-          {onHowItWorks && !confirming && (
+          <Link
+            href="/briefs"
+            className="inline-flex min-h-11 items-center rounded-lg px-3 font-medium whitespace-nowrap text-header-text hover:bg-header-2 hover:text-paper"
+          >
+            My briefs{briefCount > 0 && ` (${briefCount})`}
+          </Link>
+          {onHowItWorks && (
             <button
               type="button"
               className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 font-medium text-header-text hover:bg-header-2 hover:text-paper"
@@ -87,36 +80,14 @@ export function AppHeader({
               How it works
             </button>
           )}
-          {confirming ? (
-            <span role="group" aria-label="Confirm new request" className="flex flex-wrap items-center gap-2 text-sm">
-              <span>Clear the request, brief and your edits?</span>
-              <button
-                type="button"
-                className="min-h-11 rounded-lg bg-paper px-3 font-semibold text-ink"
-                onClick={() => {
-                  setConfirming(false);
-                  onNewRequest();
-                }}
-              >
-                Yes, clear
-              </button>
-              <button
-                type="button"
-                className="min-h-11 rounded-lg border border-header-line px-3"
-                onClick={() => setConfirming(false)}
-              >
-                Cancel
-              </button>
-            </span>
-          ) : (
-            <button
-              type="button"
-              className="min-h-11 rounded-lg border border-header-line px-4 font-medium hover:bg-header-2"
-              onClick={() => (hasEdits ? setConfirming(true) : onNewRequest())}
-            >
-              New request
-            </button>
-          )}
+          {/* Nothing is lost: the brief stays on My briefs, so no confirmation. Delete there is the only destructive action. */}
+          <button
+            type="button"
+            className="min-h-11 rounded-lg border border-header-line px-4 font-medium whitespace-nowrap hover:bg-header-2"
+            onClick={onNewRequest}
+          >
+            New request
+          </button>
         </div>
       </div>
     </header>

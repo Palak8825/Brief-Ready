@@ -251,7 +251,7 @@ describe("guided tour", () => {
 
   it("the header has '? How it works' to replay the tour", () => {
     const header = (onHowItWorks?: () => void) =>
-      textOf(renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "brief", onView: () => {}, hasEdits: false, onNewRequest: () => {}, onHowItWorks })));
+      textOf(renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "brief", onView: () => {}, onNewRequest: () => {}, onHowItWorks })));
     expect(header(() => {})).toContain("? How it works");
     expect(header()).not.toContain("How it works");
   });
@@ -259,7 +259,7 @@ describe("guided tour", () => {
   it("every Review step's anchor is on the Review screen (the whole first Confirmed card); the last is the Client reply tab", async () => {
     const result = analysis();
     const html = renderToStaticMarkup(createElement(ReviewScreen, { result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {} }));
-    expect(renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "review", onView: () => {}, hasEdits: false, onNewRequest: () => {} }))).toContain('data-tour="tab-reply"');
+    expect(renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "review", onView: () => {}, onNewRequest: () => {} }))).toContain('data-tour="tab-reply"');
     for (const anchor of ["source", "confirmed-card", "legend", "scores", "questions"]) {
       expect(html.match(new RegExp(`data-tour="${anchor}"`, "g")), anchor).toHaveLength(1);
     }
@@ -289,9 +289,9 @@ describe("guided tour", () => {
     expect(html).toMatch(/<aside class="[^"]*print:hidden/);
     expect(html).toMatch(/data-tour="brief" class="[^"]*print:hidden/);
     expect(html).not.toMatch(/<label class="(?![^"]*print:hidden)[^"]*size-11/);
-    const header = textOf(renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "brief", onView: () => {}, hasEdits: false, onNewRequest: () => {} })));
+    const header = textOf(renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "brief", onView: () => {}, onNewRequest: () => {} })));
     expect(header).toContain("New request");
-    expect(renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "brief", onView: () => {}, hasEdits: false, onNewRequest: () => {} }))).toMatch(/^<header class="[^"]*print:hidden/);
+    expect(renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "brief", onView: () => {}, onNewRequest: () => {} }))).toMatch(/^<header class="[^"]*print:hidden/);
     const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
     expect(css).toMatch(/@media print \{[\s\S]*\[data-print-brief\] :is\(button, form, input, textarea, \[data-row-actions\]\)[\s\S]*display: none !important/);
   });
@@ -351,7 +351,7 @@ describe("step bar", () => {
 
 describe("three tabs", () => {
   const header = (view: "review" | "reply" | "brief", pendingReplies?: number) =>
-    renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view, onView: () => {}, hasEdits: false, onNewRequest: () => {}, pendingReplies }));
+    renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view, onView: () => {}, onNewRequest: () => {}, pendingReplies }));
 
   it("Review · Client reply · Brief, with the pending count on Client reply", () => {
     expect(textOf(header("review"))).toMatch(/Review Client reply Brief/);
@@ -944,8 +944,15 @@ describe("My briefs dashboard", () => {
       renderToStaticMarkup(createElement(InputScreen, { text: "", onTextChange: noop, onExample: noop, onAnalyze: noop, loading: false, error: null, savedBriefs }));
     expect(landing(0)).not.toContain("Your briefs");
     expect(landing(3)).toMatch(/<a[^>]*href="\/briefs"[^>]*>Your briefs \(3\)/);
-    const header = renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "review", onView: noop, hasEdits: false, onNewRequest: noop, briefCount: 4 }));
+    const header = renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "review", onView: noop, onNewRequest: noop, briefCount: 4 }));
     expect(header).toMatch(/<a[^>]*href="\/briefs"[^>]*>My briefs \(4\)<\/a>/);
+  });
+
+  it("'New request' in the header asks nothing: no confirm, nothing is cleared", () => {
+    const html = renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "review", onView: noop, onNewRequest: noop }));
+    expect(html).toMatch(/<button[^>]*>New request<\/button>/);
+    const source = readFileSync(join(process.cwd(), "src/components/AppHeader.tsx"), "utf8");
+    expect(source).not.toMatch(/Yes, clear|Clear the request|setConfirming/);
   });
 
   it("the landing page warns, naming the brief, before the 21st brief would replace it", () => {

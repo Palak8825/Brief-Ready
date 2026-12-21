@@ -266,3 +266,8 @@ export function formatDay(iso: string): string {
 export function formatDayTime(iso: string): string {
   return `${formatDay(iso)}, ${new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
 }
+
+/** "New request": closes the open brief, which stays in the list. Nothing is deleted. */
+export function startNewRequest(store: BriefStore): BriefStore {
+  return { ...store, currentId: null, pendingRequest: "" };
+}

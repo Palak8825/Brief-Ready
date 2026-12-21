@@ -16,6 +16,7 @@ import {
   MIGRATED_ID,
   readStore,
   renameBrief,
+  startNewRequest,
   STORE_KEY,
   updateBrief,
   updateStore,
@@ -165,6 +166,19 @@ describe("storage v4: create, open, duplicate, rename, delete", () => {
     writeStore(storage, createBrief(readStore(storage), { request: "Other tab", analysis: ANALYSIS }, at(5), "t2").store);
     const { store } = updateStore(storage, (s) => updateBrief(s, "b1", { request: "edited here" }, at(6)));
     expect(store.briefs.map((b) => b.id).sort()).toEqual(["b1", "t2"]);
+  });
+});
+
+describe("'New request' keeps the old brief", () => {
+  it("closes the open brief and empties the box; the brief stays in the list with all its work, then a new analysis adds a second", () => {
+    const storage = memoryStorage();
+    let { store } = updateStore(storage, () => updateBrief(storeWith(1), "b1", { replies: { ...EMPTY_REPLIES, texts: ["Yes."] } }, at(2)));
+    store = updateStore(storage, startNewRequest).store;
+    expect([store.currentId, store.pendingRequest]).toEqual([null, ""]);
+    expect(readStore(storage).briefs).toEqual(store.briefs);
+    expect(store.briefs[0]).toMatchObject({ id: "b1", replies: { texts: ["Yes."] } });
+    store = updateStore(storage, (s) => createBrief(s, { request: "Next client", analysis: ANALYSIS }, at(3), "b2").store).store;
+    expect(byUpdated(store.briefs).map((b) => b.id)).toEqual(["b2", "b1"]);
   });
 });
 

@@ -15,7 +15,7 @@ import { activeStep, goToStep, type Step } from "@/lib/steps";
 import { HINT_TEXT, recordTourChoice, shouldOfferTour, takeHint, tourSelector, tourStepsFor, type Hint } from "@/lib/tour";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction } from "@/lib/brief-doc";
 import { browserStorage } from "@/lib/draft";
-import { capVictim, createBrief, deleteBrief, newBriefId, readStore, SAVE_ERROR, updateBrief, updateStore, type SaveResult } from "@/lib/briefs";
+import { capVictim, createBrief, newBriefId, startNewRequest, readStore, SAVE_ERROR, updateBrief, updateStore, type SaveResult } from "@/lib/briefs";
 import { EXAMPLE_REQUEST, isExampleRequest, SAMPLE_REPLY } from "@/lib/example";
 import { acceptedReplyCount } from "@/lib/export";
 import {
@@ -225,8 +225,9 @@ export default function BriefApp() {
     if (currentId) persist((s) => updateBrief(s, currentId, { messageCopiedAt: new Date().toISOString() }));
   }
 
+  /** New request: a new brief. The open one stays on My briefs, so nothing is lost (and nothing to confirm). */
   function startOver() {
-    if (currentId) persist((s) => deleteBrief(s, currentId));
+    persist(startNewRequest);
     setCurrentId(null);
     setText("");
     setResult(null);
@@ -277,7 +278,6 @@ export default function BriefApp() {
   }
 
   const edited = JSON.stringify(edits) !== JSON.stringify(EMPTY_EDITS);
-  const hasEdits = edited || replies.texts.length > 0;
   const step = activeStep({
     edited,
     messageCopied,
@@ -297,7 +297,7 @@ export default function BriefApp() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <AppHeader project={projectName(doc)} view={view} onView={showView} hasEdits={hasEdits} onNewRequest={startOver} onHowItWorks={requestTour} pendingReplies={pending} briefCount={briefCount} />
+      <AppHeader project={projectName(doc)} view={view} onView={showView} onNewRequest={startOver} onHowItWorks={requestTour} pendingReplies={pending} briefCount={briefCount} />
       <div className="mx-auto flex w-full max-w-[1360px] flex-col px-[3%] pb-16 break-words">
         {saveNotice}
         {restoredNotice}
