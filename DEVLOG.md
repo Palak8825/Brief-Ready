@@ -1,5 +1,24 @@
 # DEVLOG
 
+## 2026-12-21: Round 2 v1 additions (screenshot import, Hinglish cues)
+
+**Done** (55f5e1b, 67d2d20)
+- **Import from screenshot (v1).** "Import from screenshot" on the request box: one PNG or JPG, at most 4 MB, checked in the browser and again on the server (including the real type from the file's first bytes). `/api/read-screenshot` sends the image inline to Gemini with the same server-only key and model, with an instruction to copy only the visible message text, in order, one message per line, prefixed by the sender when visible, with no interpretation, translation or correction. The response is structured output: `status` (chat, not_chat or unreadable) plus `messages`. The text fills the request box with "Text read from your screenshot. Check it before analysing." Nothing is analysed automatically: Analyze runs on the box text as for pasted text, so quotes are verified against the approved text. Errors: too large, not PNG/JPG, not one image, unreadable, not a chat, plus the usual model errors. Each attempt has a 25s timeout, with one retry on 503/429/timeout and one on invalid output.
+- **Hinglish cue words (v1, Latin script).** Strong negatives: "nahi chahiye", "nahi", "bilkul nahi", "zaroorat nahi", and "mat" before a verb. Tentative: "shayad", "dekhte hain", "baad mein", "ho sakta hai", "socha hai". Same per-clause rules as the English cues, and the tentative reason quotes the word found.
+
+**Decisions made during implementation**
+- Model: `gemini-3.5-flash-lite` lists image input ("Inputs: Text, Image, Video, Audio, and PDF") and structured outputs on https://aistudio.google.com/docs/models/gemini-3.5-flash-lite (checked 2026-12-21). The page gives no image MIME list or inline size limit; PNG/JPG at most 4 MB stays under Vercel's 4.5 MB request limit.
+- A chat longer than the 4000-character request box is cut at the last whole message, and the note says so, rather than refusing the image.
+- Screenshot results are never cached and the analysis/match prompts are unchanged, so PROMPT_VERSION stays 2f-8.
+- "mat" counts only before a verb ("mat dalo", "mat lena", "mat karo"). A bare "mat" is also English ("yoga mat"), which would have lowered real requirements. The spec's "format" test passes either way.
+- "pata nahi" / "maloom nahi" ("I don't know") count as undecided, like "I don't know". Without this, "Hosting ka pata nahi" with the model saying excluded would have become Out of scope.
+- "baad me" (without the n) is accepted as well as "baad mein", and "nahin" as well as "nahi".
+- No Hinglish in the extraction prompt. If the model doesn't mark "Blog nahi chahiye" as excluded, code lowers it to Unclear ("negation in clause"), never to a wrong Out of scope.
+
+**Checks**
+- 643 tests in 34 files; lint clean; build exit 0; no chrono, Gemini SDK or screenshot instruction in the client chunks.
+- Not checked live: no real screenshot was sent to Gemini (scripted model only), and no live Hinglish run. Not checked in a browser at 390 or 1440: the import button in the request box's button row (four buttons wrap), the file picker, the note and error boxes.
+
 ## 2026-12-21: My briefs (browser-only, no accounts by design)
 
 Also in this round: a static brief preview on the landing page (65eaa19): three example rows with "Every item cites the client's exact words."

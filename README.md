@@ -101,6 +101,7 @@ A group is read as a whole, in order: it is "confirms" only when no later passag
 
 ## First visit
 
+- **Import from screenshot.** Under the request box, pick one PNG or JPG (at most 4 MB) of the client's chat. Gemini copies only the visible message text, in order, one message per line, with the sender when visible; it does not interpret, translate or tidy it. The text fills the box with "Text read from your screenshot. Check it before analysing." Nothing runs until you press Analyze, and then it is analysed exactly like pasted text, so every quote is checked against the text you approved. A blurry image, a picture that isn't a chat, or a file that is too big gets a clear message.
 - **Example flow.** "Try an example" fills in a real bakery request ([src/lib/example.ts](src/lib/example.ts)) and analyzes it straight away. After analysis, the Client reply tab offers "Try a sample reply", so you can see the whole loop (questions → reply → accept → final brief) without writing anything.
 - **Step bar.** "What happens next" shows four steps: review what the client said, send questions, paste their reply, copy the final brief. The current step comes from what you have done (edited, copied the message, matched a reply, opened the Brief tab). Clicking a step opens its tab (Review for steps 1–2, Client reply for 3, Brief for 4) and scrolls to its section. On wider screens the bar stays at the top while you scroll. When every proposed update is handled, the Client reply tab says "All updates reviewed. Open the Brief tab →".
 - **Guided tour.** After the first analysis a small toast offers "New here? Take a 30-second tour". The Review tour runs top down in six steps: Addressed and Settled, the client's message, the first Confirmed card (exact words), the statuses, client questions (with Copy client message), and "Next: the Client reply tab". "How it works" runs the tour for the tab you are on: the Client reply tour has three steps (the paste box or sample reply, Accept/Reject on a proposal, what Conflict and Confirms cards mean), and the Brief tour has three (Confirmed deliverables, To be confirmed, client message and Copy brief). Steps whose element isn't on the page are skipped. Esc closes it, focus moves into each popover, and animation is off when the system asks for reduced motion. Your choice is remembered in this browser; "How it works" in the header replays the tour at any time. Two one-time hints appear later: on the first proposed update ("Accept or reject each update…") and the first time you open the Brief tab.
@@ -129,6 +130,7 @@ From the Round 2 fixtures, four outputs are still short of the spec:
 
 - Launch intervals cover month names, "next month", early/mid/late/end of, first week and halves of a month, and exact dates. Quarters ("Q1"), seasons ("this summer") and relative spans ("in six weeks") are not read as intervals, so they are compared as before (single dates, or Unclear).
 
+- Screenshot import reads one image at a time and only PNG or JPG. It has been tested with a scripted model only: how well Gemini reads real chat screenshots (dark mode, long threads, Hinglish, voice-note placeholders) is checked only by live runs.
 - My briefs is per browser and per device: clearing site data deletes the briefs, and nothing syncs between devices. Two tabs editing the same brief: the last save wins (other briefs are never overwritten, because each save re-reads the list first).
 
 The fixtures use scripted model output, so whether Gemini returns the expected kinds, labels and groups is only checked by live runs.
@@ -181,9 +183,11 @@ It makes one model call, plus one retry on a 503, 429 or timeout if it fits in 2
 
 The response is `{ sentences, proposals[], unverified[], unanswered[], meta: { model, ms, retries, cached? } }`. Offsets are into the reply. Matches on the same question are grouped into one proposal; when it has more than one clause or answers a decision in parts (domain and hosting), it carries `passages[]`, each with its own quote, status and `part`, and `innerConflict` lists passages that contradict each other. Errors use the same mapping as `/api/analyze`.
 
+`POST /api/read-screenshot` takes `multipart/form-data` with exactly one file field `image` (PNG or JPG, checked on the file's bytes, at most 4 MB). It returns `{ text, truncated }`: the chat text, one message per line with "Sender: " when visible, cut at the last whole message when longer than 4000 characters. It analyses nothing and caches nothing. Errors: 400 (not one image), 413 (over 4 MB), 415 (not PNG/JPG), 422 (unreadable, or not a chat), and the model errors mapped as for `/api/analyze`. One model call, plus one retry on a 503, 429 or timeout, and one retry on invalid output, within 55s.
+
 ## Privacy
 
-Request and reply text is sent to Google Gemini (free tier), and Google may use it to improve its products. Don't paste confidential details. Saved briefs stay in your browser's localStorage; BriefReady has no database and no accounts.
+Request and reply text is sent to Google Gemini (free tier), and Google may use it to improve its products. Don't paste confidential details. Saved briefs stay in your browser's localStorage; BriefReady has no database and no accounts. An imported screenshot is sent to Gemini (free tier) to read the text and is not stored: it is held in memory for that one request, and server logs carry only an error message.
 
 ## AI assistance disclosure
 
