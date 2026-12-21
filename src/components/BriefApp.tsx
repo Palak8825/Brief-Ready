@@ -1,19 +1,27 @@
 "use client";
 
-import { use, useEffect, useMemo, useRef, useState } from "react";
+import { use, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { browser } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { AppHeader, type View } from "@/components/AppHeader";
 import { BriefScreen } from "@/components/BriefScreen";
 import { ExampleBanner } from "@/components/ExampleBanner";
 import { InputScreen } from "@/components/InputScreen";
-import { showHint, startTour } from "@/components/tour";
-import { TourOffer } from "@/components/TourOffer";
+import { hideTourStep, showHint, showTourStep } from "@/components/tour";
 import { ReplyScreen } from "@/components/ReplyScreen";
 import { ReviewScreen } from "@/components/ReviewScreen";
 import { StepBar } from "@/components/StepBar";
 import { activeStep, goToStep, type Step } from "@/lib/steps";
-import { HINT_TEXT, recordTourChoice, shouldOfferTour, takeHint, tourSelector, tourStepsFor, type Hint } from "@/lib/tour";
+import { createAutoTourGate, HINT_TEXT, NOTOUR_PARAM, recordTourOutcome, takeHint, tourSelector, type Hint } from "@/lib/tour";
+import {
+  advanceTour,
+  guidedSteps,
+  startIndexFor,
+  type ReplyTourCommand,
+  type TourEffect,
+  type TourEvent,
+  type TourState,
+} from "@/lib/guided-tour";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction } from "@/lib/brief-doc";
 import { browserStorage } from "@/lib/draft";
 import { briefIdFor, capVictim, createBrief, defaultTitle, headerTitle, openingState, startNewRequest, readStore, SAVE_ERROR, updateBrief, updateStore, type SaveResult } from "@/lib/briefs";
@@ -32,6 +40,9 @@ import {
 } from "@/lib/reply";
 import type { AnalyzeResponse } from "@/lib/types";
 import { analyzeText, matchText } from "@/lib/api-client";
+
+/** One per page load: with storage blocked, the guided tour still auto-starts at most once per load. */
+const autoTour = createAutoTourGate();
 
 /** Renders only in the browser: it restores the draft from localStorage on first render. */
 export default function BriefApp() {
@@ -86,25 +97,128 @@ export default function BriefApp() {
     if (next === "brief") setBriefOpened(true);
   }
 
-  // Guided tour: offered once after the first analysis; "How it works" replays it.
-  const [offerTour, setOfferTour] = useState(false);
-  const [tourRequested, setTourRequested] = useState(false);
+  // One guided tour across the tabs: Review → Client reply → Brief. It starts by itself once per browser,
+  // the first time a brief's Review tab is on screen; "How it works" runs it again from the current tab.
+  // ?notour (screenshots) stops it starting by itself. Skipping on any step ends the whole tour.
+  const [notour] = useState(() => params.has(NOTOUR_PARAM));
+  const [tour, setTourState] = useState<TourState | null>(null);
+  // driver.js buttons call back long after their render: they read the tour from here.
+  const tourRef = useRef<TourState | null>(null);
+  // The tour's "Fill it for me" / "Match it for me", passed to the reply box.
+  const [replyCommand, setReplyCommand] = useState<ReplyTourCommand | null>(null);
 
-  /** "How it works" is tab-aware: the Brief tour on the Brief tab, the Review tour on Review. */
-  function requestTour() {
-    setOfferTour(false);
-    setTourRequested(true);
+  function setTour(next: TourState | null) {
+    tourRef.current = next;
+    setTourState(next);
   }
 
-  // Runs once the tab has rendered: steps whose anchors are missing are skipped.
-  useEffect(() => {
-    if (!tourRequested || !result) return;
+  function beginTour(auto: boolean) {
+    if (!result) return;
     const confirmed = withReplies(result, replies).items.find((i) => i.status === "Confirmed" && i.offsets);
-    startTour(tourStepsFor(view, { isExample: isExampleRequest(text), confirmedSentenceId: confirmed?.sentenceId }));
-    // Starting the tour is the external effect; the request is then done.
+    const example = isExampleRequest(text);
+    const steps = guidedSteps({
+      sampleAvailable: example,
+      hasReply: replies.texts.length > 0,
+      isExample: example,
+      confirmedSentenceId: confirmed?.sentenceId,
+    });
+    setTour({ steps, index: auto ? 0 : startIndexFor(steps, view), auto });
+  }
+
+  /** "How it works": the full tour, from the tab on screen. */
+  function requestTour() {
+    hideTourStep();
+    beginTour(false);
+  }
+
+  function runTourEffect(effect: TourEffect, auto: boolean) {
+    switch (effect.type) {
+      case "switchTab":
+        showView(effect.to);
+        return;
+      case "fillSample":
+      case "match": {
+        const kind = effect.type === "fillSample" ? "fill" : "match";
+        setReplyCommand((prev) => ({ kind, n: (prev?.n ?? 0) + 1 }));
+        return;
+      }
+      case "navigate":
+        window.location.assign(effect.href);
+        return;
+      case "ended":
+        hideTourStep();
+        // The automatic tour remembers how it ended; a replay changes nothing.
+        if (auto) recordTourOutcome(browserStorage(), effect.completed ? "completed" : "skipped");
+        return;
+    }
+  }
+
+  function sendTourEvent(event: TourEvent) {
+    const current = tourRef.current;
+    if (!current) return;
+    const { state, effects } = advanceTour(current, event);
+    if (state !== current) setTour(state);
+    for (const effect of effects) runTourEffect(effect, current.auto);
+  }
+  // Effects (and the driver.js buttons they create) see the latest tour, text and replies through these.
+  const onTourEvent = useEffectEvent((event: TourEvent) => sendTourEvent(event));
+  const autoStartTour = useEffectEvent(() => beginTour(true));
+
+  // The first time any brief's Review tab is shown in this browser, once the brief is on screen
+  // (never during "Opening the example…": that is the landing page). Remembered before it runs.
+  useEffect(() => {
+    if (view !== "review" || !result || loading || tourRef.current) return;
+    if (!autoTour.shouldStart(browserStorage(), { notour })) return;
+    autoTour.started(browserStorage());
+    // Starting the tour is this effect's outcome: the first step shows after the next render.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setTourRequested(false);
-  }, [tourRequested, view, result, replies, text]);
+    autoStartTour();
+  }, [view, result, loading, notour]);
+
+  // Shows the current step once its tab has rendered (two frames). A step whose element is missing is passed over.
+  const shownTour = useRef<TourState | null>(null);
+  useEffect(() => {
+    if (!tour || shownTour.current === tour) return;
+    const step = tour.steps[tour.index];
+    if (step.tab !== view) {
+      // The tour moved to another tab's steps (a step there was skipped): open that tab first.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      showView(step.tab);
+      return;
+    }
+    let cancelled = false;
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => {
+        if (cancelled) return;
+        shownTour.current = tour;
+        const action = step.action;
+        const shown = showTourStep(step, {
+          primary: action.kind === "next" ? "Next" : action.label,
+          onPrimary: () => onTourEvent({ type: "primary" }),
+          secondary: action.kind === "finish" ? action.closeLabel : undefined,
+          onClose: () => onTourEvent({ type: "close" }),
+        });
+        if (!shown) onTourEvent({ type: "missing" });
+      });
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
+    };
+  }, [tour, view]);
+
+  // A reply was matched (by the visitor, or by "Match it for me"): the waiting step moves on.
+  const replyCount = useRef(replies.texts.length);
+  useEffect(() => {
+    const before = replyCount.current;
+    replyCount.current = replies.texts.length;
+    if (replies.texts.length > before) onTourEvent({ type: "matched" });
+  }, [replies.texts.length]);
+
+  // Leaving the page (another brief, My briefs): no popover is left behind.
+  useEffect(() => () => hideTourStep(), []);
 
   /** A one-time hint, only once its element is on the page. */
   function hintOnce(hint: Hint) {
@@ -115,13 +229,8 @@ export default function BriefApp() {
 
   // After the first reply match: point at the first Accept button.
   useEffect(() => {
-    if (replies.texts.length > 0 && view === "reply") hintOnce("accept");
-  }, [replies.texts.length, view]);
-
-  // The first time the Brief tab opens.
-  useEffect(() => {
-    if (view === "brief") hintOnce("brief");
-  }, [view]);
+    if (replies.texts.length > 0 && view === "reply" && !tour) hintOnce("accept");
+  }, [replies.texts.length, view, tour]);
 
   // Autosave the open brief (or the request being written): localStorage is the external system being synchronised.
   // persist() records the write's outcome (saved, full, blocked) in state: the external system reporting back.
@@ -173,7 +282,6 @@ export default function BriefApp() {
       setView("review");
       setMessageCopied(false);
       setBriefOpened(false);
-      setOfferTour(shouldOfferTour(browserStorage()));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong, try again");
     } finally {
@@ -258,7 +366,6 @@ export default function BriefApp() {
     setRestored(false);
     setMessageCopied(false);
     setBriefOpened(false);
-    setOfferTour(false);
   }
 
   const restoredNotice = restored && (
@@ -358,6 +465,8 @@ export default function BriefApp() {
                 onReplyAction: replyAction,
                 onOpenBrief: () => showView("brief"),
                 sampleReply: isExampleRequest(text) ? SAMPLE_REPLY : undefined,
+                onSampleFilled: () => sendTourEvent({ type: "sampleFilled" }),
+                tourCommand: replyCommand,
               }}
             />
           )}
@@ -377,18 +486,6 @@ export default function BriefApp() {
           )}
         </div>
       </div>
-      {offerTour && (
-        <TourOffer
-          onStart={() => {
-            recordTourChoice(browserStorage(), "started");
-            requestTour();
-          }}
-          onDecline={() => {
-            recordTourChoice(browserStorage(), "declined");
-            setOfferTour(false);
-          }}
-        />
-      )}
     </div>
   );
 }

@@ -54,7 +54,7 @@ export function AppHeader({
               key={id}
               type="button"
               aria-pressed={view === id}
-              data-tour={id === "reply" ? "tab-reply" : undefined}
+              data-tour={id === "reply" ? "tab-reply" : id === "brief" ? "tab-brief" : undefined}
               className={`min-h-11 flex-1 rounded-md px-2 text-[15px] font-medium whitespace-nowrap sm:flex-none sm:px-3 sm:text-base xl:px-[18px] ${
                 view === id ? "bg-paper font-semibold text-ink" : "text-header-text hover:text-paper"
               }`}

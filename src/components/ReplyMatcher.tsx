@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { SourceButton } from "@/components/SourceHighlight";
 import { btnPrimary, btnSecondary, monoLabel, Pill, type Tone } from "@/components/ui";
 import { decisionName, formatIsoDate, primaryReason, reasonLabel, reasonLabels } from "@/lib/copy";
@@ -20,6 +20,7 @@ import {
   type ReplyState,
   type UnverifiedReason,
 } from "@/lib/reply";
+import type { ReplyTourCommand } from "@/lib/guided-tour";
 import type { BriefItem } from "@/lib/status";
 import type { AnalyzeResponse } from "@/lib/types";
 
@@ -176,6 +177,7 @@ function ProposalCard({
 
   return (
     <li
+      data-tour="proposal-card"
       className={`flex min-w-0 flex-col gap-3 rounded-xl border bg-white px-5 py-4 ${
         conflicts.length ? "border-out-line" : p.status === "Clear" ? "border-line" : "border-unclear-line"
       }`}
@@ -243,7 +245,7 @@ function ProposalCard({
       </div>
 
       {p.innerConflict?.length ? (
-        <div role="group" aria-label={`Reply contradicts itself: ${p.label}`} className="flex flex-col gap-2 rounded-lg border border-out-line bg-out-card p-3">
+        <div data-tour="conflict-card" role="group" aria-label={`Reply contradicts itself: ${p.label}`} className="flex flex-col gap-2 rounded-lg border border-out-line bg-out-card p-3">
           <p className="font-semibold text-out-fg">The reply says two different things here. Choose which answer the brief should use.</p>
           {p.innerConflict.map((i) => {
             const x = passagesOf(p)[i];
@@ -268,7 +270,7 @@ function ProposalCard({
           </div>
         </div>
       ) : conflicts.length > 0 ? (
-        <div role="group" aria-label={`Contradiction: ${p.label}`} className="flex flex-col gap-2 rounded-lg border border-out-line bg-out-card p-3">
+        <div data-tour="conflict-card" role="group" aria-label={`Contradiction: ${p.label}`} className="flex flex-col gap-2 rounded-lg border border-out-line bg-out-card p-3">
           <p className="font-semibold text-out-fg">This contradicts what the client said earlier. Choose which one the brief should use.</p>
           {conflicts.map((c) => (
             <Evidence key={c.id} label="Earlier" item={c} />
@@ -317,6 +319,8 @@ export function ReplyMatcher({
   onAction,
   onOpenBrief,
   sampleReply,
+  onSampleFilled,
+  tourCommand = null,
 }: {
   effective: AnalyzeResponse;
   replies: ReplyState;
@@ -327,6 +331,10 @@ export function ReplyMatcher({
   onOpenBrief?: () => void;
   /** Only for the example request: fills the box with a sample client reply. */
   sampleReply?: string;
+  /** The guided tour: the sample reply is in the box. */
+  onSampleFilled?: () => void;
+  /** The guided tour's "Fill it for me" / "Match it for me". */
+  tourCommand?: ReplyTourCommand | null;
   onMatch: (reply: string) => Promise<void>;
   onAction: (action: ReplyAction) => void;
 }) {
@@ -362,13 +370,34 @@ export function ReplyMatcher({
     onFocusHandled();
   }, [focusRequested, onFocusHandled]);
 
-  async function match() {
-    if (matching.current) return;
+  function fillSample() {
+    if (!sampleReply) return;
+    setText(sampleReply);
+    setError(null);
+    onSampleFilled?.();
+  }
+
+  // The guided tour's buttons do what the visitor would: fill the sample, or match what's in the box.
+  // A command from before this box was on screen (an earlier visit to the tab) is not run again.
+  const handledCommand = useRef<number | null>(tourCommand?.n ?? null);
+  const runTourCommand = useEffectEvent((kind: ReplyTourCommand["kind"]) => {
+    if (kind === "fill") fillSample();
+    // Matching a sample the tour just filled: the box state may not have re-rendered yet.
+    else void match(text.trim() ? text : (sampleReply ?? text));
+  });
+  useEffect(() => {
+    if (!tourCommand || handledCommand.current === tourCommand.n) return;
+    handledCommand.current = tourCommand.n;
+    runTourCommand(tourCommand.kind);
+  }, [tourCommand]);
+
+  async function match(input: string = text) {
+    if (matching.current || input.trim().length < MIN_REPLY_CHARS) return;
     matching.current = true;
     setLoading(true);
     setError(null);
     try {
-      await onMatch(text);
+      await onMatch(input);
       setText("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong, try again");
@@ -422,17 +451,17 @@ export function ReplyMatcher({
         />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="flex flex-wrap gap-2">
-            <button type="button" className={btnPrimary} onClick={match} disabled={!canMatch}>
+            <button type="button" data-tour="match-reply" className={btnPrimary} onClick={() => void match()} disabled={!canMatch}>
               Match client reply <span aria-hidden>→</span>
             </button>
             {sampleReply && (
               <button
                 type="button"
+                data-tour="sample-reply"
                 className={btnSecondary}
                 disabled={loading}
                 onClick={() => {
-                  setText(sampleReply);
-                  setError(null);
+                  fillSample();
                   box.current?.focus();
                 }}
               >
@@ -453,7 +482,7 @@ export function ReplyMatcher({
         {error && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-out-line bg-out-card px-4 py-3 text-out-fg">
             <span>{error}</span>
-            <button type="button" className={`${btnSecondary} min-h-11`} onClick={match} disabled={!canMatch}>
+            <button type="button" className={`${btnSecondary} min-h-11`} onClick={() => void match()} disabled={!canMatch}>
               Retry
             </button>
           </div>

@@ -108,7 +108,8 @@ body {
   font: 500 15px var(--font-sans);
   text-shadow: none;
 }
-.driver-popover.br-tour .driver-popover-footer .driver-popover-next-btn {
+.driver-popover.br-tour .driver-popover-footer .driver-popover-next-btn,
+.driver-popover.br-tour .driver-popover-footer .br-tour-primary {
   border-color: var(--color-teal);
   background: var(--color-teal);
   color: #fff;

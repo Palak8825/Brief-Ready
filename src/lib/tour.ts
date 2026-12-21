@@ -6,19 +6,22 @@
 
 type TourStorage = Pick<Storage, "getItem" | "setItem">;
 
-/** "started" or "declined": either way the offer is not shown again. */
+/**
+ * Set when the Review tour auto-starts ("seen"), then "completed" or "skipped".
+ * Any value, including "started"/"declined" from the old one-time offer, means
+ * it never auto-starts again.
+ */
 export const TOUR_KEY = "briefready:tour";
+export type TourOutcome = "seen" | "completed" | "skipped";
 
 export const HINT_KEYS = {
   accept: "briefready:hint:accept",
-  brief: "briefready:hint:brief",
 } as const;
 export type Hint = keyof typeof HINT_KEYS;
 
 /** Every hint has a real title: driver.js would otherwise show its placeholder "Popover Title". */
 export const HINT_TEXT: Record<Hint, { anchor: string; title: string; text: string }> = {
   accept: { anchor: "accept", title: "Review each update", text: "Accept or reject each update. Your brief changes only when you say so." },
-  brief: { anchor: "brief", title: "Your final brief", text: "Your final brief. Copy it or keep editing. Your edits are marked as yours." },
 };
 
 /** Storage that throws (private mode, blocked) counts as "already answered": never nag. */
@@ -38,14 +41,36 @@ function write(storage: TourStorage | null, key: string, value: string): void {
   }
 }
 
-/** The toast appears until the visitor starts the tour or says no thanks. */
-export function shouldOfferTour(storage: TourStorage | null): boolean {
-  return read(storage, TOUR_KEY) === null;
+/**
+ * The Review tour starts by itself once per browser: the first time any
+ * brief's Review tab is shown. With storage blocked it can't be remembered, so
+ * it starts at most once per page load. `?notour` (screenshots) suppresses it.
+ * One gate per page load: BriefApp keeps a module-level one.
+ */
+export function createAutoTourGate() {
+  let startedThisLoad = false;
+  return {
+    shouldStart(storage: TourStorage | null, { notour = false }: { notour?: boolean } = {}): boolean {
+      if (notour || startedThisLoad) return false;
+      const seen = read(storage, TOUR_KEY);
+      // null: never seen. undefined: storage missing or blocked, so only the per-load limit applies.
+      return seen === null || seen === undefined;
+    },
+    /** Call when it auto-starts: remembered before it ends, so closing the tab mid-tour counts too. */
+    started(storage: TourStorage | null): void {
+      startedThisLoad = true;
+      recordTourOutcome(storage, "seen");
+    },
+  };
+}
+export type AutoTourGate = ReturnType<typeof createAutoTourGate>;
+
+export function recordTourOutcome(storage: TourStorage | null, outcome: TourOutcome): void {
+  write(storage, TOUR_KEY, outcome);
 }
 
-export function recordTourChoice(storage: TourStorage | null, choice: "started" | "declined"): void {
-  write(storage, TOUR_KEY, choice);
-}
+/** `?notour` in the address: the tour never starts by itself (handy for screenshots). */
+export const NOTOUR_PARAM = "notour";
 
 /** True the first time only; the hint is then remembered as seen. */
 export function takeHint(storage: TourStorage | null, hint: Hint): boolean {
@@ -107,61 +132,6 @@ export function tourSteps({ isExample, confirmedSentenceId }: { isExample: boole
       }`,
     },
   ];
-}
-
-/** The Client reply tab's three steps. The last two float when no reply has been matched yet. */
-export function replyTourSteps({ isExample }: { isExample: boolean }): TourStep[] {
-  return [
-    {
-      anchor: "reply-box",
-      title: "Paste the reply",
-      description: `Paste what the client wrote back, then press Match client reply.${isExample ? " Or try the sample reply." : ""}`,
-    },
-    {
-      anchor: "decide",
-      title: "Accept or reject",
-      description: "Each proposed update quotes the reply. Accept puts it in the brief; Reject leaves the brief as it is.",
-      floating: true,
-    },
-    {
-      anchor: "reply-updates",
-      title: "Conflict and Confirms cards",
-      description:
-        "A conflict card means the reply contradicts something said earlier: choose which one the brief keeps. A Confirms card only agrees with the brief; there is nothing to accept.",
-      floating: true,
-    },
-  ];
-}
-
-/** The Brief tab's three steps: what's settled, what's open, how to send it. */
-export function briefTourSteps(): TourStep[] {
-  return [
-    {
-      anchor: "brief-deliverables",
-      title: "Confirmed deliverables",
-      description: "What the client clearly asked for, with sources; tick when delivered.",
-    },
-    {
-      anchor: "brief-tbc",
-      title: "To be confirmed",
-      description: "Still open; these become your questions.",
-    },
-    {
-      anchor: "brief-send",
-      title: "Client message and brief",
-      description: "Copy or download and send.",
-    },
-  ];
-}
-
-/** "How it works" runs the tour for the current tab. */
-export function tourStepsFor(
-  view: "review" | "reply" | "brief",
-  review: { isExample: boolean; confirmedSentenceId?: string },
-): TourStep[] {
-  if (view === "brief") return briefTourSteps();
-  if (view === "reply") return replyTourSteps(review);
-  return tourSteps(review);
 }
 
 /**

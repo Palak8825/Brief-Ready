@@ -1,39 +1,83 @@
 import { describe, expect, it } from "vitest";
-import { HINT_KEYS, HINT_TEXT, presentSteps, tourStepsFor, recordTourChoice, shouldOfferTour, takeHint, TOUR_KEY, tourScrollTop, tourSelector, tourSteps, TOUR_BAR_GAP } from "./tour";
+import {
+  createAutoTourGate,
+  HINT_KEYS,
+  HINT_TEXT,
+  presentSteps,
+  recordTourOutcome,
+  takeHint,
+  TOUR_BAR_GAP,
+  TOUR_KEY,
+  tourScrollTop,
+  tourSelector,
+  tourSteps,
+} from "./tour";
 
 function memory(): Pick<Storage, "getItem" | "setItem"> & { data: Map<string, string> } {
   const data = new Map<string, string>();
   return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) };
 }
 
-describe("tour offer", () => {
-  it("is offered once: after Start it is not offered again", () => {
+const blocked = {
+  getItem: (): string | null => {
+    throw new Error("blocked");
+  },
+  setItem: () => {
+    throw new Error("blocked");
+  },
+};
+
+describe("guided tour: starts by itself once per browser", () => {
+  it("first brief open → starts once; a second open (a new page load, same browser) → no tour", () => {
     const s = memory();
-    expect(shouldOfferTour(s)).toBe(true);
-    recordTourChoice(s, "started");
-    expect(shouldOfferTour(s)).toBe(false);
-    expect(s.data.get(TOUR_KEY)).toBe("started");
+    const firstLoad = createAutoTourGate();
+    expect(firstLoad.shouldStart(s)).toBe(true);
+    firstLoad.started(s);
+    expect(s.data.get(TOUR_KEY)).toBe("seen");
+    expect(firstLoad.shouldStart(s)).toBe(false);
+    expect(createAutoTourGate().shouldStart(s)).toBe(false);
   });
 
-  it("'No thanks' is remembered", () => {
-    const s = memory();
-    recordTourChoice(s, "declined");
-    expect(shouldOfferTour(s)).toBe(false);
-    expect(s.data.get(TOUR_KEY)).toBe("declined");
+  it("skipped or completed is remembered: never again", () => {
+    for (const outcome of ["skipped", "completed"] as const) {
+      const s = memory();
+      recordTourOutcome(s, outcome);
+      expect(s.data.get(TOUR_KEY)).toBe(outcome);
+      expect(createAutoTourGate().shouldStart(s)).toBe(false);
+    }
   });
 
-  it("never nags when storage is missing or blocked", () => {
-    const blocked = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
-    expect(shouldOfferTour(null)).toBe(false);
-    expect(shouldOfferTour(blocked)).toBe(false);
-    expect(() => recordTourChoice(blocked, "declined")).not.toThrow();
+  it("a choice from the old one-time offer ('started', 'declined') also counts as seen", () => {
+    for (const old of ["started", "declined"]) {
+      const s = memory();
+      s.data.set(TOUR_KEY, old);
+      expect(createAutoTourGate().shouldStart(s)).toBe(false);
+    }
   });
 
-  it("replay from the header doesn't depend on the stored choice: all steps are there after 'No thanks'", () => {
+  it("storage blocked or missing: at most once per page load, never a throw", () => {
+    for (const storage of [blocked, null]) {
+      const load = createAutoTourGate();
+      expect(load.shouldStart(storage)).toBe(true);
+      expect(() => load.started(storage)).not.toThrow();
+      expect(load.shouldStart(storage)).toBe(false);
+      expect(createAutoTourGate().shouldStart(storage)).toBe(true);
+    }
+    expect(() => recordTourOutcome(blocked, "skipped")).not.toThrow();
+  });
+
+  it("?notour suppresses it", () => {
     const s = memory();
-    recordTourChoice(s, "declined");
-    const steps = presentSteps(tourSteps({ isExample: false }), () => true);
-    expect(steps).toHaveLength(6);
+    const load = createAutoTourGate();
+    expect(load.shouldStart(s, { notour: true })).toBe(false);
+    expect(s.data.size).toBe(0);
+    expect(load.shouldStart(s)).toBe(true);
+  });
+
+  it("replay from the header doesn't depend on the stored outcome: all steps are there after a skip", () => {
+    const s = memory();
+    recordTourOutcome(s, "skipped");
+    expect(presentSteps(tourSteps({ isExample: false }), () => true)).toHaveLength(6);
   });
 });
 
@@ -66,51 +110,18 @@ describe("tour steps", () => {
   });
 });
 
-describe("tab-aware tour", () => {
-  it("on the Brief tab: three Brief steps with the agreed wording", () => {
-    const steps = tourStepsFor("brief", { isExample: true });
-    expect(steps.map((s) => s.anchor)).toEqual(["brief-deliverables", "brief-tbc", "brief-send"]);
-    expect(steps.map((s) => [s.title, s.description])).toEqual([
-      ["Confirmed deliverables", "What the client clearly asked for, with sources; tick when delivered."],
-      ["To be confirmed", "Still open; these become your questions."],
-      ["Client message and brief", "Copy or download and send."],
-    ]);
-  });
-
-  it("on the Client reply tab: paste box/sample → a proposal's Accept/Reject → what conflict and Confirms cards mean", () => {
-    const steps = tourStepsFor("reply", { isExample: true });
-    expect(steps.map((s) => [s.anchor, s.title])).toEqual([
-      ["reply-box", "Paste the reply"],
-      ["decide", "Accept or reject"],
-      ["reply-updates", "Conflict and Confirms cards"],
-    ]);
-    expect(steps[0].description).toBe("Paste what the client wrote back, then press Match client reply. Or try the sample reply.");
-    expect(steps[2].description).toContain("A conflict card means the reply contradicts something said earlier");
-    expect(steps[2].description).toContain("A Confirms card only agrees with the brief; there is nothing to accept.");
-    // Before any reply only the paste box is on the page: the other two still show, centred.
-    const present = presentSteps(steps, (sel) => sel === '[data-tour="reply-box"]');
-    expect(present.map((s) => s.anchor)).toEqual(["reply-box", "", ""]);
-    expect(present.map((s) => s.title)).toEqual(["Paste the reply", "Accept or reject", "Conflict and Confirms cards"]);
-  });
-
-  it("on the Review tab: the Review tour", () => {
-    expect(tourStepsFor("review", { isExample: false })).toEqual(tourSteps({ isExample: false }));
-  });
-});
-
 describe("one-time hints", () => {
   it("each is shown once, then remembered", () => {
     const s = memory();
     expect(takeHint(s, "accept")).toBe(true);
     expect(takeHint(s, "accept")).toBe(false);
-    expect(takeHint(s, "brief")).toBe(true);
-    expect(takeHint(s, "brief")).toBe(false);
-    expect([...s.data.keys()].sort()).toEqual([HINT_KEYS.accept, HINT_KEYS.brief].sort());
+    expect([...s.data.keys()]).toEqual([HINT_KEYS.accept]);
   });
 
   it("each has a real title, never driver.js's placeholder 'Popover Title'", () => {
-    expect(Object.values(HINT_TEXT).map((h) => h.title)).toEqual(["Review each update", "Your final brief"]);
-    for (const step of [...Object.values(HINT_TEXT), ...tourSteps({ isExample: true }), ...tourStepsFor("brief", { isExample: false })]) {
+    // The Brief tab's popover hint is gone: the guided tour covers the Brief tab.
+    expect(Object.values(HINT_TEXT).map((h) => h.title)).toEqual(["Review each update"]);
+    for (const step of [...Object.values(HINT_TEXT), ...tourSteps({ isExample: true })]) {
       expect(step.title.trim()).not.toBe("");
       expect(step.title).not.toBe("Popover Title");
     }
