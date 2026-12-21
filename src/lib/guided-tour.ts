@@ -142,27 +142,41 @@ function replyPart(ctx: TourContext): GuidedStep[] {
   ];
 }
 
-/** Brief: the document and Copy/download; the last step offers their own request, or Close. */
+/** Brief: the document, top to bottom, then Copy/download; the last step offers their own request, or Close. */
 function briefPart(): GuidedStep[] {
   return [
     {
-      anchor: "brief-deliverables",
-      title: "Confirmed deliverables",
-      description: "What the client clearly asked for, with sources; tick when delivered.",
+      anchor: "brief-summary",
+      title: "Summary",
+      description: "A short summary built only from what’s settled. Edit it if you like.",
       tab: "brief",
       action: next,
     },
     {
-      anchor: "brief-tbc",
-      title: "To be confirmed",
-      description: "Still open; these become your questions.",
+      anchor: "brief-decisions",
+      title: "Key decisions",
+      description: "Each decision with its status and source. Unclear and Missing ones are still open.",
+      tab: "brief",
+      action: next,
+    },
+    {
+      anchor: "brief-deliverables",
+      title: "Deliverables",
+      description: "What you’ll build, with the client’s words. Tick when delivered.",
+      tab: "brief",
+      action: next,
+    },
+    {
+      anchor: "brief-questions",
+      title: "Questions for the client",
+      description: "The questions still open. Edit them, then Copy client message.",
       tab: "brief",
       action: next,
     },
     {
       anchor: "brief-send",
-      title: "Client message and brief",
-      description: "Copy or download and send.",
+      title: "Copy brief / PDF / .md",
+      description: "Copy or download the whole brief. Your edits are marked as yours.",
       floating: true,
       tab: "brief",
       action: { kind: "finish", label: FINISH_LABEL, href: FINISH_HREF, closeLabel: "Close" },

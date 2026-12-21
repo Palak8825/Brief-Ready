@@ -1,7 +1,8 @@
+import { briefMarkdown } from "./brief-document";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AnalyzeError, toPublicError } from "./analyze";
 import { buildBrief } from "./brief";
-import { briefToMarkdown, buildBriefDoc, clientMessage, EMPTY_EDITS } from "./brief-doc";
+import { buildBriefDoc, clientMessage, EMPTY_EDITS } from "./brief-doc";
 import { ModelCallError, retryTiming } from "./gemini";
 import {
   addMatchResult,
@@ -484,8 +485,8 @@ describe("acceptance", () => {
     expect(reply.offsets!.start).toBeGreaterThanOrEqual(replyBase(BAKERY));
     expect(reply.clarifies).toEqual([BAKERY.items.find((i) => i.quote === "ASAP")!.id]);
     expect(state.texts).toEqual(["Launch on 15 January. Orders come by email to Anna."]);
-    const md = briefToMarkdown(buildBriefDoc(after, EMPTY_EDITS));
-    expect(md).toContain('- [ ] Launch on 15 January (15 Jan 2027) — "Launch on 15 January" (R1; replaces S1) (clarified in reply)');
+    const md = briefMarkdown(after, buildBriefDoc(after, EMPTY_EDITS));
+    expect(md).toContain("- Launch date: 15 Jan 2027 — Settled (R1; replaces S1)");
   });
 
   it("18. contradictory evidence can't silently overwrite an earlier statement", async () => {
@@ -1080,7 +1081,9 @@ describe("D6: accepted reply items cite only the reply, with a muted 'replaces S
     const line = doc.lines.find((l) => l.section === "deliverables" && l.text === "Online payments")!;
     expect(line).toMatchObject({ sources: ["R1"], replaces: ["S4"], clarified: true });
     expect(doc.lines.filter((l) => l.clarified).flatMap((l) => l.sources).every((s) => s.startsWith("R"))).toBe(true);
-    expect(briefToMarkdown(doc)).toContain('- [ ] Online payments — "Actually we do want online payments" (R1; replaces S4) (clarified in reply)');
+    // Payment is a decision: its row cites R1 for online payments, and S4 only for cash at the counter (still the client's).
+    expect(briefMarkdown(after, doc)).toContain("- Payment: Cash payment at the counter, Online payments — Settled (S4, R1)");
+    expect(briefMarkdown(after, doc)).not.toContain("We don't want online payments” (S4)");
   });
 });
 

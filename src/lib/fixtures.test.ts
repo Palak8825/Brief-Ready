@@ -1,6 +1,7 @@
+import { briefMarkdown } from "./brief-document";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildBrief } from "./brief";
-import { briefToMarkdown, buildBriefDoc, EMPTY_EDITS } from "./brief-doc";
+import { buildBriefDoc, EMPTY_EDITS } from "./brief-doc";
 import { briefStatus, createBrief, EMPTY_STORE } from "./briefs";
 import { reasonLabels } from "./copy";
 import { EXAMPLE_REQUEST, SAMPLE_REPLY } from "./example";
@@ -246,7 +247,7 @@ describe("visual-style question: multiple choice", () => {
       expect(after.items.filter((i) => i.decision === "visual_style").map((i) => i.label), reply).toEqual([title]);
       const doc = buildBriefDoc(after, EMPTY_EDITS);
       expect(doc.lines.some((l) => l.text === title), reply).toBe(true);
-      expect(briefToMarkdown(doc), reply).toContain(title);
+      expect(briefMarkdown(after, doc), reply).toContain(title);
     }
   });
 

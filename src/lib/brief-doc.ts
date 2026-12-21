@@ -74,6 +74,12 @@ export interface BriefEdits {
   removedQuestions: string[];
   addedQuestions: { id: string; text: string }[];
   nextId: number;
+  /** The Brief’s summary as you wrote it; absent: generated from the brief. */
+  summary?: string;
+  /** Your notes on the Brief: free text, yours. */
+  notes?: string;
+  /** Decision values you set on the Brief ("Set by you"), by decision. The analysis is unchanged. */
+  decisions?: Record<string, string>;
 }
 
 export const EMPTY_EDITS: BriefEdits = {
@@ -86,17 +92,6 @@ export const EMPTY_EDITS: BriefEdits = {
   removedQuestions: [],
   addedQuestions: [],
   nextId: 1,
-};
-
-export const SECTION_TITLES: Record<Section, string> = {
-  overview: "Project overview",
-  deliverables: "Confirmed deliverables",
-  tbc: "To be confirmed",
-  later: "Later / future phase",
-  waiting: "Waiting on the client",
-  outOfScope: "Out of scope",
-  notes: "Notes",
-  added: "Added by you",
 };
 
 export const DECISION_LABELS: Record<ChecklistDecision, string> = {
@@ -197,9 +192,6 @@ function baseLines(analysis: AnalyzeResponse): Omit<DocLine, "edited" | "hidden"
   return lines;
 }
 
-/** Sections listed only when they have lines. */
-const OPTIONAL_SECTIONS = new Set<Section>(["later", "waiting", "notes", "added"]);
-
 /** The project’s name: the first project overview line, as the user may have edited it. */
 export function projectName(doc: BriefDoc): string {
   return doc.lines.find((l) => l.section === "overview" && !l.hidden)?.text ?? "Untitled project";
@@ -289,7 +281,14 @@ export type EditAction =
   | { type: "editQuestion"; id: string; text: string }
   | { type: "removeQuestion"; id: string }
   | { type: "toggleQuestion"; id: string }
-  | { type: "addQuestion"; text: string };
+  | { type: "addQuestion"; text: string }
+  /** The Brief’s summary: yours from now on (empty or "Regenerate from brief" restores the generated one). */
+  | { type: "editSummary"; text: string }
+  | { type: "regenerateSummary" }
+  | { type: "editNotes"; text: string }
+  /** A decision’s value on the Brief: "Set by you"; the same text as the brief’s own value, or empty, clears it. */
+  | { type: "setDecision"; decision: string; text: string; original: string | null }
+  | { type: "resetDecision"; decision: string };
 
 const isUserId = (id: string) => id.startsWith("user:") || id.startsWith("userq:");
 
@@ -354,61 +353,39 @@ export function applyEdit(edits: BriefEdits, doc: BriefDoc, action: EditAction):
         addedQuestions: [...edits.addedQuestions, { id: `userq:U${edits.nextId}`, text: action.text }],
         nextId: edits.nextId + 1,
       };
+    case "editSummary": {
+      const next = { ...edits };
+      if (action.text.trim()) next.summary = action.text.trim();
+      else delete next.summary;
+      return next;
+    }
+    case "regenerateSummary": {
+      if (edits.summary === undefined) return edits;
+      const next = { ...edits };
+      delete next.summary;
+      return next;
+    }
+    case "editNotes": {
+      const next = { ...edits };
+      if (action.text !== "") next.notes = action.text;
+      else delete next.notes;
+      return next;
+    }
+    case "setDecision": {
+      const text = action.text.trim();
+      if (!text || text === action.original) return applyEdit(edits, doc, { type: "resetDecision", decision: action.decision });
+      return { ...edits, decisions: { ...edits.decisions, [action.decision]: text } };
+    }
+    case "resetDecision": {
+      if (!edits.decisions || !(action.decision in edits.decisions)) return edits;
+      const decisions = { ...edits.decisions };
+      delete decisions[action.decision];
+      if (Object.keys(decisions).length > 0) return { ...edits, decisions };
+      const next: BriefEdits = { ...edits };
+      delete next.decisions;
+      return next;
+    }
   }
-}
-
-function lineTags(l: DocLine): string {
-  const tags = [
-    ...(l.section === "tbc" ? ["To be confirmed"] : []),
-    ...(l.edited ? ["edited"] : []),
-    ...(l.userAdded ? ["Added by you"] : []),
-  ];
-  return tags.map((t) => ` [${t}]`).join("");
-}
-
-function lineToMarkdown(l: DocLine): string {
-  const box = l.checkable ? (l.checked ? "[x] " : "[ ] ") : "";
-  const detail = l.detail ? ` — ${l.detail}` : "";
-  const replaces = l.replaces?.length ? `; replaces ${l.replaces.join(", ")}` : "";
-  const sources = l.sources.length ? ` (${l.sources.join(", ")}${replaces})` : "";
-  const clarified = l.clarified ? " (clarified in reply)" : "";
-  return `- ${box}${l.text}${detail}${sources}${clarified}${lineTags(l)}`;
-}
-
-/** Plain-text/markdown brief: headings, source refs and tags. Hidden lines are left out. */
-export function briefToMarkdown(doc: BriefDoc): string {
-  const out = ["# Project brief"];
-  for (const section of Object.keys(SECTION_TITLES) as Section[]) {
-    const lines = doc.lines.filter((l) => l.section === section && !l.hidden);
-    if (OPTIONAL_SECTIONS.has(section) && lines.length === 0) continue;
-    out.push("", `## ${SECTION_TITLES[section]}`);
-    out.push(...(lines.length ? lines.map(lineToMarkdown) : ["- None"]));
-  }
-  const asked = doc.notUsed.filter((n) => n.askedYou);
-  const notUsed = doc.notUsed.filter((n) => !n.askedYou);
-  if (asked.length) {
-    out.push("", "## Client asked you to");
-    out.push(...asked.map((n) => `- ${n.sentenceId}: "${n.text}"`));
-  }
-  if (notUsed.length) {
-    out.push("", "## Sentences with no requirement");
-    out.push(...notUsed.map((n) => `- ${n.sentenceId}: "${n.text}" — ${n.note}`));
-  }
-  out.push("", "## Client questions");
-  out.push(
-    ...(doc.questions.length
-      ? doc.questions.map((q, i) => {
-          const tags = [
-            ...(q.edited ? ["edited"] : []),
-            ...(q.userAdded ? ["Added by you"] : []),
-            ...(q.answeredIn ? [`answered in ${q.answeredIn}`] : q.included ? [] : ["not in client message"]),
-          ];
-          const priority = q.priority ? `[${q.priority}] ` : "";
-          return `${i + 1}. ${priority}${q.text}${tags.map((t) => ` [${t}]`).join("")}`;
-        })
-      : ["- None"]),
-  );
-  return out.join("\n");
 }
 
 /** The message to send the client: the included questions in rank order, no internal tags. */

@@ -1,9 +1,10 @@
+import { briefMarkdown } from "./brief-document";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { ReplyScreen, type ReplyProps } from "@/components/ReplyScreen";
 import { analyzeText, matchText } from "./api-client";
-import { briefToMarkdown, buildBriefDoc, EMPTY_EDITS } from "./brief-doc";
+import { buildBriefDoc, EMPTY_EDITS } from "./brief-doc";
 import { briefStatus, createBrief, EMPTY_STORE, readStore, updateBrief, updateStore, writeStore } from "./briefs";
 import { EXAMPLE_REQUEST, SAMPLE_REPLY } from "./example";
 import { retryTiming } from "./gemini";
@@ -72,7 +73,7 @@ function briefOf(base: AnalyzeResponse, replies: ReplyState) {
   const effective = withReplies(base, replies);
   const doc = buildBriefDoc(effective, EMPTY_EDITS);
   const deliverables = doc.lines.filter((l) => l.section === "deliverables").map((l) => `${l.text} [${l.sources.join(", ")}]`);
-  return { effective, doc, deliverables, markdown: briefToMarkdown(doc) };
+  return { effective, doc, deliverables, markdown: briefMarkdown(effective, doc) };
 }
 
 const REPLY_2 = "We already own sweetcrumbs.in. My nephew will write the text.";
@@ -136,7 +137,7 @@ it("every accepted update from replies 1, 2 and 3 reaches the brief, Review and 
   expect(order).toEqual([...order].sort((a, b) => a - b));
   expect(order).toEqual(expect.arrayContaining([2, 5, 8, 9, 10, 11]));
   // Copy / download / print all come from the same document.
-  for (const text of ["1 February", "home, menu, contact, gallery", "Nephew writes the text", "R2", "R5"]) expect(three.markdown).toContain(text);
+  for (const text of ["Launch date: 1 Feb 2027 — Settled (R10", "home, menu, contact, gallery", "Nephew writes the text", "R2", "R5"]) expect(three.markdown).toContain(text);
   expect(fetcher).not.toHaveBeenCalled();
 });
 
