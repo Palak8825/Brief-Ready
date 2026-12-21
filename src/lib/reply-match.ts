@@ -1,7 +1,18 @@
 import { Type, type Schema } from "@google/genai";
 import { z } from "zod";
 import { AnalyzeError } from "./analyze";
-import { clauseSpans, detectSignals, expandToClause, isModifierClause, isTimingPhrase, type ClauseMatch, type ClauseSignals } from "./clause";
+import {
+  clauseSpans,
+  DELEGATED_REASON,
+  detectSignals,
+  expandToClause,
+  isDelegatedReason,
+  isModifierClause,
+  isTimingPhrase,
+  isUnknownReason,
+  type ClauseMatch,
+  type ClauseSignals,
+} from "./clause";
 import { callWithRetry, type ModelCall } from "./gemini";
 import {
   assignParts,
@@ -35,6 +46,7 @@ import {
   type Evaluated,
   shiftSpans,
 } from "./status";
+import { isOptionWord, styleChoice, type StyleChoice } from "./style";
 import { verifyQuote } from "./verifyQuote";
 
 /**
@@ -262,6 +274,22 @@ function checkPassages(
 }
 
 /**
+ * "4" ("Not sure: I'll suggest…") on the style question leaves the choice to
+ * you, like "you decide": Partial, with the delegation as its reason. Wording
+ * the clause checks already caught is left as it is.
+ */
+function styleDelegation(passages: Passage[], style: StyleChoice | null): Passage[] {
+  if (style?.kind !== "delegated") return passages;
+  if (passages.some((x) => x.reasons.some((r) => isDelegatedReason(r) || isUnknownReason(r)))) return passages;
+  return passages.map((x) => ({
+    ...x,
+    status: lower(x.status, "Partial"),
+    itemStatus: "Unclear",
+    reasons: [...x.reasons, `${DELEGATED_REASON}: "${style.words}"`],
+  }));
+}
+
+/**
  * Passages after the model's status: code can only lower it. When code finds
  * the whole answer clearer than the model does, it can't tell which clause the
  * model doubted, so every passage takes the model's status.
@@ -321,17 +349,22 @@ export function verifyMatches(
     const match = expandToClause(sentence.text, c.start - sentence.start, c.end - sentence.start);
     const clauseOffsets = { start: sentence.start + match.start, end: sentence.start + match.end };
     const clause = reply.slice(clauseOffsets.start, clauseOffsets.end);
+    // An answer to the style question: "2", "Clean and minimal", or "you decide".
+    const style = question.decision === "visual_style" ? styleChoice(c.matchedText) : null;
     const vague = [
       ...new Set([
         // "for now" is timing, never a vague term.
         ...m.vagueTerms.filter((t) => containsWord(c.matchedText, t) && !isTimingPhrase(t)).map((t) => t.trim()),
         ...CODE_VAGUE_WORDS.filter((w) => containsWord(c.matchedText, w)),
       ].map((t) => t.toLowerCase())),
-    ];
+    ].filter((t) => style?.kind !== "option" || !isOptionWord(t)); // picking "Clean and minimal" is a choice, not a vague word
     const modelStatus = STATUS[m.status];
-    const passages = applyModelStatus(
-      assignParts(question.decision, checkPassages(reply, sentence, c, question.decision, m.modality, vague, referenceDate)),
-      modelStatus,
+    const passages = styleDelegation(
+      applyModelStatus(
+        assignParts(question.decision, checkPassages(reply, sentence, c, question.decision, m.modality, vague, referenceDate)),
+        modelStatus,
+      ),
+      style,
     );
     const whole = summarise(passages);
     const multiple = passages.length > 1 || passages.some((x) => x.part);
@@ -342,8 +375,9 @@ export function verifyMatches(
       decision: question.decision,
       question: question.text,
       // Never the question: an empty label is filled in by addMatchResult from the brief.
-      label: m.label.trim(),
-      answer: m.answer.trim(),
+      // "2" alone names the option it stands for.
+      label: style?.kind === "option" && style.byNumber ? style.option : m.label.trim(),
+      answer: style?.kind === "option" && style.byNumber ? style.option : m.answer.trim(),
       modality: m.modality,
       ...whole,
       ...(feature && { reasons: [...whole.reasons, `${DISTINCT_FEATURE_REASON}: ${feature}`] }),

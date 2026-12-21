@@ -2,6 +2,7 @@ import { FULFILMENT_NOT_STATED, type ChecklistDecision, type ChecklistRow } from
 import type { Sentence } from "./sentences";
 import { isDelegatedReason, isTentativeReason, isUnknownReason } from "./clause";
 import { decisionName } from "./copy";
+import { STYLE_OPTIONS_FOLLOW_UP, VISUAL_STYLE_QUESTION } from "./style";
 import { DECISION_PARTS, PART_NAMES, PAYMENT_METHOD_MISSING, type BriefItem, type DecisionPart } from "./status";
 
 /**
@@ -81,7 +82,7 @@ const MISSING_TEMPLATES: Partial<Record<ChecklistDecision, [QuestionKind, Priori
   order_handling: ["order_handling", "High", "Should the site take orders, or just send customers to call/WhatsApp you?"],
   pages: ["pages", "High", "Which pages should the site have?"],
   payment: ["payment", "High", "How should customers pay?"],
-  visual_style: ["visual_missing", "Medium", "Do you have a look or reference sites in mind?"],
+  visual_style: ["visual_missing", "Medium", VISUAL_STYLE_QUESTION],
   delivery_area: ["delivery_area", "Medium", "Which areas should delivery cover?"],
   content_owner: ["content_owner", "Medium", "Who will provide the photos, text and prices?"],
   domain_hosting: ["domain_hosting", "Medium", "Do you already have a domain and hosting, or should I set them up?"],
@@ -135,6 +136,8 @@ export function followUpQuestion(decision: ChecklistDecision, label: string | un
   if (s.reasons.includes("reopened")) return reopenQuestion(s.reasons);
   const said = `You said “${s.quote}”.`;
   const topic = s.part ? PART_NAMES[s.part].toLowerCase() : decisionName(decision, label).toLowerCase();
+  // "You decide" / "not sure" on the look: send options, never a blank recommendation.
+  if (decision === "visual_style" && s.reasons.some((r) => isDelegatedReason(r) || isUnknownReason(r))) return STYLE_OPTIONS_FOLLOW_UP;
   if (s.reasons.some(isDelegatedReason)) return `For ${topic}, I'd recommend ___. Shall I go ahead and set it up?`;
   if (s.reasons.some(isUnknownReason)) return `${said} Shall I recommend an option for ${topic} and set it up?`;
   if (s.reasons.includes("no concrete date")) return `${said} Which exact date should we plan for?`;
@@ -344,6 +347,10 @@ function questionFor(
       priority: "Medium",
       text: `Should we include ${inSentence(weak.label)}, or leave it out for now?`,
     };
+  }
+  // The look left to you: options to pick from, not a blank recommendation.
+  if (decision === "visual_style" && positive.some((i) => i.reasons.some((r) => isDelegatedReason(r) || isUnknownReason(r)))) {
+    return { ...base, kind: "clarify_item", priority: "Medium", text: STYLE_OPTIONS_FOLLOW_UP };
   }
   // "You can suggest what's best": the client wants a recommendation, not a yes/no.
   if (positive.some((i) => i.reasons.some(isDelegatedReason))) {

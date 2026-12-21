@@ -9,6 +9,7 @@ import {
   applyReplyAction,
   EMPTY_REPLIES,
   findContradictions,
+  followUpFor,
   matchContext,
   NEW_TARGET,
   partSummary,
@@ -19,6 +20,7 @@ import {
 import { matchReply, type MatchOutput } from "./reply-match";
 import type { Candidate } from "./schema";
 import { splitSentences } from "./sentences";
+import { STYLE_OPTIONS_FOLLOW_UP, VISUAL_STYLE_QUESTION } from "./style";
 import type { AnalyzeResponse } from "./types";
 
 /**
@@ -176,6 +178,52 @@ describe("F1: blog later", () => {
     expect(state.proposals.map((p) => [p.kind ?? "new", p.questionId])).toEqual([["later", "D:blog"], ["new", "NEW"]]);
     expect(passagesOf(state.proposals[0]).map((x) => x.sentenceId)).toEqual(["R1", "R3", "R4"]);
     expect(state.last?.unused).toEqual(["R5"]);
+  });
+});
+
+describe("visual-style question: multiple choice", () => {
+  const CAFE = analysisOf("We need a website for our cafe. It needs a menu page.", [
+    ["Cafe website", "project", "required", "S1", "We need a website for our cafe"],
+    ["Menu page", "pages", "required", "S2", "It needs a menu page"],
+  ]);
+  const style = () => qid(CAFE, "visual_style")!;
+
+  it("never mentioned: the numbered question; a vague style word keeps the 'What does … mean' version", () => {
+    expect(CAFE.questions.find((q) => q.decision === "visual_style")?.text).toBe(VISUAL_STYLE_QUESTION);
+    const MODERN = analysisOf("We need a modern website for our cafe.", [["Cafe website", "project", "required", "S1", "We need a modern website for our cafe"]], [["modern", "S1"]]);
+    expect(MODERN.questions.find((q) => q.decision === "visual_style")?.text).toBe('What does "modern" mean to you? Are there sites you like?');
+  });
+
+  it("'2' answers it: Clear, titled with the option; accepted, the question is answered", async () => {
+    const { state } = await run(CAFE, "2", [m(style(), "R1", "2", { label: "2", answer: "2" })]);
+    expect(state.proposals.map((p) => [p.status, p.label, p.answer])).toEqual([["Clear", "Warm and friendly", "Warm and friendly"]]);
+    const after = accept(CAFE, state, "P1");
+    expect(rowOf(after, "visual_style")?.state).toBe("Settled");
+    expect(openQuestions(after).some((q) => q.decision === "visual_style")).toBe(false);
+  });
+
+  it("the option words answer it: 'Clean and minimal' is a choice, not a vague word", async () => {
+    const { state } = await run(CAFE, "Clean and minimal, please.", [
+      m(style(), "R1", "Clean and minimal", { label: "Clean and minimal style", vagueTerms: ["clean", "minimal"] }),
+    ]);
+    expect(state.proposals.map((p) => p.status)).toEqual(["Clear"]);
+    expect(state.proposals[0].reasons, String(state.proposals[0].reasons)).toEqual(state.proposals[0].reasons.filter((r) => !r.startsWith("vague")));
+  });
+
+  it("'You decide' or '4': Partial, and the follow-up offers style options", async () => {
+    for (const [reply, quote] of [["You decide.", "You decide"], ["4", "4"]]) {
+      const { state } = await run(CAFE, reply, [m(style(), "R1", quote, { label: "Style left to you" })]);
+      expect(state.proposals.map((p) => p.status), reply).toEqual(["Partial"]);
+      expect(state.proposals[0].reasons.some((r) => r.startsWith("delegated: ")), reply).toBe(true);
+      expect(followUpFor(state.proposals[0]), reply).toBe(STYLE_OPTIONS_FOLLOW_UP);
+      const after = accept(CAFE, state, "P1");
+      expect(openQuestions(after).find((q) => q.decision === "visual_style")?.text, reply).toBe(STYLE_OPTIONS_FOLLOW_UP);
+    }
+  });
+
+  it("a vague style word in a reply that names no option stays vague", async () => {
+    const { state } = await run(CAFE, "Something modern.", [m(style(), "R1", "Something modern", { vagueTerms: ["modern"] })]);
+    expect(state.proposals[0].status).not.toBe("Clear");
   });
 });
 
