@@ -51,9 +51,16 @@ describe("assignStatuses: rules b–h", () => {
   });
 
   it("d: tentative wording → Unclear even when the model said required", () => {
-    expect(only("Maybe a blog later.", ["blog", "required", "S1", "a blog"])).toMatchObject({
+    expect(only("Maybe a blog.", ["blog", "required", "S1", "a blog"])).toMatchObject({
       status: "Unclear",
       reasons: ['tentative wording: "maybe"'],
+    });
+  });
+
+  it("d: a postponement (\"Maybe a blog later.\") is Deferred, not tentative", () => {
+    expect(only("Maybe a blog later.", ["blog", "required", "S1", "a blog"])).toMatchObject({
+      status: "Unclear",
+      reasons: ['deferred: "later"'],
     });
   });
 
@@ -63,7 +70,6 @@ describe("assignStatuses: rules b–h", () => {
     ["Possibly a blog.", "a blog", "possibly"],
     ["Perhaps a blog.", "a blog", "perhaps"],
     ["We could add a blog.", "add a blog", "could"],
-    ["A blog later.", "A blog", "later"],
     ["A blog eventually.", "A blog", "eventually"],
     ["A blog if possible.", "A blog", "if possible"],
     ["Probably a blog.", "a blog", "probably"],
@@ -89,11 +95,10 @@ describe("assignStatuses: rules b–h", () => {
     expect(reasonLabel(item.reasons[0])).toBe(`Not decided yet ("${words}")`);
   });
 
-  it("reason de-dup: 'later' is not listed as vague when the item's hedges already cover it", () => {
+  it("reason de-dup: 'later' is not listed as vague when it is the deferral itself", () => {
     const item = only("Maybe a blog later.", ["blog", "required", "S1", "Maybe a blog later"], [{ term: "later", sentenceId: "S1" }]);
     expect(item.status).toBe("Unclear");
-    expect(item.reasons).toEqual(['tentative wording: "maybe"']);
-    expect(item.coveredVague).toEqual(["later"]);
+    expect(item.reasons).toEqual(['deferred: "later"']);
   });
 
   it("reason de-dup: 'guess' inside 'I guess' is dropped; 'modern' stays", () => {

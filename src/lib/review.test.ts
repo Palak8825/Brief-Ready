@@ -90,7 +90,7 @@ describe("AI review (downgrade-only)", () => {
 
     expect(r.items.map((i) => [i.id, i.status, i.reasons])).toEqual([
       ["I1", "Confirmed", ["stated as required"]],
-      ["I2", "Unclear", ['tentative wording: "maybe"']],
+      ["I2", "Unclear", ['deferred: "later"']],
       ["I3", "OutOfScope", ["explicit exclusion"]],
     ]);
   });

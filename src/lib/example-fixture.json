@@ -1,7 +1,7 @@
 {
-  "promptVersion": "2g-1",
+  "promptVersion": "2h-1",
   "model": "gemini-3.5-flash-lite",
-  "generatedAt": "2026-12-21T02:55:06.005Z",
+  "generatedAt": "2026-12-21T07:58:50.290Z",
   "request": "We need a modern website for our bakery ASAP. Customers should be able to order cakes online for pickup. Maybe a blog later. We don't want online payments, we'll take cash at the counter.",
   "analysis": {
     "sentences": [
@@ -33,13 +33,13 @@
     "project": [
       {
         "id": "I1",
-        "label": "Bakery website",
+        "label": "Website for bakery",
         "sentenceId": "S1",
-        "quote": "We need a modern website for our bakery",
+        "quote": "We need a modern website for our bakery ASAP",
         "clause": "We need a modern website for our bakery ASAP.",
         "offsets": {
           "start": 0,
-          "end": 39
+          "end": 44
         },
         "clauseOffsets": {
           "start": 0,
@@ -50,7 +50,7 @@
     "items": [
       {
         "id": "I2",
-        "label": "Online cake ordering for pickup",
+        "label": "Order cakes online for pickup",
         "decision": "online_ordering",
         "modality": "required",
         "status": "Confirmed",
@@ -79,10 +79,7 @@
         "modality": "tentative",
         "status": "Unclear",
         "reasons": [
-          "tentative wording: \"maybe\""
-        ],
-        "coveredVague": [
-          "later"
+          "deferred: \"later\""
         ],
         "sentenceId": "S3",
         "quote": "Maybe a blog later",
@@ -96,10 +93,6 @@
           "end": 124
         },
         "hedgeOffsets": [
-          {
-            "start": 105,
-            "end": 110
-          },
           {
             "start": 118,
             "end": 123
@@ -274,10 +267,6 @@
       {
         "term": "ASAP",
         "sentenceId": "S1"
-      },
-      {
-        "term": "later",
-        "sentenceId": "S3"
       }
     ],
     "notUsed": [],
@@ -333,22 +322,12 @@
         "kind": "domain_hosting",
         "priority": "Medium",
         "text": "Do you already have a domain and hosting, or should I set them up?"
-      },
-      {
-        "id": "Q7",
-        "decision": "blog",
-        "itemIds": [
-          "I3"
-        ],
-        "kind": "tentative",
-        "priority": "Low",
-        "text": "Should blog be part of this project, or later?"
       }
     ],
     "meta": {
       "model": "gemini-3.5-flash-lite",
-      "ms": 6235,
-      "reviewMs": 3776,
+      "ms": 3222,
+      "reviewMs": 1311,
       "reviewStatus": "done",
       "retries": 0,
       "reviewRetries": 0
@@ -413,19 +392,6 @@
         "evidence": []
       },
       {
-        "id": "Q7",
-        "decision": "blog",
-        "text": "Should blog be part of this project, or later?",
-        "state": "Unclear",
-        "evidence": [
-          {
-            "sentenceId": "S3",
-            "quote": "Maybe a blog later",
-            "status": "Unclear"
-          }
-        ]
-      },
-      {
         "id": "D:online_ordering",
         "decision": "online_ordering",
         "text": "Already settled: Online ordering (Fulfilment settled: pickup.)",
@@ -472,6 +438,20 @@
         "text": "New for the brief: Done criteria",
         "state": "Dormant",
         "evidence": [],
+        "dormant": true
+      },
+      {
+        "id": "D:blog",
+        "decision": "blog",
+        "text": "Deferred by the client: Blog",
+        "state": "Unclear",
+        "evidence": [
+          {
+            "sentenceId": "S3",
+            "quote": "Maybe a blog later",
+            "status": "Unclear"
+          }
+        ],
         "dormant": true
       },
       {
@@ -541,13 +521,13 @@
           "questionId": "Q1",
           "decision": "launch_date",
           "question": "What date does \"ASAP\" mean for you?",
-          "label": "launch date",
-          "answer": "live by 15 January",
-          "modality": "preferred",
+          "label": "launch_date",
+          "answer": "15 January",
+          "modality": "required",
           "status": "Clear",
           "itemStatus": "Confirmed",
           "reasons": [
-            "stated as preferred"
+            "stated as required"
           ],
           "parsedDate": "2027-01-15",
           "launch": {
@@ -573,7 +553,7 @@
           "questionId": "Q2",
           "decision": "order_handling",
           "question": "When someone places an order, how should you be notified: email, WhatsApp, or an admin page?",
-          "label": "order notification",
+          "label": "order_handling",
           "answer": "WhatsApp",
           "modality": "required",
           "status": "Clear",
@@ -681,9 +661,9 @@
           "questionId": "Q4",
           "decision": "visual_style",
           "question": "What does \"modern\" mean to you? Are there sites you like?",
-          "label": "visual style",
-          "answer": "Something modern",
-          "modality": "tentative",
+          "label": "visual_style",
+          "answer": "modern",
+          "modality": "preferred",
           "status": "Ambiguous",
           "itemStatus": "Unclear",
           "reasons": [
@@ -715,8 +695,8 @@
           "questionId": "D:payment",
           "decision": "payment",
           "question": "Already settled: Payment",
-          "label": "online payments",
-          "answer": "we do want online payments",
+          "label": "payment",
+          "answer": "online payments",
           "modality": "required",
           "status": "Clear",
           "itemStatus": "Confirmed",
@@ -743,7 +723,7 @@
           "questionId": "D:payment",
           "decision": "payment",
           "question": "Already settled: Payment",
-          "label": "payment method",
+          "label": "payment",
           "answer": "cash at the counter",
           "modality": "required",
           "status": "Clear",
@@ -771,13 +751,12 @@
       "unverified": [],
       "unanswered": [
         "Q5",
-        "Q6",
-        "Q7"
+        "Q6"
       ],
       "none": [],
       "meta": {
         "model": "gemini-3.5-flash-lite",
-        "ms": 4755,
+        "ms": 1848,
         "retries": 0
       }
     }

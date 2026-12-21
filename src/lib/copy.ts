@@ -102,6 +102,13 @@ interface ReasonRule {
  */
 const REASON_RULES: ReasonRule[] = [
   { match: "conflicting statements", label: "Client said both" },
+  // Parked: the client answered for now, so nothing is asked.
+  { match: /^awaiting: "(.+)"$/, label: (m) => `Client will confirm ('${m[1]}')` },
+  { match: /^deferred: "(.+)"$/, label: (m) => `Deferred by client ('${m[1]}')` },
+  { match: /^options: (.+)$/, label: "Undecided between options" },
+  { match: "awaiting", label: "Client will confirm" },
+  { match: "deferred", label: "Deferred by client" },
+  { match: "options", label: "Undecided between options" },
   { match: "negation in clause", label: "Client's wording says no" },
   { match: /^Excluded, but no alternative stated\.(.*)$/, label: (m) => `Ruled out; no alternative given${m[1] ? `.${m[1]}` : ""}` },
   { match: /^corrected by the client in ([SR]\d+)$/, label: (m) => `Corrected by the client in ${m[1]}` },

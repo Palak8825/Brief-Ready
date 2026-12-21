@@ -116,7 +116,7 @@ export const TENTATIVE =
  * ruled out, so these never count as negation (or as a plain hedge).
  */
 export const UNKNOWN =
-  /\b(?:(?:i|we)\s+)?(?:really\s+)?(?:don'?t|do\s+not)\s+(?:really\s+)?know\b|\bno\s+idea\b|\bnot\s+(?:really\s+)?sure(?=\s+(?:about|if|whether|what|which|how|yet)\b)|\bunsure\b|\b(?:pata|maloom|malum)\s+nahi(?:n)?\b|\bnahi(?:n)?\s+(?:pata|maloom|malum)\b/i;
+  /\b(?:(?:i|we)\s+)?(?:really\s+)?(?:don'?t|do\s+not)\s+(?:really\s+)?know\b|\bno\s+idea\b|\bnot\s+(?:really\s+)?sure(?=\s+(?:about|if|whether|what|which|how|yet)\b)|\bunsure\b|\b(?:pata|maloom|malum)\s+nahi(?:n)?\b|\bnahi(?:n)?\s+(?:pata|maloom|malum)\b|\b(?:haven'?t|have\s+not|hasn'?t|has\s+not)\s+(?:yet\s+)?(?:decided|finali[sz]ed|figured\s+out)\b|\bnot\s+(?:yet\s+)?(?:decided|finali[sz]ed)\b|\bundecided\b|\bstill\s+(?:deciding|thinking\s+about|figuring\s+out)\b|\byet\s+to\s+(?:decide|finali[sz]e)\b|\b(?:final|decide|tay)\s+nahi(?:n)?\b/i;
 /** The reason code; as written it carries the words found: unknown: "I don't know". */
 export const UNKNOWN_REASON = "unknown";
 export const isUnknownReason = (reason: string) => reason.startsWith(`${UNKNOWN_REASON}: `);
@@ -131,6 +131,146 @@ export const DELEGATION =
 /** The reason code; as written: delegated: "you can suggest". */
 export const DELEGATED_REASON = "delegated";
 export const isDelegatedReason = (reason: string) => reason.startsWith(`${DELEGATED_REASON}: `);
+
+/**
+ * The client postpones: "maybe later", "can come later", "next phase",
+ * "phase 2", "next year", Hinglish "baad mein", "abhi nahi". Always a deferral,
+ * whatever the model said.
+ */
+export const DEFERRAL =
+  /\b(?:(?:maybe|perhaps|probably|possibly)\s+)?(?:(?:can|could|will|may|might)\s+(?:come|be\s+(?:added|done)|wait)\s+)?(?:later(?:\s+on)?|(?:in\s+(?:the\s+)?)?(?:next|second|later|future)\s+phase|(?:in\s+)?phase\s+(?:2|two|ii)\b|next\s+year|baad\s+me(?:in)?|abhi\s+nahi(?:n)?)\b/i;
+/** "Customers can pay later", "talk later": when something happens, not a postponed feature. */
+const LATER_TIMING = /\b(?:pay|pays|paying|paid|collect|collects|pick\s+up|picks\s+up|call|talk|speak|chat|see\s+you|send\s+it)\s+later\b/i;
+/** "We don't need a blog for now": a negation that holds only for now postpones; "For now, X" alone does not. */
+const FOR_NOW = /\bfor\s+(?:now|the\s+time\s+being|the\s+moment)\b/i;
+/** Deferral words that count only when the model also read the item as "later". */
+const WEAK_DEFERRAL = /\b(?:eventually|in\s+(?:the\s+)?future|down\s+the\s+line|some\s?day|at\s+some\s+point|not\s+(?:right\s+)?now)\b/i;
+/** A clause that is only a deferral ("…, maybe later."): it postpones the clause next to it. */
+const BARE_DEFERRAL =
+  /^(?:(?:maybe|perhaps|probably|possibly)\s+)?(?:later(?:\s+on)?|next\s+year|(?:in\s+)?(?:the\s+)?next\s+phase|(?:in\s+)?phase\s+(?:2|two)|baad\s+me(?:in)?|abhi\s+nahi(?:n)?)\W*$/i;
+
+/**
+ * The client promises to provide the answer: "I'll confirm", "will let you
+ * know", "after discussing with my partner", Hinglish "bata dunga/denge".
+ */
+export const PROMISE =
+  /\b(?:i|we)(?:'ll|\s+will|\s+shall)\s+(?:(?:check\s+and\s+)?(?:confirm|let\s+you\s+know|get\s+back(?:\s+to\s+you)?|update\s+you|revert|tell\s+you|inform\s+you))\b|\bwill\s+(?:confirm|let\s+you\s+know|get\s+back\s+to\s+you)\b|\b(?:after|once)\s+(?:discussing|checking|talking|speaking|consulting)\s+(?:it\s+)?(?:with|to)(?:\s+(?:my|our|the|his|her)\s+[a-z]+)?\b|\b(?:after|once)\s+(?:i|we)\s+(?:discuss|check|talk|speak|consult)\s+(?:it\s+)?(?:with|to)(?:\s+(?:my|our|the|his|her)\s+[a-z]+)?\b|\bbata\s+(?:dunga|dungi|denge|dengi|deta|deti|dete)\b|\bconfirm\s+kar(?:unga|ungi|enge|ke\s+bata\w*)\b/i;
+/** "I'll send the menu": a promise to provide that counts only when the model read the item as client_will_provide. */
+const WEAK_PROMISE = /\b(?:i|we)(?:'ll|\s+will)\s+(?:send|share|provide|email|forward|give)\b/i;
+/** A sentence that is only a promise ("I'll confirm after discussing with my partner."). */
+const BARE_PROMISE =
+  /^(?:(?:i|we)(?:'ll|\s+will|\s+shall)\s+(?:check\s+and\s+)?(?:confirm|let\s+you\s+know|get\s+back(?:\s+to\s+you)?|update\s+you|revert|tell\s+you|inform\s+you)|will\s+(?:confirm|let\s+you\s+know|get\s+back\s+to\s+you)|(?:main|hum)?\s*(?:confirm\s+kar\w*\s+)?bata\s+(?:dunga|dungi|denge|dengi))(?:\s+(?:soon|shortly|later|asap|kal|tomorrow))?(?:\s+(?:after|once|when)\b[^.!?]*)?\W*$/i;
+
+/** The model's timing hint: only ever lowers, and only when the clause has a word that supports it. */
+export type Timing = "now" | "later" | "client_will_provide";
+
+export type Parking = { kind: "deferred" | "awaiting"; cue: Hedge };
+
+/** The reason codes; as written they carry the cue: deferred: "can come later". */
+export const DEFERRED_REASON = "deferred";
+export const AWAITING_REASON = "awaiting";
+export const isDeferredReason = (reason: string) => reason.startsWith(`${DEFERRED_REASON}: `);
+export const isAwaitingReason = (reason: string) => reason.startsWith(`${AWAITING_REASON}: `);
+
+/** "I'll confirm after discussing with my partner.": a sentence that only promises an answer. */
+export function isBarePromise(sentence: string): boolean {
+  return BARE_PROMISE.test(maskIdioms(sentence).trim());
+}
+
+/** The promise words in a sentence ("I'll confirm"), offsets into it, or null. */
+export function findPromise(sentence: string): Hedge | null {
+  const m = PROMISE.exec(maskIdioms(sentence));
+  return m ? { start: m.index, end: m.index + m[0].length, text: sentence.slice(m.index, m.index + m[0].length) } : null;
+}
+
+/**
+ * Does the client postpone this item or promise to provide it? Strong cues
+ * always count; weak ones only with the model's matching timing hint. Checked
+ * on the item's clause, and a neighbouring clause that is only a deferral
+ * ("Blog, maybe later."). Promises win over deferrals ("I'll confirm later").
+ */
+export function detectParking(
+  sentence: string,
+  clause: ClauseMatch,
+  opts: { timing?: Timing; allowWeak: boolean; decision: string },
+): Parking | null {
+  const masked = blank(blank(blank(maskIdioms(sentence), UNKNOWN), DELEGATION), LATER_TIMING);
+  const first = (re: RegExp, span: Span): Hedge | null => {
+    const m = new RegExp(re.source, "i").exec(masked.slice(span.start, span.end));
+    if (!m) return null;
+    const start = span.start + m.index;
+    return { start, end: start + m[0].length, text: sentence.slice(start, start + m[0].length) };
+  };
+  const contentOwner = opts.decision === "content_owner";
+  const own: Span = { start: clause.start, end: clause.end };
+  const promise = first(PROMISE, own) ?? (opts.allowWeak && opts.timing === "client_will_provide" && !contentOwner ? first(WEAK_PROMISE, own) : null);
+  if (promise) return { kind: "awaiting", cue: promise };
+  // "I'll send photos later": who provides the content is the answer itself, not a postponement.
+  // A launch date "later" is a date question, not a postponed feature.
+  if (contentOwner || opts.decision === "launch_date") return null;
+  const ownText = masked.slice(own.start, own.end);
+  const forNow = FOR_NOW.test(ownText) && STRONG_NEGATIVE.some((re) => re.test(ownText)) ? first(FOR_NOW, own) : null;
+  const deferral = first(DEFERRAL, own) ?? forNow ?? (opts.allowWeak && opts.timing === "later" ? first(WEAK_DEFERRAL, own) : null);
+  if (deferral) return { kind: "deferred", cue: deferral };
+  if (clause.first === -1) return null;
+  const spans = clauseSpans(sentence);
+  for (const s of [spans[clause.first - 1], spans[clause.last + 1]]) {
+    if (s && BARE_DEFERRAL.test(masked.slice(s.start, s.end).trim())) {
+      return { kind: "deferred", cue: { start: s.start, end: s.end, text: sentence.slice(s.start, s.end).replace(/\W+$/, "") } };
+    }
+  }
+  return null;
+}
+
+/** "deciding between Razorpay and Cashfree", "Razorpay or Cashfree, not sure yet": the options, verbatim. */
+const BETWEEN =
+  /\b(?:deciding|choosing|torn|confused|undecided|unsure|thinking|stuck)\s+between\s+(?:using\s+)?(.+?)\s+(?:and|or|vs\.?|versus)\s+(.+?)(?=\s*(?:[.,;!?]|$|\s+(?:for|but|as|right\s+now|at\s+the\s+moment)\b))/i;
+const EITHER_OR =
+  /^(?:(?:either|maybe)\s+)?([^,.;!?]+?)\s+or\s+([^,.;!?]+?)\s*[,\-–—]?\s*(?:not\s+sure|undecided|haven'?t\s+decided|still\s+deciding|can'?t\s+decide|pata\s+nahi(?:n)?)\b/i;
+
+/** The options the client is choosing between, as written, or null. */
+export function undecidedOptions(clause: string): string[] | null {
+  const text = maskIdioms(clause);
+  const m = BETWEEN.exec(text) ?? EITHER_OR.exec(text.trim());
+  if (!m) return null;
+  const at = (i: number) => {
+    const start = text.indexOf(m[i], m.index);
+    return clause.slice(start, start + m[i].length).trim().replace(/^(?:the|a|an)\s+/i, "");
+  };
+  const options = [at(1), at(2)];
+  return options.every((o) => o.length > 0 && o.split(/\s+/).length <= 4) ? options : null;
+}
+export const OPTIONS_REASON = "options";
+export const isOptionsReason = (reason: string) => reason.startsWith(`${OPTIONS_REASON}: `);
+
+/** Words that make a number approximate; they qualify the number, never the things named next to it. */
+const APPROX = /(?:\b(?:around|about|roughly|approx(?:imately)?\.?|approximately|nearly|almost|initially|or\s+so)\b|~)/i;
+const NUMBER = /\b\d+(?:[.,]\d+)?\b|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|hundred|dozen)\b/i;
+const QUANTITY_FILLER = new Set(
+  "a an the we i our us need want have will ll would like to be there are is with of for at about around roughly approx approximately nearly almost initially or so total in on".split(" "),
+);
+
+/**
+ * "Around 40 products initially", "We need around 5 pages": a number with an
+ * approximation word, and little else. Returns the approximate phrase
+ * ("Around 40") and the counted noun ("products"), or null.
+ */
+export function approximateQuantity(clause: string): { phrase: string; noun: string } | null {
+  const text = clause.replace(/[\u2018\u2019]/g, "'");
+  const number = NUMBER.exec(text);
+  const approx = APPROX.exec(text);
+  if (!number || !approx) return null;
+  const rest = text
+    .toLowerCase()
+    .replace(/~/g, " ")
+    .split(/[^a-z']+/)
+    .filter((w) => w && !QUANTITY_FILLER.has(w) && !NUMBER.test(w));
+  if (rest.length === 0 || rest.length > 2) return null;
+  // The approximation word next to the number: "around 5", "~40", "40 initially".
+  const before = /(?:\b(?:around|about|roughly|approx(?:imately)?\.?|nearly|almost)\s+|~\s*)$/i.exec(text.slice(0, number.index));
+  const phrase = before ? text.slice(before.index, number.index + number[0].length) : `${number[0]} ${approx[0]}`;
+  return { phrase: phrase.trim(), noun: rest[0] };
+}
 
 /** Same-length copy with every match of `re` replaced by underscores. */
 function blank(text: string, re: RegExp): string {

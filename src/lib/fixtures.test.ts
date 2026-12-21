@@ -123,7 +123,7 @@ describe("regression: the bakery example and its sample reply", () => {
     expect(briefStatus({ ...saved, replies: state }).label).toMatch(/^\d+ updates to review$/);
   });
 
-  it("the original analysis is unchanged: questions in order, the order-handling question uses notification wording", () => {
+  it("the original analysis: questions in order, the order-handling question uses notification wording; the deferred blog is not asked about", () => {
     expect(BAKERY.questions.map((q) => q.text)).toEqual([
       'What date does "ASAP" mean for you?',
       "When someone places an order, how should you be notified: email, WhatsApp, or an admin page?",
@@ -131,8 +131,8 @@ describe("regression: the bakery example and its sample reply", () => {
       'What does "modern" mean to you? Are there sites you like?',
       "Who will provide the photos, text and prices?",
       "Do you already have a domain and hosting, or should I set them up?",
-      "Should blog be part of this project, or later?",
     ]);
+    expect(BAKERY.items.find((i) => i.decision === "blog")).toMatchObject({ status: "Unclear", reasons: ['deferred: "later"'] });
   });
 });
 
@@ -783,13 +783,13 @@ describe("Hinglish cue words v1 (Latin script)", () => {
     expect(one("Blog nahi chahiye.", "blog", "required")).toMatchObject({ status: "Unclear", reasons: ["negation in clause"] });
   });
 
-  it("'shayad blog baad mein' → Unclear (Tentative \"shayad\"); each hedge quotes the word found", () => {
+  it("'shayad blog baad mein' → Deferred ('baad mein'), never asked about; each hedge quotes the word found", () => {
     const item = one("Shayad blog baad mein.", "blog", "tentative");
     expect(item.status).toBe("Unclear");
-    expect(reasonLabels(item.reasons)).toContain('Tentative ("shayad")');
+    expect(reasonLabels(item.reasons)).toEqual(["Deferred by client ('baad mein')"]);
+    expect(reasonLabels(one("Blog abhi nahi.", "blog", "excluded").reasons)).toEqual(["Deferred by client ('abhi nahi')"]);
     for (const [text, word] of [
       ["Blog dekhte hain.", "dekhte hain"],
-      ["Blog baad mein.", "baad mein"],
       ["Blog ho sakta hai.", "ho sakta hai"],
       ["Blog ka socha hai.", "socha hai"],
     ]) {

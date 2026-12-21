@@ -154,6 +154,12 @@ export function BriefScreen({
   const tbc = visible("tbc");
   const outOfScope = visible("outOfScope");
   const added = visible("added");
+  // Shown only when the client deferred something, promised an answer, or gave context.
+  const parkedSections = [
+    { key: "later", title: "Later / future phase", helper: "The client postponed these. Nothing is asked about them now.", lines: visible("later") },
+    { key: "waiting", title: "Waiting on the client", helper: "The client said they will confirm or send these. You can still add a question.", lines: visible("waiting") },
+    { key: "notes", title: "Notes", helper: "Context from the client, not deliverables.", lines: visible("notes") },
+  ].filter((s) => s.lines.length > 0);
   const hidden = doc.lines.filter((l) => l.hidden);
   const included = doc.questions.filter((q) => q.included).length;
   const unticked = doc.questions.filter((q) => !q.answeredIn).length - included;
@@ -261,6 +267,25 @@ export function BriefScreen({
               </ul>
             )}
           </Section>
+
+          {parkedSections.map((s) => (
+            <Section key={s.key} title={s.title} colour="text-muted" helper={s.helper}>
+              <ul>
+                {s.lines.map((line) => (
+                  <li key={line.id} className={rowClass}>
+                    <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
+                      <EditableText value={line.text} label={`Edit: ${line.text}`} onSave={edit(line)} className="text-[17px] text-ink" />
+                      <WasLine line={line} result={result} />
+                      <p className="text-sm text-muted">
+                        {line.detail} <Sources line={line} />
+                      </p>
+                    </div>
+                    <HideButton line={line} dispatch={dispatch} />
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ))}
 
           <div className="grid gap-9 lg:grid-cols-2">
             <Section title="Out of scope" colour="text-out-fg">

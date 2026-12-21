@@ -29,6 +29,9 @@ Rules:
   {label "Online payments", decision payment, modality excluded, quote "We don't want online payments"} and
   {label "Cash payment at the counter", decision payment, modality required, quote "we'll take cash at the counter"}.
 - modality: "maybe", "later", "might" -> tentative; "don't want", "no X" -> excluded; "not a priority" -> weak_negative; "if", "unless", "only when", "depends on" -> conditional ("when", "once", "after" that only say when something happens, as in "pay when they collect", are not conditions); "would like", "nice to have" -> preferred; otherwise required.
+- timing (optional): "later" when the client postpones the item ("can come later", "next year", "phase 2"); "client_will_provide" when the client says they will confirm or send the answer themselves ("I'll confirm after discussing with my partner"); "now" otherwise. Omit it when unsure.
+- When the client names the items of a list after an approximate count ("around 5 pages. Home, About, Menu, Gallery and Contact"), extract each named item as its own candidate. Approximation words ("around", "about", "initially") qualify only the number.
+- When the client is choosing between options ("deciding between Razorpay and Cashfree"), extract one candidate quoting that clause, modality tentative.
 - List vague, unmeasurable words (e.g. "modern", "ASAP", "nice", "simple") in vagueTerms with their sentence id.
 - Never invent requirements that are not in the text. If there are none, return empty arrays.`;
 

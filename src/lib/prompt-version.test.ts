@@ -17,6 +17,6 @@ describe("PROMPT_VERSION", () => {
   it("is bumped whenever a prompt or response schema changes (then update the fingerprint here)", () => {
     // If this fails, you changed a prompt: bump PROMPT_VERSION so cached results made
     // with the old wording are not served, and copy the new fingerprint below.
-    expect({ PROMPT_VERSION, fingerprint }).toEqual({ PROMPT_VERSION: "2g-1", fingerprint: "fac43cb9251c86e2" });
+    expect({ PROMPT_VERSION, fingerprint }).toEqual({ PROMPT_VERSION: "2h-1", fingerprint: "e43dc45c460a7259" });
   });
 });

@@ -4,7 +4,7 @@ import { confirmQuestion } from "./speakers";
 import { isDelegatedReason, isTentativeReason, isUnknownReason } from "./clause";
 import { decisionName } from "./copy";
 import { STYLE_OPTIONS_FOLLOW_UP, VISUAL_STYLE_QUESTION } from "./style";
-import { DECISION_PARTS, PART_NAMES, PAYMENT_METHOD_MISSING, type BriefItem, type DecisionPart } from "./status";
+import { DECISION_PARTS, isParked, PART_NAMES, PAYMENT_METHOD_MISSING, type BriefItem, type DecisionPart } from "./status";
 
 /**
  * Client questions from deterministic templates: at most one per unresolved
@@ -25,6 +25,10 @@ export type QuestionKind =
   | "order_handling"
   | "pages"
   | "payment"
+  /** "Which payment gateway would you like: Razorpay or Cashfree?": the client's own options. */
+  | "options"
+  /** "Shall I lock in 28 January?": a date the client softly agreed to. */
+  | "launch_lock_in"
   | "visual_vague"
   | "visual_missing"
   | "delivery_area"
@@ -56,12 +60,14 @@ export interface Question {
 /** Template order: ties within a priority are broken by this, then checklist order. */
 const KIND_RANK: readonly QuestionKind[] = [
   "launch_vague",
+  "launch_lock_in",
   "launch_missing",
   "conflict",
   "fulfilment",
   "order_handling",
   "pages",
   "payment",
+  "options",
   "correction_confirm",
   "short_answer",
   "visual_vague",
@@ -79,7 +85,8 @@ const KIND_RANK: readonly QuestionKind[] = [
 
 const PRIORITY_RANK: Record<Priority, number> = { High: 0, Medium: 1, Low: 2 };
 
-const OPTIONAL_DECISIONS = new Set<ChecklistDecision>(["blog", "analytics", "other"]);
+/** Features the client may simply not want: undecided means "do you want it?", never "shall I recommend one?". */
+const OPTIONAL_DECISIONS = new Set<ChecklistDecision>(["online_ordering", "blog", "analytics", "other"]);
 
 const MISSING_TEMPLATES: Partial<Record<ChecklistDecision, [QuestionKind, Priority, string]>> = {
   launch_date: ["launch_missing", "High", "When do you need the site to go live?"],
@@ -259,6 +266,43 @@ function conditionOf(item: BriefItem, sentences: readonly Sentence[]): string | 
   return m ? `${m[1].toLowerCase()} ${m[2].trim()}` : null;
 }
 
+/** "Payment gateway (Razorpay or Cashfree)" → "payment gateway"; nothing left → the decision's name, or "option". */
+function optionsTopic(item: BriefItem): string {
+  const options = item.options ?? [];
+  let topic = item.label.replace(/\([^)]*\)/g, " ");
+  for (const o of options) topic = topic.replace(new RegExp(o.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), " ");
+  topic = topic
+    .replace(/\b(?:or|and|vs\.?|versus|between|choice|choosing|deciding)\b/gi, " ")
+    .replace(/[^\p{L}\p{N}\s'-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (topic) return topic.toLowerCase();
+  return item.decision === "other" ? "option" : decisionName(item.decision).toLowerCase();
+}
+
+/** "Which payment gateway would you like: Razorpay or Cashfree?" — the options exactly as the client wrote them. */
+export function optionsQuestion(item: BriefItem): string {
+  const options = item.options ?? [];
+  const list = options.length > 2 ? `${options.slice(0, -1).join(", ")} or ${options.at(-1)}` : options.join(" or ");
+  return `Which ${optionsTopic(item)} would you like: ${list}?`;
+}
+
+/** An open launch date the client softly agreed to ("January 28th should work, I think"). */
+function lockInCandidate(own: readonly BriefItem[]): BriefItem | undefined {
+  return own.find(
+    // A reply's soft date gets the reply's own follow-up ("… as the launch date?").
+    (i) => i.decision === "launch_date" && i.status === "Unclear" && !i.fromReply && !isParked(i) && i.parsedDate && i.reasons.some(isTentativeReason),
+  );
+}
+
+const lockIn = (decision: ChecklistDecision, item: BriefItem): Draft => ({
+  decision,
+  kind: "launch_lock_in",
+  priority: "High",
+  text: `Shall I lock in ${dayMonth(item.parsedDate!)}?`,
+  itemIds: [item.id],
+});
+
 /** The first applicable template for one decision, or null when it needs no question. */
 function questionFor(
   row: ChecklistRow,
@@ -270,10 +314,14 @@ function questionFor(
   const { decision, state } = row;
   // A short answer ("Both") gets its own "Just to confirm" question (buildQuestions), never this decision's template.
   const all = items.filter((i) => row.itemIds.includes(i.id));
-  const own = all.filter((i) => !i.shortAnswer);
+  // Deferred ("can come later") and awaited ("I'll confirm") items are never asked about.
+  const parked = all.filter(isParked);
+  const own = all.filter((i) => !i.shortAnswer && !isParked(i));
   /** Only short answers leave this decision open: their own question covers it. */
-  const onlyShortAnswersOpen = own.length < all.length && !own.some((i) => i.status === "Unclear");
-  const base = { decision, itemIds: row.itemIds };
+  const onlyShortAnswersOpen = all.some((i) => i.shortAnswer) && !own.some((i) => i.status === "Unclear");
+  /** Only parked items leave this decision open: the client has answered for now. */
+  const onlyParkedOpen = parked.length > 0 && !own.some((i) => i.status === "Unclear");
+  const base = { decision, itemIds: row.itemIds.filter((id) => !parked.some((p) => p.id === id)) };
 
   // A client correction replaces the conflict question with a gentle check.
   const corrected = items.find(
@@ -294,9 +342,12 @@ function questionFor(
   if (state === "Settled") {
     // The note can carry more ("Corrected in R1 …") once a reply confirms ordering.
     // A chat's short answer to "Pickup or delivery?" already gets "Just to confirm: pickup or delivery?".
-    if (decision === "online_ordering" && row.note?.startsWith(FULFILMENT_NOT_STATED) && own.length === all.length) {
+    if (decision === "online_ordering" && row.note?.startsWith(FULFILMENT_NOT_STATED) && !all.some((i) => i.shortAnswer)) {
       return { ...base, kind: "fulfilment", priority: "High", text: "Should customers pick up their orders, get them delivered, or both?" };
     }
+    // "End of January. January 28th should work, I think.": the deadline is settled; the day is only softly agreed.
+    const soft = lockInCandidate(own);
+    if (soft) return lockIn(decision, soft);
     return null;
   }
   if (state === "Dormant") return null;
@@ -331,10 +382,15 @@ function questionFor(
   }
 
   // Unclear.
-  if (onlyShortAnswersOpen) return null;
+  if (onlyShortAnswersOpen || onlyParkedOpen) return null;
+  // "We're deciding between Razorpay and Cashfree": ask with their options, before any generic template.
+  const choosing = own.find((i) => i.status === "Unclear" && i.options?.length);
+  if (choosing) return { ...base, kind: "options", priority: "Medium", text: optionsQuestion(choosing), itemIds: [choosing.id] };
   // Several vague words on one decision (S1 "modern", S5 "minimal"): one question names them all.
   const vague = vagueTermsOf(own);
   if (decision === "launch_date") {
+    const soft = vague.length === 0 ? lockInCandidate(own) : undefined;
+    if (soft) return lockIn(decision, soft);
     if (vague.length === 1) {
       return { ...base, kind: "launch_vague", priority: "High", text: `What date does "${vague[0]}" mean for you?` };
     }
@@ -420,11 +476,15 @@ function questionFor(
   if (decision === "order_handling") {
     return { ...base, kind: "order_handling", priority: "High", text: orderHandlingQuestion(rows, items) };
   }
-  // Any other Unclear reason (negation the model missed, an exclusion with no alternative, …).
-  const first = own[0];
-  return first
-    ? { ...base, kind: "clarify_item", priority: "Medium", text: `Could you clarify: "${first.quote}"?` }
-    : null;
+  // The model flagged it but no wording says why: ask whether it is wanted, never echo the quote back.
+  const flagged = positive.find((i) => i.reasons.some((r) => /^model marked [a-z_]+, no supporting wording$/.test(r)));
+  if (flagged && OPTIONAL_DECISIONS.has(decision)) {
+    return { ...base, kind: "tentative", priority: "Low", text: `Should ${inSentence(flagged.label)} be part of this project?`, itemIds: [flagged.id] };
+  }
+  // Any other Unclear reason (negation the model missed, an exclusion with no alternative, …): this
+  // decision's own question when it has one. Never "Could you clarify: <quote>?": no template, no question.
+  const template = MISSING_TEMPLATES[decision];
+  return template ? { ...base, kind: template[0], priority: template[1], text: template[2] } : null;
 }
 
 export function buildQuestions(
@@ -438,6 +498,20 @@ export function buildQuestions(
   for (const row of rows) {
     const q = questionFor(row, rows, items, byId, sentences);
     if (q) drafts.push(q);
+  }
+  // "Deciding between Razorpay and Cashfree" on a decision another statement settles (a grab-bag "other" row,
+  // payment methods already given): the choice is still open, so it is asked on its own.
+  const cited = new Set(drafts.flatMap((d) => d.itemIds));
+  for (const item of items) {
+    if (item.status !== "Unclear" || !item.options?.length || cited.has(item.id) || item.decision === "project") continue;
+    drafts.push({
+      kind: "options",
+      priority: "Medium",
+      text: optionsQuestion(item),
+      decision: item.decision === "fulfilment" ? "online_ordering" : item.decision,
+      itemIds: [item.id],
+      sentenceId: item.sentenceId,
+    });
   }
   // Chat short answers: the freelancer's own question, asked again. Its words appear only here, never as evidence.
   const byQuestion = new Map<string, Draft>();
