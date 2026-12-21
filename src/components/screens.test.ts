@@ -101,7 +101,8 @@ describe("review screen", () => {
     // "Maybe a blog later": listed under Unclear with why nothing is asked.
     expect(text).toContain("Deferred by client ('later')");
     expect(text).toContain("Vague: “modern”");
-    expect(text).toContain("01 / Source");
+    expect(text).toContain("01 / Client's message");
+    expect(text).not.toContain("01 / Source");
     expect(text).toContain("03 / Client questions");
     expect(text).toMatch(/Copy client message \(\d\)/);
     expect(text).toContain("AI review: done");
@@ -396,7 +397,8 @@ describe("three tabs", () => {
     expect(empty).toMatch(/class="grid grid-cols-1 gap-6 lg:grid-cols-/);
     expect(empty).toMatch(/<button[^>]*class="[^"]*lg:hidden"[^>]*aria-expanded="false"[^>]*>Show the client’s words \(S and R\)<\/button>/);
     expect(empty).toMatch(/id="reply-source" class="hidden lg:block"/);
-    expect(textOf(empty)).toContain("Source · request and replies");
+    expect(textOf(empty)).toContain("Client's message · request and replies");
+    expect(textOf(empty)).not.toContain("Source · request and replies");
     expect(empty).not.toContain('data-tour="source"');
 
     const call = async () => JSON.stringify({ matches: [{ questionId: result.questions.find((q) => q.decision === "launch_date")!.id, sentenceId: "R1", quote: "15 January works for us", answer: "15 January", label: "Launch on 15 January", modality: "required", status: "clear", contradicts: false, vagueTerms: [] }] });

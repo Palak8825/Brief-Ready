@@ -5,6 +5,7 @@ import { browser } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { AppHeader, type View } from "@/components/AppHeader";
 import { BriefScreen } from "@/components/BriefScreen";
+import { ExampleBanner } from "@/components/ExampleBanner";
 import { InputScreen } from "@/components/InputScreen";
 import { showHint, startTour } from "@/components/tour";
 import { TourOffer } from "@/components/TourOffer";
@@ -18,6 +19,7 @@ import { browserStorage } from "@/lib/draft";
 import { briefIdFor, capVictim, createBrief, defaultTitle, headerTitle, openingState, startNewRequest, readStore, SAVE_ERROR, updateBrief, updateStore, type SaveResult } from "@/lib/briefs";
 import { EXAMPLE_REQUEST, isExampleRequest, SAMPLE_REPLY } from "@/lib/example";
 import { importScreenshot } from "@/lib/screenshot-client";
+import { dismissExampleBanner, showExampleBanner, startExample } from "@/lib/example-intro";
 import { acceptedReplyCount } from "@/lib/export";
 import {
   addMatchResult,
@@ -68,6 +70,10 @@ export default function BriefApp() {
     return saved;
   }
   const [loading, setLoading] = useState(false);
+  // "Try an example": the example text shows in the box briefly before its brief opens.
+  const [openingExample, setOpeningExample] = useState(false);
+  // Example brief only: the intro banner, until dismissed (remembered per brief).
+  const [bannerDismissed, setBannerDismissed] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>("review");
   const [replyOpen, setReplyOpen] = useState(false);
@@ -190,10 +196,10 @@ export default function BriefApp() {
     setImportNote(outcome.note);
   }
 
-  /** "Try an example" fills the box and runs straight away. */
+  /** "Try an example": the example text fills the box (visible), "Opening the example…", then its precomputed brief. */
   function runExample() {
-    setText(EXAMPLE_REQUEST);
-    void analyze(EXAMPLE_REQUEST);
+    if (openingExample || analyzing.current) return;
+    void startExample(EXAMPLE_REQUEST, { setText, setOpening: setOpeningExample, analyze });
   }
 
   function dispatch(action: EditAction) {
@@ -276,6 +282,7 @@ export default function BriefApp() {
         text={text}
         onTextChange={setText}
         onExample={runExample}
+        openingExample={openingExample}
         savedBriefs={briefCount}
         onImportScreenshot={(file) => void importFromScreenshot(file)}
         importing={importing}
@@ -321,6 +328,14 @@ export default function BriefApp() {
         {restoredNotice}
         <div className="flex flex-col gap-8 pt-6">
           {/* The step bar leads every tab; each step opens its own tab. */}
+          {view === "review" && currentId && bannerDismissed !== currentId && showExampleBanner(browserStorage(), currentId) && (
+            <ExampleBanner
+              onDismiss={() => {
+                dismissExampleBanner(browserStorage(), currentId);
+                setBannerDismissed(currentId);
+              }}
+            />
+          )}
           <StepBar active={step} onStep={onStep} />
           {view === "review" && (
             <ReviewScreen

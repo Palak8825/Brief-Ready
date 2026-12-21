@@ -6,6 +6,7 @@ import { btnPrimary, btnQuiet, btnSecondary, monoLabel, Pill, Wordmark, type Ton
 import { MAX_REQUEST_CHARS, MIN_REQUEST_CHARS } from "@/lib/limits";
 import { formatDay, MAX_BRIEFS } from "@/lib/briefs";
 import { SCREENSHOT_PRIVACY, SCREENSHOT_TYPES } from "@/lib/screenshot-limits";
+import { OPENING_EXAMPLE_TEXT } from "@/lib/example-intro";
 
 const STAGES = ["Extracting requirements…", "Checking evidence…", "Reviewing…", "Preparing brief…"];
 /** When each stage starts, in ms. Time-based: the API reports nothing until it is done. */
@@ -77,7 +78,8 @@ export function InputScreen({
   onTextChange,
   onExample,
   onAnalyze,
-  loading,
+  loading: analyzing,
+  openingExample = false,
   error,
   notice,
   capWarning = null,
@@ -92,6 +94,8 @@ export function InputScreen({
   onExample: () => void;
   onAnalyze: () => void;
   loading: boolean;
+  /** "Try an example": the example text is in the box and its brief opens in a moment. */
+  openingExample?: boolean;
   error: string | null;
   notice?: ReactNode;
   /** At the 20-brief cap: the brief that analysing this request would remove. */
@@ -105,6 +109,8 @@ export function InputScreen({
   importNote?: string | null;
   importError?: string | null;
 }) {
+  // While the example opens, the box and buttons wait like during an analysis.
+  const loading = analyzing || openingExample;
   const length = text.trim().length;
   const tooShort = length > 0 && length < MIN_REQUEST_CHARS;
   const canAnalyze = !loading && length >= MIN_REQUEST_CHARS && text.length <= MAX_REQUEST_CHARS;
@@ -209,7 +215,12 @@ export function InputScreen({
                 longest: “{capWarning.title}” (last changed {formatDay(capWarning.updatedAt)}). Delete briefs on My briefs to keep it.
               </p>
             )}
-            {loading && <LoadingStage />}
+            {openingExample && (
+              <p role="status" data-opening-example className="font-medium text-teal">
+                {OPENING_EXAMPLE_TEXT}
+              </p>
+            )}
+            {analyzing && <LoadingStage />}
             <p id="request-privacy" className="border-t border-line-soft pt-4 text-sm leading-relaxed text-muted">
               Your text is sent to Google Gemini (free tier) for processing and may be used by Google to improve its
               products. Don’t paste confidential details.

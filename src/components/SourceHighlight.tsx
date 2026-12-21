@@ -172,7 +172,7 @@ export function SourcePanel({
   return (
     <section data-source-panel data-tour={compact ? undefined : "source"} aria-labelledby="source-heading" className="flex min-w-0 flex-col gap-3">
       <h2 id="source-heading" className={`${monoLabel} text-muted`}>
-        {compact ? "Source · request and replies" : "01 / Source"}
+        {compact ? "Client's message · request and replies" : "01 / Client's message"}
       </h2>
       <div className="rounded-xl border border-line bg-white p-2">
         <p aria-live="polite" className="px-3 pt-2 text-sm text-muted empty:hidden">

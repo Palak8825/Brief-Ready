@@ -189,9 +189,21 @@ export function reasonLabel(code: string): string {
   return findRule(code.trim())?.label ?? code;
 }
 
-/** All reasons in plain English, in their original order, without repeats. */
+/** "deferred: …" / "awaiting: …": the client answered for now; nothing else about the item is worth showing. */
+const PARKED_CODE = /^(?:deferred|awaiting): "/;
+
+/**
+ * The reasons to show: a Deferred or Awaiting-client reason alone, without
+ * the generic ones it explains ("Unclear whether the client wants this").
+ */
+export function shownReasons(codes: readonly string[]): readonly string[] {
+  const parked = codes.filter((c) => PARKED_CODE.test(c.trim()));
+  return parked.length > 0 ? parked.slice(0, 1) : codes;
+}
+
+/** All reasons in plain English, in their original order, without repeats. Deferred / Awaiting show alone. */
 export function reasonLabels(codes: readonly string[]): string[] {
-  return [...new Set(codes.map(reasonLabel))];
+  return [...new Set(shownReasons(codes).map(reasonLabel))];
 }
 
 /** The single most important reason, in plain English; null when there is none. */
