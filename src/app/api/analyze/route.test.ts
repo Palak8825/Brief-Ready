@@ -32,6 +32,13 @@ describe("POST /api/analyze", () => {
     expect(res.status).toBe(400);
   });
 
+  it("rejects a \"you\" (Which one is you?) that isn't a short non-empty string", async () => {
+    const text = "Neha: We need a store.\nRahul: Pickup or delivery?";
+    for (const you of [5, "", "   ", "x".repeat(61)]) {
+      expect((await POST(post({ text, you }))).status, String(you)).toBe(400);
+    }
+  });
+
   it("returns 500 'Server not configured' when the key is missing", async () => {
     vi.stubEnv("GEMINI_API_KEY", "");
     const res = await POST(post({ text: "We need a website for our bakery." }));

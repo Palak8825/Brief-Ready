@@ -201,6 +201,22 @@ export default function BriefApp() {
     setEdits((prev) => applyEdit(prev, buildBriefDoc(effective, prev), action));
   }
 
+  /**
+   * A chat's "Which one is you?": analyse the same request again with that
+   * speaker's lines as context only. The brief keeps its id and title; its
+   * edits and matched replies belong to the old reading, so they are reset
+   * (after a confirm, when there are any). A failure throws to the selector.
+   */
+  async function chooseYou(name: string) {
+    const hasWork = JSON.stringify(edits) !== JSON.stringify(EMPTY_EDITS) || replies.texts.length > 0;
+    if (hasWork && !window.confirm("Analysing again resets your edits and matched replies on this brief. Continue?")) return;
+    const analysis = await analyzeText(text, fetch, name);
+    setResult(analysis);
+    setEdits(EMPTY_EDITS);
+    setReplies(EMPTY_REPLIES);
+    setMessageCopied(false);
+  }
+
   async function matchClientReply(reply: string) {
     if (!result || !effective || !doc) return;
     const shown = new Map(doc.questions.map((q) => [q.id, q.text]));
@@ -313,6 +329,7 @@ export default function BriefApp() {
               dispatch={dispatch}
               replySentences={replies.sentences}
               onMessageCopied={messageWasCopied}
+              onChooseYou={chooseYou}
             />
           )}
           {view === "reply" && (

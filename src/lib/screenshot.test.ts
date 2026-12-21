@@ -98,3 +98,63 @@ describe("screenshot import in the browser: fills the box, never analyses", () =
     expect(await importScreenshot(png(), offline)).toMatchObject({ ok: false, error: expect.stringMatching(/connection/) });
   });
 });
+
+describe("screenshot import: who said what, and only each bubble's own words", () => {
+  type Side = "left" | "right" | "unknown";
+  const msg = (text: string, side: Side, sender = "", quoted = "") => ({ sender, side, quoted, text });
+
+  it("with no visible name: right is \"You\", left is \"Client\"; a visible name is kept; no side, no label", () => {
+    const { text } = toRequestText([
+      msg("We need a bakery site.", "left"),
+      msg("Pickup or delivery?", "right"),
+      msg("Both, please.", "left", "Priya"),
+      msg("Noted.", "right", "Amit"),
+      msg("Plain note", "unknown"),
+    ]);
+    expect(text).toBe("Client: We need a bakery site.\nYou: Pickup or delivery?\nPriya: Both, please.\nAmit: Noted.\nPlain note");
+  });
+
+  it("the quoted-reply preview is dropped, even when the model also copied it into the text", () => {
+    const { text } = toRequestText([
+      msg("Yes, pickup only.", "left", "", "You · Do you need delivery?"),
+      msg("You · Do you need delivery?\nNo delivery.", "left", "", "You · Do you need delivery?"),
+    ]);
+    expect(text).toBe("Client: Yes, pickup only.\nClient: No delivery.");
+  });
+
+  it("\"Edited\" labels, read ticks and date chips are dropped; real words stay", () => {
+    const { text } = toRequestText([
+      msg("Today", "unknown"),
+      msg("Yesterday", "unknown"),
+      msg("21 December 2026", "unknown"),
+      msg("Launch by March. Edited", "left"),
+      msg("Got it (edited) ✓✓", "right"),
+      msg("The logo needs to be edited today", "left"),
+    ]);
+    expect(text).toBe("Client: Launch by March.\nYou: Got it\nClient: The logo needs to be edited today");
+  });
+
+  it("the model's side and quoted fields reach the request text; older output without them still reads", async () => {
+    const call = vi.fn(async () =>
+      JSON.stringify({
+        status: "chat",
+        messages: [
+          { sender: "", side: "left", quoted: "", text: "Hi, we need a site." },
+          { sender: "", side: "right", quoted: "", text: "Which pages?" },
+          { sender: "Priya", text: "Home and menu" },
+          { sender: "", side: "sideways", quoted: 3, text: "Odd fields read as unknown" },
+        ],
+      }),
+    );
+    expect(await readScreenshot(call)).toEqual({
+      text: "Client: Hi, we need a site.\nYou: Which pages?\nPriya: Home and menu\nOdd fields read as unknown",
+      truncated: false,
+    });
+  });
+
+  it("the instruction asks for sides and keeps reply previews, Edited labels and date chips out of the text", () => {
+    expect(SCREENSHOT_INSTRUCTION).toMatch(/side: "right"/);
+    expect(SCREENSHOT_INSTRUCTION).toMatch(/quoted: .*NEVER into text/);
+    expect(SCREENSHOT_INSTRUCTION).toMatch(/"Edited" labels, date chips/);
+  });
+});

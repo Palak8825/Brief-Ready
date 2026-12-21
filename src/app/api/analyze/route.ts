@@ -19,6 +19,8 @@ const bodySchema = z.object({
     .refine((t) => t.trim().length >= MIN_REQUEST_CHARS, {
       error: `Text must be at least ${MIN_REQUEST_CHARS} characters`,
     }),
+  /** A chat's "Which one is you?" choice: that speaker's lines are context only. */
+  you: z.string({ error: "Field \"you\" must be a string" }).trim().min(1).max(60).optional(),
 });
 
 /** Identical requests within 24h get the same result without a model call (per server instance). */
@@ -66,10 +68,12 @@ export async function POST(request: Request): Promise<Response> {
       review: reviewEnabled,
       // Relative dates ("next month") are read against the day of the analysis.
       day: now.toISOString().slice(0, 10),
+      // Absent (and so left out of the key) for anything but a chat with a picked speaker.
+      you: parsed.data.you,
     });
     const { value, cached } = await cache.getOrCompute(
       key,
-      () => analyzeRequest(parsed.data.text, createGeminiCall(apiKey, model), model, now, review),
+      () => analyzeRequest(parsed.data.text, createGeminiCall(apiKey, model), model, now, review, parsed.data.you ?? null),
       worthKeeping,
     );
     const result: AnalyzeResponse = cached ? { ...value, meta: { ...value.meta, cached: true } } : value;

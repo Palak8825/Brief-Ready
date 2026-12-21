@@ -2,7 +2,8 @@ import { buildChecklist, type ChecklistRow, type Ratio } from "./checklist";
 import { buildQuestions, type Question } from "./questions";
 import type { ModelOutput, VagueTerm } from "./schema";
 import { isFiller } from "./filler";
-import type { Sentence } from "./sentences";
+import { isFreelancerLine, type Sentence } from "./sentences";
+import { isBareAnswer, precedingQuestion } from "./speakers";
 import { assignStatuses, type BriefItem, type ProjectOverview, type StatusResult } from "./status";
 import { normalise, verifyCandidates } from "./verifyQuote";
 
@@ -30,22 +31,28 @@ export const NOT_USED_NOTE = "No requirement was extracted from this sentence â€
 
 /**
  * Nothing from the request may silently disappear, except conversational
- * filler ("Hi!", "Thanks so much"), which carries no requirement.
+ * filler ("Hi!", "Thanks so much"), which carries no requirement. In a chat,
+ * the freelancer's own lines are context, never listed; nor is a bare answer
+ * ("Both.") to their question when the rest of that message was used.
  */
 export function findNotUsed(
   sentences: readonly Sentence[],
   usedSentenceIds: ReadonlySet<string>,
 ): NotUsedSentence[] {
+  const answerCovered = (s: Sentence) =>
+    isBareAnswer(s.text) &&
+    precedingQuestion(s, sentences) !== null &&
+    sentences.some((o) => o.message === s.message && o.id !== s.id && usedSentenceIds.has(o.id));
   return sentences
-    .filter((s) => !usedSentenceIds.has(s.id) && !isFiller(s.text))
+    .filter((s) => !usedSentenceIds.has(s.id) && !isFiller(s.text) && !isFreelancerLine(s) && !answerCovered(s))
     .map((s) => ({ sentenceId: s.id, text: s.text, note: NOT_USED_NOTE }));
 }
 
-/** Keep only vague terms that really occur (case-insensitively) in the cited sentence. */
+/** Keep only vague terms that really occur (case-insensitively) in the cited sentence, never in the freelancer's lines. */
 export function verifyVagueTerms(terms: readonly VagueTerm[], sentences: readonly Sentence[]): VagueTerm[] {
   return terms.filter((t) => {
     const sentence = sentences.find((s) => s.id === t.sentenceId);
-    if (!sentence) return false;
+    if (!sentence || isFreelancerLine(sentence)) return false;
     const term = normalise(t.term).text.trim().toLowerCase();
     return term.length > 0 && normalise(sentence.text).text.toLowerCase().includes(term);
   });

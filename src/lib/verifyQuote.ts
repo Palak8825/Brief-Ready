@@ -1,5 +1,5 @@
 import type { Candidate } from "./schema";
-import type { Sentence } from "./sentences";
+import { isFreelancerLine, type Sentence } from "./sentences";
 
 /**
  * Code decides: a candidate is kept only if its quote is an exact substring of
@@ -18,13 +18,22 @@ export interface VerifiedCandidate extends Candidate {
   matchedText: string;
 }
 
-export interface RejectedCandidate extends Candidate {
+/** A quote that failed the check (verifyQuote: request or reply). */
+export interface QuoteRejection extends Candidate {
   reason: RejectionReason;
+}
+
+/**
+ * A request candidate that is not kept. "freelancer_line": it cites the
+ * freelancer's own chat line, which is context only, never evidence.
+ */
+export interface RejectedCandidate extends Candidate {
+  reason: RejectionReason | "freelancer_line";
 }
 
 export type VerifyResult =
   | { ok: true; candidate: VerifiedCandidate }
-  | { ok: false; candidate: RejectedCandidate };
+  | { ok: false; candidate: QuoteRejection };
 
 const QUOTE_EQUIVALENTS: Record<string, string> = {
   "\u2018": "'",
@@ -100,6 +109,11 @@ export function verifyCandidates(
   const verified: VerifiedCandidate[] = [];
   const rejected: RejectedCandidate[] = [];
   for (const candidate of candidates) {
+    // Code guarantee: the freelancer's own chat line is never evidence, whatever the quote.
+    if (isFreelancerLine(sentences.find((s) => s.id === candidate.sentenceId))) {
+      rejected.push({ ...candidate, reason: "freelancer_line" });
+      continue;
+    }
     const result = verifyQuote(candidate, sentences, request);
     if (result.ok) verified.push(result.candidate);
     else rejected.push(result.candidate);

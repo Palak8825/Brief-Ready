@@ -17,6 +17,7 @@ import {
 import { titleFor } from "./copy";
 import type { Decision, Modality, VagueTerm } from "./schema";
 import type { Sentence } from "./sentences";
+import { isBareAnswer, nextInMessage, precedingQuestion } from "./speakers";
 import type { RejectedCandidate, VerifiedCandidate } from "./verifyQuote";
 
 /**
@@ -72,7 +73,20 @@ export interface BriefItem {
   clarifies?: string[];
   /** Reply items answering one part of a decision (domain or hosting of domain_hosting). */
   part?: DecisionPart;
+  /**
+   * Chat input: the quote is only an answer word ("Both", "Yes") to the
+   * freelancer's question, so code can't tell which option it means. Never
+   * Confirmed; asked again with "Just to confirm: …?".
+   */
+  shortAnswer?: { questionSentenceId: string; question: string };
 }
+
+/** A candidate that cites the freelancer's own chat line. */
+export const FREELANCER_LINE_REASON = "Your own line (context only)";
+
+/** Why a short answer stays Unclear: "Short answer to your question (S6): couldn't confirm which option". */
+export const shortAnswerReason = (questionSentenceId: string) =>
+  `Short answer to your question (${questionSentenceId}): couldn't confirm which option`;
 
 /** Decisions a reply can settle in parts: "Domain: already bought · Hosting: recommendation requested". */
 export type DecisionPart = "domain" | "hosting";
@@ -121,6 +135,7 @@ export interface StatusResult {
 const REJECTION_TEXT: Record<RejectedCandidate["reason"], string> = {
   sentence_not_found: "sentence not found",
   quote_not_in_sentence: "quote not in sentence",
+  freelancer_line: FREELANCER_LINE_REASON,
 };
 
 /** Vague words in the project statement that become their own Unclear items. */
@@ -509,6 +524,38 @@ function fileStandaloneFulfilment(items: BriefItem[]): void {
   }
 }
 
+/**
+ * Chat input: an item whose quote is only an answer word ("Both", "Yes", "the
+ * first one"), in a client message right after the freelancer's question,
+ * never says which option it means, so it is never Confirmed (or ruled out).
+ * It becomes Unclear and is asked again ("Just to confirm: …?").
+ *
+ * Exception: when the answer word is a sentence of its own and the next
+ * sentence of the same message states the content ("Both. UPI, cards and cash
+ * on delivery."), that sentence carries the requirements: the bare item is
+ * dropped, with no question. Items outside a chat are never touched.
+ */
+function guardShortAnswers(items: BriefItem[], sentences: readonly Sentence[]): void {
+  const stated = (sentenceId: string | undefined, decision: Decision) =>
+    !!sentenceId &&
+    items.some((i) => i.sentenceId === sentenceId && i.decision === decision && i.status !== "Rejected" && !isBareAnswer(i.quote));
+  for (let k = items.length - 1; k >= 0; k--) {
+    const item = items[k];
+    if (item.status === "Rejected" || item.fromReply || !isBareAnswer(item.quote)) continue;
+    const sentence = sentences.find((s) => s.id === item.sentenceId);
+    const question = sentence && precedingQuestion(sentence, sentences);
+    if (!sentence || !question) continue;
+    if (isBareAnswer(sentence.text) && stated(nextInMessage(sentence, sentences)?.id, item.decision)) {
+      items.splice(k, 1);
+      continue;
+    }
+    item.status = "Unclear";
+    item.reasons = [shortAnswerReason(question.id)];
+    item.shortAnswer = { questionSentenceId: question.id, question: question.text };
+    delete item.hedgeOffsets;
+  }
+}
+
 export function assignStatuses(input: StatusInput): StatusResult {
   const { request, sentences, verified, rejected, vagueTerms, referenceDate } = input;
   const project: ProjectOverview[] = [];
@@ -599,6 +646,7 @@ export function assignStatuses(input: StatusInput): StatusResult {
 
   for (const d of derived) items.push({ ...d, id: newId() });
 
+  guardShortAnswers(items, sentences);
   fileOrderChannels(items);
   fileDistinctFeatures(items);
   fileStandaloneFulfilment(items);

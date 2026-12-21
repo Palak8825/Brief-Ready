@@ -21,7 +21,9 @@ async function postJson<T>(fetcher: typeof fetch, url: string, body: unknown): P
   return data as T;
 }
 
-export async function analyzeText(text: string, fetcher: typeof fetch = fetch): Promise<AnalyzeResponse> {
+/** `you`: a chat's "Which one is you?" choice. Sent only when set, so a plain request's body is unchanged. */
+export async function analyzeText(text: string, fetcher: typeof fetch = fetch, you?: string): Promise<AnalyzeResponse> {
+  if (you) return postJson<AnalyzeResponse>(fetcher, "/api/analyze", { text, you });
   return precomputedAnalysis(text) ?? postJson<AnalyzeResponse>(fetcher, "/api/analyze", { text });
 }
 

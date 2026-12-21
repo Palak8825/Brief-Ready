@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { CopyButton } from "@/components/CopyButton";
 import { SourceButton, SourcePanel, SourceProvider, useIsTarget } from "@/components/SourceHighlight";
+import { SpeakerChoice } from "@/components/SpeakerChoice";
 import { AddForm, btnMuted, EditableText, EditTag, InfoTip, monoLabel, Pill, type Tone } from "@/components/ui";
 import { clientMessage, type BriefDoc, type DocQuestion, type EditAction } from "@/lib/brief-doc";
 import type { ChecklistRow } from "@/lib/checklist";
@@ -543,6 +544,7 @@ export function ReviewScreen({
   dispatch,
   replySentences = [],
   onMessageCopied,
+  onChooseYou,
 }: {
   result: AnalyzeResponse;
   doc: BriefDoc;
@@ -551,6 +553,8 @@ export function ReviewScreen({
   replySentences?: readonly Sentence[];
   /** The client message was copied (step 2 done). */
   onMessageCopied?: () => void;
+  /** A chat's "Which one is you?" choice: analyses again with that speaker as the freelancer. */
+  onChooseYou?: (name: string) => Promise<void>;
 }) {
   const count = (status: BriefItem["status"]) => result.items.filter((i) => i.status === status).length;
   const missing = result.checklist.filter((r) => r.state === "Missing").length;
@@ -597,7 +601,8 @@ export function ReviewScreen({
         </section>
 
         <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)_minmax(0,1.1fr)] xl:gap-7">
-          <div className="min-w-0 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:self-start xl:overflow-auto">
+          <div className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:self-start xl:overflow-auto">
+            {result.chat && !result.chat.auto && onChooseYou && <SpeakerChoice chat={result.chat} onChoose={onChooseYou} />}
             <SourcePanel sentences={result.sentences} wavy={wavy} replySentences={replySentences} />
           </div>
           <Trace result={result} />
