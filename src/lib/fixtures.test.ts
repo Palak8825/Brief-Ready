@@ -734,3 +734,44 @@ describe("launch dates as intervals: refines, not a false conflict", () => {
     expect(a.items.find((i) => i.decision === "launch_date")?.launch?.latest).toBe("2027-01-31");
   });
 });
+
+describe("Hinglish cue words v1 (Latin script)", () => {
+  const one = (text: string, decision: Candidate["decision"], modality: Candidate["modality"], label = "Blog") =>
+    analysisOf(text, [[label, decision, modality, "S1", text.replace(/[.!]$/, "")]]).items[0];
+
+  it("'Blog nahi chahiye' → Out of scope; so do 'bilkul nahi', 'zaroorat nahi', 'nahi' and 'mat dalo'", () => {
+    for (const text of ["Blog nahi chahiye.", "Blog bilkul nahi.", "Blog ki zaroorat nahi.", "Blog nahi.", "Blog mat dalo."]) {
+      expect(one(text, "blog", "excluded"), text).toMatchObject({ status: "OutOfScope", reasons: ["explicit exclusion"] });
+    }
+  });
+
+  it("code never upgrades: 'nahi' with the model saying required is lowered, never Confirmed", () => {
+    expect(one("Blog nahi chahiye.", "blog", "required")).toMatchObject({ status: "Unclear", reasons: ["negation in clause"] });
+  });
+
+  it("'shayad blog baad mein' → Unclear (Tentative \"shayad\"); each hedge quotes the word found", () => {
+    const item = one("Shayad blog baad mein.", "blog", "tentative");
+    expect(item.status).toBe("Unclear");
+    expect(reasonLabels(item.reasons)).toContain('Tentative ("shayad")');
+    for (const [text, word] of [
+      ["Blog dekhte hain.", "dekhte hain"],
+      ["Blog baad mein.", "baad mein"],
+      ["Blog ho sakta hai.", "ho sakta hai"],
+      ["Blog ka socha hai.", "socha hai"],
+    ]) {
+      expect(reasonLabels(one(text, "blog", "tentative").reasons), text).toContain(`Tentative ("${word}")`);
+    }
+  });
+
+  it("word boundaries: 'format' is not 'mat'; an English 'yoga mat' is not a negative either", () => {
+    expect(one("Please send the menu in PDF format.", "pages", "required", "Menu as PDF").status).toBe("Confirmed");
+    expect(one("Add a product page for the yoga mat.", "pages", "required", "Yoga mat page").status).toBe("Confirmed");
+    expect(one("Blog nahi chahiye.", "blog", "excluded").status).toBe("OutOfScope");
+  });
+
+  it("'pata nahi' means 'I don't know': undecided, never a refusal (like 'I don't know')", () => {
+    const item = one("Hosting ka pata nahi.", "domain_hosting", "excluded", "Hosting");
+    expect(item.status).toBe("Unclear");
+    expect(item.reasons).toEqual(['unknown: "pata nahi"']);
+  });
+});

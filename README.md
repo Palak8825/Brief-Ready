@@ -64,6 +64,8 @@ Questions come only from that checklist, never from loose sentences:
   - "For payment on collection, should customers pay by cash, card/UPI, or both?"
 - **Conflicts and corrections.** Two statements that disagree get "Which should we go with?". A correction in the request gets a gentle "Just to confirm".
 
+Hinglish: basic cue words only (v1); full support planned for Round 3. In Latin script, "nahi chahiye", "nahi", "bilkul nahi", "zaroorat nahi" and "mat" before a verb ("mat dalo") are strong negatives; "shayad", "dekhte hain", "baad mein", "ho sakta hai" and "socha hai" are tentative (the reason quotes the word, e.g. Tentative ("shayad")); "pata nahi" means "I don't know", never a refusal. Same rules as the English cues: per clause, whole words only ("format" is not "mat").
+
 Only "only if", "only when", "depends on", "provided", "as long as", "unless" and "if … isn't possible" make a condition. A bare "when", "once" or "after" is timing ("pay when they collect"). "Actually … too/also" adds an option; it never corrects one.
 
 Sentences that produced no requirement are listed under "Sentences with no requirement" for you to check. They never become questions. Pleasantries and context are not listed at all, for example "Hi!", "Thanks so much!", "Sorry for the late reply" or "I saw the first design". Short real decisions such as "No blog." are always handled.

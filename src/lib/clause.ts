@@ -78,6 +78,10 @@ export function expandToClause(sentence: string, quoteStart: number, quoteEnd: n
   return { start: spans[first].start, end: spans[last].end, first, last };
 }
 
+/** Hinglish "don't": "mat" followed by a common verb form. Word boundaries, so "format" never matches. */
+export const HINGLISH_MAT =
+  /\bmat\s+(?:kar(?:o|na|ein|en|iye|ie)?|kijiye|kijie|daal(?:o|na|iye)?|dal(?:o|na)?|rakh(?:o|na|iye)?|bana(?:o|na|iye)?|laga(?:o|na|iye)?|bhej(?:o|na|iye)?|dikha(?:o|na|iye)?|de(?:na)?|do|dijiye|le(?:na)?|lo|lijiye|chahiye)\b/i;
+
 const STRONG_NEGATIVE = [
   /\bdon'?t\b/i,
   /\bdo\s+not\b/i,
@@ -89,6 +93,10 @@ const STRONG_NEGATIVE = [
   /\bnever\b/i,
   /\bwon'?t\b/i,
   /\bwill\s+not\b/i,
+  // Hinglish v1 (Latin script): "nahi chahiye", "bilkul nahi", "zaroorat nahi", or a bare "nahi" / "nahin".
+  /\bnahi(?:n)?\b/i,
+  // "mat" only before a verb ("blog mat dalo", "payment mat lena"): a bare "mat" is also English ("yoga mat").
+  HINGLISH_MAT,
 ];
 const WEAK_NEGATIVE = /\bnot\s+(a\s+priority|important|essential|necessarily)\b/i;
 /** The reason code; the reason as written adds the words found: tentative wording: "not sure". */
@@ -99,16 +107,16 @@ export function isTentativeReason(reason: string): boolean {
   return reason === TENTATIVE_REASON || reason.startsWith(`${TENTATIVE_REASON}: `);
 }
 
-/** Includes hedges: "I guess", "I think", "I suppose", "probably", "not sure". */
+/** Includes hedges: "I guess", "I think", "I suppose", "probably", "not sure"; Hinglish v1: "shayad", "dekhte hain", "baad mein", "ho sakta hai", "socha hai". */
 export const TENTATIVE =
-  /\b(maybe|might|possibly|perhaps|could|later|eventually|if\s+possible|probably|not\s+sure|i\s+(?:guess|think|suppose)|should\s+(?:work|be\s+(?:fine|ok(?:ay)?|good|alright)))\b/i;
+  /\b(maybe|might|possibly|perhaps|could|later|eventually|if\s+possible|probably|not\s+sure|i\s+(?:guess|think|suppose)|should\s+(?:work|be\s+(?:fine|ok(?:ay)?|good|alright))|shayad|dekhte\s+hain|baad\s+me(?:in)?|ho\s+sakta\s+hai|socha\s+hai)\b/i;
 /**
  * Uncertainty, not refusal: "I don't know (anything) about hosting", "no idea",
  * "not sure about/if/whether…", "unsure". The client hasn't decided; nothing is
  * ruled out, so these never count as negation (or as a plain hedge).
  */
 export const UNKNOWN =
-  /\b(?:(?:i|we)\s+)?(?:really\s+)?(?:don'?t|do\s+not)\s+(?:really\s+)?know\b|\bno\s+idea\b|\bnot\s+(?:really\s+)?sure(?=\s+(?:about|if|whether|what|which|how|yet)\b)|\bunsure\b/i;
+  /\b(?:(?:i|we)\s+)?(?:really\s+)?(?:don'?t|do\s+not)\s+(?:really\s+)?know\b|\bno\s+idea\b|\bnot\s+(?:really\s+)?sure(?=\s+(?:about|if|whether|what|which|how|yet)\b)|\bunsure\b|\b(?:pata|maloom|malum)\s+nahi(?:n)?\b|\bnahi(?:n)?\s+(?:pata|maloom|malum)\b/i;
 /** The reason code; as written it carries the words found: unknown: "I don't know". */
 export const UNKNOWN_REASON = "unknown";
 export const isUnknownReason = (reason: string) => reason.startsWith(`${UNKNOWN_REASON}: `);
@@ -132,7 +140,7 @@ function blank(text: string, re: RegExp): string {
 /** "Yes, cash at the counter is right": a bare yes only agrees with the clause next to it. */
 const BARE_AFFIRM = /^(?:yes|yeah|yep|yup|sure|ok(?:ay)?|right|exactly|correct|of\s+course|that['’]s\s+right)\W*$/i;
 /** A clause that is nothing but a hedge ("…, I guess.") hedges the clause next to it. */
-const BARE_HEDGE = /^(?:i\s+(?:guess|think|suppose)|probably|maybe|perhaps|not\s+sure)\W*$/i;
+const BARE_HEDGE = /^(?:i\s+(?:guess|think|suppose)|probably|maybe|perhaps|not\s+sure|shayad)\W*$/i;
 /**
  * A real condition: "if", "unless", "only when/once/after", "depends on",
  * "provided (that)", "as long as", "in case". A bare "when", "once" or
