@@ -142,6 +142,8 @@ The request and reply text (and an imported screenshot) is sent to Google Gemini
 - **Browser-only storage:** briefs don't sync across devices, and clearing site data deletes them.
 - **Free-tier AI:** at busy times the app may say "AI service is busy, try again". The rate limit is per server instance, so it's a soft guard.
 
+More on test cases and limitations: [docs/live-results.md](docs/live-results.md#known-limitations).
+
 Full detail: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md#known-limitations).
 
 ## What's next (Round 3)
