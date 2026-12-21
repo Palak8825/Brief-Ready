@@ -1,5 +1,33 @@
 # DEVLOG
 
+## 2026-12-21: Context-aware questions (uncertainty ≠ question)
+
+**Root causes**
+- Deferral had no concept of its own: "later", "eventually" and "baad mein" were tentative words, so "Maybe a blog later" or "WhatsApp updates can come later" got "Should X be part of this project, or later?". "abhi nahi" and "for now" plus a negation hit the strong-negative list (Out of scope, or "negation in clause").
+- No promise cues: "I'll send the exact refund policy after discussing with my accountant" was read on the model's modality alone.
+- The last fallback in `questionFor` echoed the quote: `Could you clarify: "<quote>"?` for any Unclear reason with no template ("model marked tentative, no supporting wording"). That is where the gateway and refund echoes came from. Questions are per checklist row, so the echo sat under whatever decision the model chose (the refund under Content owner).
+- "deciding between X and Y" matched no detector, so it fell through to that echo. The payment branch also returned "How should customers pay?" for any Unclear payment row before any item-specific template.
+- Approximation words weren't special. A count was never reconciled with an explicit list, and "Around 40 products initially" became a Confirmed "other" item.
+- "haven't decided" wasn't in the unknown list. "abhi final nahi" read "nahi" as a negation, and a promise in the next sentence was never linked back.
+- A hedged concrete date ("January 28th should work, I think") under a settled deadline asked nothing, or the generic "When do you need the site to go live?".
+- The checklist counted every Unclear item as positive, so a deferred online ordering would have activated payment and order-handling questions.
+
+**Done**
+- `clause.ts`: `DEFERRAL` and `PROMISE` cue sets (English and Hinglish), weak sets that count only with the model's matching timing hint, bare-deferral neighbour clauses, `isBarePromise`, `undecidedOptions` and `approximateQuantity`. `UNKNOWN` gains "haven't decided", "not decided/finalised", "undecided", "still deciding", "yet to decide" and "final nahi". "pay/collect/talk later" is masked as timing.
+- `status.ts`: parking happens in the item loop after `evaluate` (which reply matching shares, so reply behaviour is unchanged). Deferred replaces hedge or negation reasons and keeps uncovered vague ones; awaiting leads and keeps the rest; both are Unclear, never Out of scope. Then come option choices (`options: X | Y`, `item.options`), a bare-promise pass over the previous client sentence, and approximation folding into `notes`. Parked items never conflict with exclusions.
+- `questions.ts`: parked items are never asked about or cited; a row open only through them asks nothing. New kinds `options` ("Which payment gateway would you like: Razorpay or Cashfree?", also asked per item when the row is settled) and `launch_lock_in` ("Shall I lock in 28 January?"). The echo fallback is gone: the decision's own template, or no question. Undecided online ordering asks whether it's wanted rather than offering a recommendation.
+- `checklist.ts`: parked items don't activate ordering children. Brief doc: "Later / future phase", "Waiting on the client" and "Notes" sections (shown only when non-empty, in the Brief screen and Markdown). Review: a Notes group; parked items show under Unclear with "Deferred by client ('…')" or "Client will confirm ('…')". Reply match context labels parked decisions "Deferred by the client: …" / "Waiting on the client: …".
+- Schema and prompt: optional `timing` (now | later | client_will_provide) on candidates, in both the Zod and Gemini schemas; three prompt rules (timing, named list after an approximate count, options). `PROMPT_VERSION` 2g-1 → 2h-1, fingerprint updated.
+
+**Fixture (regenerated live with 2h-1)**
+- Blog: `tentative wording: "maybe"` → `deferred: "later"`; its hedge underline now covers "later"; `coveredVague` gone. The question "Should blog be part of this project, or later?" is gone (7 → 6 questions).
+- Reply match context: the blog moves from an open question (Q7) to "Deferred by the client: Blog" (D:blog); the other context entries shift up one place. The 6 reply proposals are identical.
+- Run-to-run Gemini variation, unrelated to this change: project label "Bakery website" → "Website for bakery", its quote widened to "…bakery ASAP", item label "Online cake ordering for pickup" → "Order cakes online for pickup", and the model no longer lists "later" as a vague term.
+
+**Checks**
+- 758 tests (22 new), including the acceptance table on golden chat N and a bakery chat (continuing golden chat S), the no-echo and same-decision invariants, reply matching on a deferred item, timing-hint gating, "for now" and "pay later" edge cases, and the new Brief sections.
+- Lint clean, typecheck clean, `next build` exit 0. Not checked in a browser.
+
 ## 2026-12-21: Speaker-aware input (two-sided chats)
 
 **Root causes**

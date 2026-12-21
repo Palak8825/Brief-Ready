@@ -4,7 +4,7 @@ import type { ModelOutput, VagueTerm } from "./schema";
 import { isFiller } from "./filler";
 import { isFreelancerLine, type Sentence } from "./sentences";
 import { isBareAnswer, precedingQuestion } from "./speakers";
-import { assignStatuses, type BriefItem, type ProjectOverview, type StatusResult } from "./status";
+import { assignStatuses, type BriefItem, type BriefNote, type ProjectOverview, type StatusResult } from "./status";
 import { normalise, verifyCandidates } from "./verifyQuote";
 
 /** Everything code decides from one model output. Pure: no model calls. */
@@ -19,6 +19,8 @@ export interface Brief {
   notUsed: NotUsedSentence[];
   /** Ranked High → Low. */
   questions: Question[];
+  /** Context the client gave that is no deliverable ("Total page count approximate ('around 5')"). Absent when empty. */
+  notes?: BriefNote[];
 }
 
 export interface NotUsedSentence {
@@ -72,18 +74,18 @@ export function assessItems(
 ): Assessed {
   const { verified, rejected } = verifyCandidates(output.candidates, sentences, request);
   const vagueTerms = verifyVagueTerms(output.vagueTerms, sentences);
-  const { project, items } = assignStatuses({ request, sentences, verified, rejected, vagueTerms, referenceDate });
+  const { project, items, notes } = assignStatuses({ request, sentences, verified, rejected, vagueTerms, referenceDate });
   const usedSentenceIds = new Set([...verified, ...vagueTerms].map((x) => x.sentenceId));
-  return { project, items, vagueTerms, usedSentenceIds };
+  return { project, items, notes, vagueTerms, usedSentenceIds };
 }
 
 /** Step 2: checklist, not-used sentences and questions from the (possibly reviewed) items. */
 export function finishBrief(assessed: Assessed, sentences: readonly Sentence[]): Brief {
-  const { project, items, vagueTerms } = assessed;
+  const { project, items, vagueTerms, notes } = assessed;
   const { rows, coverage, resolution } = buildChecklist(items);
   const notUsed = findNotUsed(sentences, assessed.usedSentenceIds);
   const questions = buildQuestions(items, rows, sentences);
-  return { project, items, checklist: rows, coverage, resolution, vagueTerms, notUsed, questions };
+  return { project, items, checklist: rows, coverage, resolution, vagueTerms, notUsed, questions, ...(notes?.length ? { notes } : {}) };
 }
 
 /** Both steps, without a review. */

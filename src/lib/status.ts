@@ -13,6 +13,17 @@ import {
   DELEGATED_REASON,
   TENTATIVE_REASON,
   UNKNOWN_REASON,
+  AWAITING_REASON,
+  DEFERRED_REASON,
+  OPTIONS_REASON,
+  approximateQuantity,
+  detectParking,
+  findPromise,
+  isAwaitingReason,
+  isBarePromise,
+  isDeferredReason,
+  undecidedOptions,
+  type Parking,
 } from "./clause";
 import { titleFor } from "./copy";
 import type { Decision, Modality, VagueTerm } from "./schema";
@@ -79,7 +90,34 @@ export interface BriefItem {
    * Confirmed; asked again with "Just to confirm: …?".
    */
   shortAnswer?: { questionSentenceId: string; question: string };
+  /** "We're deciding between Razorpay and Cashfree": the options, verbatim from the client. */
+  options?: string[];
 }
+
+/**
+ * Something the client said that is context, not a deliverable: "Total page
+ * count approximate ('around 5')". Shown in the Review trace and the brief.
+ */
+export interface BriefNote {
+  id: string;
+  text: string;
+  decision: Decision;
+  sentenceId: string;
+  quote: string;
+  offsets: Span;
+}
+
+/**
+ * Deferred ("can come later") and Awaiting ("I'll confirm") items are Unclear
+ * with a reason that parks them: addressed by the client, never asked about.
+ */
+export function parkedKind(item: Pick<BriefItem, "status" | "reasons">): "deferred" | "awaiting" | null {
+  if (item.status !== "Unclear") return null;
+  if (item.reasons.some(isAwaitingReason)) return "awaiting";
+  if (item.reasons.some(isDeferredReason)) return "deferred";
+  return null;
+}
+export const isParked = (item: Pick<BriefItem, "status" | "reasons">) => parkedKind(item) !== null;
 
 /** A candidate that cites the freelancer's own chat line. */
 export const FREELANCER_LINE_REASON = "Your own line (context only)";
@@ -130,6 +168,8 @@ export interface StatusInput {
 export interface StatusResult {
   project: ProjectOverview[];
   items: BriefItem[];
+  /** Context notes ("Total page count approximate ('around 5')"); empty when there are none. */
+  notes: BriefNote[];
 }
 
 const REJECTION_TEXT: Record<RejectedCandidate["reason"], string> = {
@@ -342,6 +382,8 @@ const NEGATIVE_REASONS = new Set(["negation in clause", "weak negative, not an e
 function isPositiveRequest(item: BriefItem): boolean {
   return (
     (item.status === "Confirmed" || item.status === "Unclear") &&
+    // "Maybe next year" beside "Not now" is a postponement, not a contradiction.
+    !isParked(item) &&
     item.modality !== null &&
     POSITIVE_MODALITIES.has(item.modality) &&
     !item.reasons.some((r) => NEGATIVE_REASONS.has(r))
@@ -609,7 +651,13 @@ export function assignStatuses(input: StatusInput): StatusResult {
     const signals = detectSignals(sentence.text, match);
     // Rule f: only a vague word inside this item's own quote lowers it.
     const vagueInQuote = sentenceTerms.filter((t) => findTerm(c.matchedText, t.term).length > 0).map((t) => t.term);
-    const { hedges, ...result } = evaluate(c.decision, c.modality, signals, clause, vagueInQuote, referenceDate);
+    const evaluated = evaluate(c.decision, c.modality, signals, clause, vagueInQuote, referenceDate);
+    const parking = detectParking(sentence.text, match, {
+      timing: c.timing,
+      allowWeak: evaluated.status !== "OutOfScope",
+      decision: c.decision,
+    });
+    const { hedges, ...result } = parking ? park(evaluated, parking) : withOptions(evaluated, clause);
     const modes =
       c.decision === "online_ordering" || c.decision === "fulfilment" ? fulfilmentModes(clause) : [];
     items.push({
@@ -647,11 +695,109 @@ export function assignStatuses(input: StatusInput): StatusResult {
   for (const d of derived) items.push({ ...d, id: newId() });
 
   guardShortAnswers(items, sentences);
+  applyBarePromises(items, sentences, request);
+  const notes = foldApproximations(items);
   fileOrderChannels(items);
   fileDistinctFeatures(items);
   fileStandaloneFulfilment(items);
   applyCorrections(items, sentences);
   dropRestatedExclusions(items);
   markConflicts(items);
-  return { project, items };
+  return { project, items, notes };
+}
+
+const isVagueReason = (r: string) => r.startsWith("vague: ");
+
+/**
+ * Deferred: the postponement replaces the hedge or negation it came with
+ * ("maybe later" is not a question about "maybe"); vague words still count.
+ * Awaiting: the client's promise leads; what was already open stays listed.
+ */
+function park(evaluated: Evaluated, parking: Parking): Evaluated {
+  const cue = `"${parking.cue.text.replace(/\s+/g, " ").trim()}"`;
+  const reasons =
+    parking.kind === "deferred"
+      ? [`${DEFERRED_REASON}: ${cue}`, ...evaluated.reasons.filter((r) => isVagueReason(r) && !coveredByHedges(r.slice(7, -1), [parking.cue]))]
+      : [`${AWAITING_REASON}: ${cue}`, ...evaluated.reasons.filter((r) => r !== "explicit exclusion")];
+  const { parsedDate, launch, coveredVague } = evaluated;
+  return {
+    status: "Unclear",
+    reasons,
+    ...(parsedDate && { parsedDate }),
+    ...(launch && { launch }),
+    ...(coveredVague && { coveredVague }),
+    hedges: [{ start: parking.cue.start, end: parking.cue.end }],
+  };
+}
+
+/** "We're deciding between Razorpay and Cashfree": Unclear, with the options the client named. */
+function withOptions(evaluated: Evaluated & { options?: string[] }, clause: string): Evaluated & { options?: string[] } {
+  if (evaluated.status === "OutOfScope") return evaluated;
+  const options = undecidedOptions(clause);
+  if (!options) return evaluated;
+  const { hedges: _hedges, ...rest } = evaluated;
+  void _hedges;
+  return {
+    ...rest,
+    status: "Unclear",
+    reasons: [`${OPTIONS_REASON}: ${options.join(" | ")}`, ...evaluated.reasons.filter(isVagueReason)],
+    options,
+  };
+}
+
+/**
+ * "Budget abhi final nahi hai. I'll confirm after discussing with my partner.":
+ * a sentence that only promises an answer parks the open or stated items of the
+ * client's sentence right before it (same speaker, same message).
+ */
+function applyBarePromises(items: BriefItem[], sentences: readonly Sentence[], request: string): void {
+  sentences.forEach((s, k) => {
+    const prev = sentences[k - 1];
+    if (!prev || s.speaker === "freelancer" || prev.speaker !== s.speaker || prev.message !== s.message) return;
+    if (!isBarePromise(s.text)) return;
+    const cue = findPromise(s.text);
+    if (!cue) return;
+    const offsets = { start: s.start + cue.start, end: s.start + cue.end };
+    for (const item of items) {
+      if (item.sentenceId !== prev.id || item.derivedFrom || item.shortAnswer || isParked(item)) continue;
+      if (item.status !== "Confirmed" && item.status !== "Unclear") continue;
+      item.status = "Unclear";
+      item.reasons = [`${AWAITING_REASON}: "${request.slice(offsets.start, offsets.end)}"`, ...item.reasons];
+      item.hedgeOffsets = [...(item.hedgeOffsets ?? []), offsets];
+    }
+  });
+}
+
+/**
+ * Approximation words qualify a number, never the things named: "We need
+ * around 5 pages. Home, About, Menu, Gallery and Contact." keeps the five named
+ * pages and turns the count into a note. A quantity alone ("Around 40 products
+ * initially") is a note too, never a deliverable. With no list, an approximate
+ * page count is read as before.
+ */
+function foldApproximations(items: BriefItem[]): BriefNote[] {
+  const notes: BriefNote[] = [];
+  const live = (i: BriefItem) => i.status === "Confirmed" || i.status === "Unclear";
+  const approx = new Map(
+    items
+      .filter((i) => live(i) && !i.derivedFrom && !i.fromReply && !i.shortAnswer && i.offsets && (i.decision === "pages" || i.decision === "other"))
+      .map((i) => [i.id, approximateQuantity(i.clause ?? i.quote)] as const)
+      .filter((e): e is readonly [string, { phrase: string; noun: string }] => e[1] !== null),
+  );
+  for (let k = 0; k < items.length; k++) {
+    const item = items[k];
+    const quantity = approx.get(item.id);
+    if (!quantity || !item.offsets) continue;
+    let text: string;
+    if (item.decision === "pages") {
+      const named = items.some((o) => o.decision === "pages" && o.id !== item.id && live(o) && !approx.has(o.id));
+      if (!named || !/^pages?$/i.test(quantity.noun)) continue;
+      text = `Total page count approximate ('${quantity.phrase}')`;
+    } else {
+      text = `Approximate quantity ('${item.quote}')`;
+    }
+    notes.push({ id: `N${notes.length + 1}`, text, decision: item.decision, sentenceId: item.sentenceId, quote: item.quote, offsets: item.offsets });
+    items.splice(k--, 1);
+  }
+  return notes;
 }

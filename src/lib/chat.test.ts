@@ -2,12 +2,16 @@ import { describe, expect, it, vi } from "vitest";
 import { analyzeRequest } from "./analyze";
 import { analyzeText } from "./api-client";
 import { buildBrief, type Brief } from "./brief";
+import { briefToMarkdown, buildBriefDoc, EMPTY_EDITS } from "./brief-doc";
+import { reasonLabels } from "./copy";
 import { formatSentences, FREELANCER_NOTE } from "./prompt";
 import { formatReviewInput } from "./review";
 import type { Candidate } from "./schema";
 import { toRequestText } from "./screenshot";
 import type { Sentence } from "./sentences";
 import { splitRequest } from "./speakers";
+import { VISUAL_STYLE_QUESTION } from "./style";
+import type { AnalyzeResponse } from "./types";
 
 /**
  * Speaker-aware input: the freelancer's chat lines are context only, and an
@@ -217,10 +221,96 @@ describe("golden chat N (online clothing store)", () => {
   it("the rest of the chat goes through the normal pipeline", () => {
     const status = (quote: string) => brief.items.find((i) => i.quote === quote)?.status;
     expect(status("Free shipping above ₹2,000")).toBe("Confirmed");
+    expect(status("Returns within 7 days")).toBe("Confirmed");
     expect(status("No mobile app")).toBe("OutOfScope");
-    expect(status("International shipping maybe next year")).toBe("Unclear");
-    expect(status("automatic WhatsApp updates can come later")).toBe("Unclear");
   });
+
+  // Context-aware questions: uncertainty is not a question. Only an open decision the client
+  // hasn't answered, deferred or promised to provide is asked about.
+  const item = (quote: string) => brief.items.find((i) => i.quote === quote)!;
+  const asksAbout = (id: string) => brief.questions.filter((q) => q.itemIds.includes(id));
+
+  it("A: \"Around 40 products initially\" is a note, never a Confirmed item, and asks nothing", () => {
+    expect(brief.items.filter((i) => i.sentenceId === "S2")).toEqual([]);
+    expect(brief.notes).toEqual([
+      expect.objectContaining({ text: "Approximate quantity ('Around 40 products initially')", sentenceId: "S2", quote: "Around 40 products initially" }),
+    ]);
+    expect(brief.questions.filter((q) => /40|products/i.test(q.text))).toEqual([]);
+    expect(brief.notUsed.map((n) => n.sentenceId)).not.toContain("S2");
+  });
+
+  it("F: \"We're deciding between Razorpay and Cashfree\" → Unclear, Undecided between options, asked with the client's own options", () => {
+    const gateway = item("We're deciding between Razorpay and Cashfree");
+    expect(gateway).toMatchObject({ status: "Unclear", options: ["Razorpay", "Cashfree"] });
+    expect(reasonLabels(gateway.reasons)).toEqual(["Undecided between options"]);
+    expect(asksAbout(gateway.id)).toEqual([
+      expect.objectContaining({ kind: "options", text: "Which payment gateway would you like: Razorpay or Cashfree?", decision: "other", itemIds: [gateway.id] }),
+    ]);
+  });
+
+  it("B: \"automatic WhatsApp updates can come later\" and \"International shipping maybe next year\" are Deferred, with no question", () => {
+    const whatsapp = item("automatic WhatsApp updates can come later");
+    const international = item("International shipping maybe next year");
+    expect(whatsapp.status).toBe("Unclear");
+    expect(reasonLabels(whatsapp.reasons)).toEqual(["Deferred by client ('can come later')"]);
+    expect(international.status).toBe("Unclear");
+    expect(reasonLabels(international.reasons)).toEqual(["Deferred by client ('maybe next year')"]);
+    expect(asksAbout(whatsapp.id)).toEqual([]);
+    expect(asksAbout(international.id)).toEqual([]);
+  });
+
+  it("C: the refund policy is Awaiting the client, with no question (and none filed under Content owner)", () => {
+    const refund = item("I'll send the exact refund policy");
+    expect(refund.status).toBe("Unclear");
+    expect(reasonLabels(refund.reasons)[0]).toBe("Client will confirm ('after discussing with my accountant')");
+    expect(asksAbout(refund.id)).toEqual([]);
+    expect(brief.questions.filter((q) => q.decision === "content_owner")).toEqual([]);
+  });
+
+  it("the questions: never-mentioned core decisions, the gateway choice and the order-tracking short answer; nothing deferred or awaited", () => {
+    expect(brief.questions.map((q) => q.text)).toEqual([
+      "When do you need the site to go live?",
+      "Which pages should the site have?",
+      "Which payment gateway would you like: Razorpay or Cashfree?",
+      "Just to confirm: should customers be able to track their orders?",
+      VISUAL_STYLE_QUESTION,
+      "Do you already have a domain and hosting, or should I set them up?",
+    ]);
+  });
+
+  it("E/G: no echo question, and every question cites only items of its own decision", () => {
+    expectNoEchoAndMatchingCategories(brief);
+  });
+
+  it("the brief lists them in Later / future phase, Waiting on the client and Notes", () => {
+    const doc = buildBriefDoc(asResponse(brief, sentences), EMPTY_EDITS);
+    const md = briefToMarkdown(doc);
+    expect(doc.lines.filter((l) => l.section === "later").map((l) => l.text)).toEqual(["Automatic WhatsApp order updates", "International shipping"]);
+    expect(doc.lines.filter((l) => l.section === "waiting").map((l) => l.text)).toEqual(["Refund policy from the client"]);
+    expect(md).toContain("## Later / future phase");
+    expect(md).toContain("## Waiting on the client\n- Refund policy from the client — \"I'll send the exact refund policy\" (S13)");
+    expect(md).toContain("## Notes\n- Approximate quantity ('Around 40 products initially') — \"Around 40 products initially\" (S2)");
+    // Never "to be confirmed": the client answered for now.
+    expect(doc.lines.filter((l) => l.section === "tbc").map((l) => l.text)).not.toContain("Content owner");
+  });
+});
+
+/** No "Could you clarify: …" echo; a question's items are all on its decision (fulfilment counts as online ordering). */
+function expectNoEchoAndMatchingCategories(brief: Brief) {
+  const byId = new Map(brief.items.map((i) => [i.id, i]));
+  for (const q of brief.questions) {
+    expect(q.text).not.toMatch(/could you clarify/i);
+    for (const id of q.itemIds) {
+      const d = byId.get(id)!.decision;
+      expect(d === "fulfilment" ? "online_ordering" : d, q.text).toBe(q.decision);
+    }
+  }
+}
+
+const asResponse = (brief: Brief, sentences: Sentence[]): AnalyzeResponse => ({
+  ...brief,
+  sentences,
+  meta: { model: "m", ms: 1, reviewMs: null, reviewStatus: "done" },
 });
 
 describe("golden chat S (bakery screenshot)", () => {
@@ -290,5 +380,182 @@ describe("\"Which one is you?\"", () => {
     await analyzeText(TEXT, fetcher, "Rahul");
     await analyzeText(TEXT, fetcher);
     expect(fetcher.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([{ text: TEXT, you: "Rahul" }, { text: TEXT }]);
+  });
+});
+
+describe("golden chat S, continued (bakery): deferred, awaited and approximate answers", () => {
+  const TEXT = [
+    "Client: Hi! We need a website for our bakery. Customers should see our menu.",
+    "You: Do you need online ordering as well?",
+    "Client: Maybe later. For now, customers should be able to contact us through WhatsApp.",
+    "You: How many pages?",
+    "Client: We need around 5 pages. Home, About, Menu, Gallery and Contact.",
+    "You: Do you want a blog?",
+    "Client: Blog nahi chahiye. We don't need that.",
+    "You: When should it go live?",
+    "Client: End of January. January 28th should work, I think.",
+    "You: And the budget?",
+    "Client: Budget abhi final nahi hai. I'll confirm after discussing with my partner.",
+  ].join("\n");
+
+  const CANDIDATES: Candidate[] = [
+    c("S2", "We need a website for our bakery", "Bakery website", "project"),
+    c("S3", "Customers should see our menu", "Menu page", "pages"),
+    c("S5", "Maybe later", "Online ordering", "online_ordering", "tentative"),
+    c("S6", "customers should be able to contact us through WhatsApp", "WhatsApp contact", "other"),
+    c("S8", "We need around 5 pages", "Around 5 pages", "pages"),
+    c("S9", "Home", "Home page", "pages"),
+    c("S9", "About", "About page", "pages"),
+    c("S9", "Menu", "Menu page", "pages"),
+    c("S9", "Gallery", "Gallery page", "pages"),
+    c("S9", "Contact", "Contact page", "pages"),
+    c("S11", "Blog nahi chahiye", "Blog", "blog", "excluded"),
+    c("S12", "We don't need that", "Blog", "blog", "excluded"),
+    c("S14", "End of January", "Launch by end of January", "launch_date"),
+    c("S15", "January 28th should work, I think", "Launch on 28 January", "launch_date", "tentative"),
+    c("S17", "Budget abhi final nahi hai", "Budget", "other", "tentative"),
+  ];
+
+  const { brief, sentences } = analyse(TEXT, CANDIDATES);
+  const at = (sentenceId: string, quote: string) => brief.items.find((i) => i.sentenceId === sentenceId && i.quote === quote)!;
+  const questionsOn = (decision: string) => brief.questions.filter((q) => q.decision === decision).map((q) => q.text);
+
+  it("splits the chat as expected", () => {
+    expect(["S5", "S8", "S9", "S11", "S14", "S15", "S17", "S18"].map((id) => sentences.find((s) => s.id === id)?.text)).toEqual([
+      "Maybe later.",
+      "We need around 5 pages.",
+      "Home, About, Menu, Gallery and Contact.",
+      "Blog nahi chahiye.",
+      "End of January.",
+      "January 28th should work, I think.",
+      "Budget abhi final nahi hai.",
+      "I'll confirm after discussing with my partner.",
+    ]);
+  });
+
+  it("\"Maybe later. For now, … WhatsApp.\": online ordering Deferred, WhatsApp contact Confirmed", () => {
+    const ordering = at("S5", "Maybe later");
+    expect(ordering.status).toBe("Unclear");
+    expect(reasonLabels(ordering.reasons)).toEqual(["Deferred by client ('Maybe later')"]);
+    expect(at("S6", "customers should be able to contact us through WhatsApp").status).toBe("Confirmed");
+    expect(questionsOn("online_ordering")).toEqual([]);
+    // Deferred ordering activates nothing: no payment or order-handling questions.
+    expect(questionsOn("payment")).toEqual([]);
+    expect(questionsOn("order_handling")).toEqual([]);
+    expect(brief.checklist.find((r) => r.decision === "online_ordering")?.state).toBe("Unclear");
+    expect(brief.checklist.filter((r) => r.decision === "payment" || r.decision === "order_handling").map((r) => r.state)).toEqual(["Dormant", "Dormant"]);
+  });
+
+  it("A: \"around 5 pages. Home, About, Menu, Gallery and Contact\": each named page Confirmed, the count a note, no question", () => {
+    const pages = brief.items.filter((i) => i.sentenceId === "S9");
+    expect(pages.map((i) => [i.quote, i.status])).toEqual([
+      ["Home", "Confirmed"],
+      ["About", "Confirmed"],
+      ["Menu", "Confirmed"],
+      ["Gallery", "Confirmed"],
+      ["Contact", "Confirmed"],
+    ]);
+    expect(brief.items.filter((i) => i.sentenceId === "S8")).toEqual([]);
+    expect(brief.notes).toEqual([expect.objectContaining({ text: "Total page count approximate ('around 5')", sentenceId: "S8" })]);
+    expect(brief.checklist.find((r) => r.decision === "pages")?.state).toBe("Settled");
+    expect(questionsOn("pages")).toEqual([]);
+  });
+
+  it("\"Blog nahi chahiye. We don't need that.\": blog Out of scope", () => {
+    expect(at("S11", "Blog nahi chahiye").status).toBe("OutOfScope");
+    expect(brief.checklist.find((r) => r.decision === "blog")).toMatchObject({ state: "Settled", note: "Not wanted" });
+  });
+
+  it("\"End of January. January 28th should work, I think.\": the date refined, Unclear (hedged), \"Shall I lock in 28 January?\"", () => {
+    const soft = at("S15", "January 28th should work, I think");
+    expect(soft).toMatchObject({ status: "Unclear", parsedDate: "2027-01-28" });
+    expect(reasonLabels(soft.reasons)).toContain('Tentative ("should work")');
+    expect(questionsOn("launch_date")).toEqual(["Shall I lock in 28 January?"]);
+    expect(brief.questions.find((q) => q.decision === "launch_date")?.itemIds).toEqual([soft.id]);
+  });
+
+  it("\"Budget abhi final nahi hai. I'll confirm after discussing with my partner.\": Awaiting the client, no question", () => {
+    const budget = at("S17", "Budget abhi final nahi hai");
+    expect(budget.status).toBe("Unclear");
+    expect(reasonLabels(budget.reasons)).toEqual(["Client will confirm ('I'll confirm')", 'Not decided yet ("final nahi")']);
+    expect(brief.questions.filter((q) => q.itemIds.includes(budget.id))).toEqual([]);
+  });
+
+  it("asks only what is still open, with no echo and every question on its own decision", () => {
+    expectNoEchoAndMatchingCategories(brief);
+    expectFreelancerNeverEvidence(brief, sentences);
+    expect(brief.questions.map((q) => q.text)).toEqual([
+      "Shall I lock in 28 January?",
+      VISUAL_STYLE_QUESTION,
+      "Who will provide the photos, text and prices?",
+      "Do you already have a domain and hosting, or should I set them up?",
+    ]);
+  });
+
+  it("the Brief renders Later / future phase, Waiting on the client and Notes", () => {
+    const doc = buildBriefDoc(asResponse(brief, sentences), EMPTY_EDITS);
+    const section = (s: string) => doc.lines.filter((l) => l.section === s).map((l) => l.text);
+    expect(section("later")).toEqual(["Online ordering"]);
+    expect(section("waiting")).toEqual(["Budget"]);
+    expect(section("notes")).toEqual(["Total page count approximate ('around 5')"]);
+    expect(section("tbc")).not.toContain("Online ordering");
+    const md = briefToMarkdown(doc);
+    expect(md.indexOf("## To be confirmed")).toBeLessThan(md.indexOf("## Later / future phase"));
+    expect(md).toContain("## Later / future phase\n- Online ordering — \"Maybe later\" (S5)");
+    expect(md).toContain("## Waiting on the client\n- Budget — \"Budget abhi final nahi hai\" (S17)");
+    expect(md).toContain("## Notes\n- Total page count approximate ('around 5') — \"We need around 5 pages\" (S8)");
+  });
+});
+
+describe("genuine uncertainty is still asked; parking needs the client's words", () => {
+  it("D: \"We haven't decided whether we want online ordering.\" → Unclear + a question", () => {
+    const text = "We need a website for our bakery. We haven't decided whether we want online ordering.";
+    const { brief } = analyse(text, [c("S2", "We haven't decided whether we want online ordering", "Online ordering", "online_ordering", "tentative")]);
+    expect(brief.items[0].status).toBe("Unclear");
+    expect(reasonLabels(brief.items[0].reasons)).toEqual(['Not decided yet ("haven\'t decided")']);
+    expect(brief.questions.filter((q) => q.decision === "online_ordering").map((q) => q.text)).toEqual([
+      "Should online ordering be part of this project, or later?",
+    ]);
+  });
+
+  it("F: \"X or Y, not sure\" is the same pattern", () => {
+    const { brief } = analyse("Shopify or WooCommerce, not sure yet.", [c("S1", "Shopify or WooCommerce, not sure yet", "Store platform", "other", "tentative")]);
+    expect(brief.items[0]).toMatchObject({ status: "Unclear", options: ["Shopify", "WooCommerce"] });
+    expect(brief.questions.map((q) => q.text)).toContain("Which store platform would you like: Shopify or WooCommerce?");
+  });
+
+  it("the model's timing hint counts only when the clause has a word that supports it", () => {
+    const one = (text: string, quote: string, timing?: Candidate["timing"], decision: Candidate["decision"] = "other") =>
+      analyse(text, [{ ...c("S1", quote, "Item", decision), ...(timing && { timing }) }]).brief.items[0];
+    // "eventually" alone is a hedge; with the model's "later" it is a deferral.
+    expect(one("We'll add reviews eventually.", "We'll add reviews eventually").reasons).toEqual(['tentative wording: "eventually"']);
+    expect(one("We'll add reviews eventually.", "We'll add reviews eventually", "later").reasons).toEqual(['deferred: "eventually"']);
+    // No supporting word: the hint is ignored.
+    expect(one("We need a menu page.", "We need a menu page", "later", "pages").status).toBe("Confirmed");
+    expect(one("We need a menu page.", "We need a menu page", "client_will_provide", "pages").status).toBe("Confirmed");
+    // "I'll send the photos" answers who provides the content: never parked.
+    expect(one("I'll send the photos.", "I'll send the photos", "client_will_provide", "content_owner").status).toBe("Confirmed");
+    // With the hint, a plain "I'll send" elsewhere is a promise.
+    expect(one("I'll send the brand colours.", "I'll send the brand colours", "client_will_provide", "visual_style").reasons[0]).toBe('awaiting: "I\'ll send"');
+  });
+
+  it("\"for now\" defers only with a negation; \"For now, X\" stays Confirmed", () => {
+    const blog = analyse("We don't need a blog for now.", [c("S1", "We don't need a blog for now", "Blog", "blog", "excluded")]).brief.items[0];
+    expect(blog.status).toBe("Unclear");
+    expect(reasonLabels(blog.reasons)).toEqual(["Deferred by client ('for now')"]);
+    const contact = analyse("For now, a contact form is enough.", [c("S1", "a contact form is enough", "Contact form", "pages")]).brief.items[0];
+    expect(contact.status).toBe("Confirmed");
+  });
+});
+
+describe("deferral needs a postponement, not a time word", () => {
+  it("\"Customers can pay later at pickup\" is not a deferred payment", () => {
+    const item = analyse("Customers can pay later at pickup.", [c("S1", "Customers can pay later at pickup", "Pay at pickup", "payment")]).brief.items[0];
+    expect(item.reasons.some((r) => r.startsWith("deferred: "))).toBe(false);
+  });
+
+  it("a launch date \"later this month\" is a date question, never Deferred", () => {
+    const item = analyse("Launch later this month.", [c("S1", "Launch later this month", "Launch", "launch_date")]).brief.items[0];
+    expect(item.reasons.some((r) => r.startsWith("deferred: "))).toBe(false);
   });
 });

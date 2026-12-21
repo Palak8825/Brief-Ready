@@ -60,7 +60,7 @@ describe("bakery example", () => {
   it("assigns item statuses by code", () => {
     expect(b.items.map((i) => [i.label, i.status, i.reasons])).toEqual([
       ["Online cake ordering for pickup", "Confirmed", ["stated as required"]],
-      ["Blog", "Unclear", ['tentative wording: "maybe"']],
+      ["Blog", "Unclear", ['deferred: "later"']],
       ["Online payments", "OutOfScope", ["explicit exclusion"]],
       ["Cash payment at the counter", "Confirmed", ["stated as required"]],
       ['Visual style: "modern"', "Unclear", ['vague: "modern"']],
@@ -457,7 +457,7 @@ describe("client questions", () => {
     expect(sourcesOf(b, launch!)).toEqual(["S1", "S2"]);
   });
 
-  it("bakery: the actual ranked list (7 questions, no done-criteria question)", () => {
+  it("bakery: the actual ranked list (6 questions, no done-criteria question; the deferred blog is not asked about)", () => {
     expect(list(bakery())).toEqual([
       ["High", 'What date does "ASAP" mean for you?'],
       ["High", "When someone places an order, how should you be notified: email, WhatsApp, or an admin page?"],
@@ -465,7 +465,6 @@ describe("client questions", () => {
       ["Medium", 'What does "modern" mean to you? Are there sites you like?'],
       ["Medium", "Who will provide the photos, text and prices?"],
       ["Medium", "Do you already have a domain and hosting, or should I set them up?"],
-      ["Low", "Should blog be part of this project, or later?"],
     ]);
   });
 

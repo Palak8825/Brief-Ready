@@ -98,7 +98,8 @@ describe("review screen", () => {
     for (const heading of ["Confirmed", "Unclear", "Missing", "Out of scope", "Not needed yet", "Corrected by the client", "Sentences with no requirement", "Rejected (1)"]) {
       expect(text).toContain(heading);
     }
-    expect(text).toContain("Tentative (\"maybe\")");
+    // "Maybe a blog later": listed under Unclear with why nothing is asked.
+    expect(text).toContain("Deferred by client ('later')");
     expect(text).toContain("Vague: “modern”");
     expect(text).toContain("01 / Source");
     expect(text).toContain("03 / Client questions");
@@ -426,7 +427,10 @@ describe("brief screen", () => {
     }
     expect(text).toContain("This is what you send or keep: confirmed items, open questions, and your edits, marked as yours.");
     expect(text).toContain("Hi! A few quick questions before we start:");
-    expect(text).toMatch(/\d more questions are unticked on the Review tab\./);
+    expect(text).toMatch(/\d more questions? (?:is|are) unticked on the Review tab\./);
+    // The deferred blog has its own section; the empty Waiting and Notes sections are not shown.
+    expect(text).toContain("Later / future phase");
+    expect(text).not.toContain("Waiting on the client");
     for (const re of INTERNAL) expect(text).not.toMatch(re);
   });
 
@@ -572,7 +576,7 @@ describe("client reply (2E)", () => {
   it("plain wording: a dormant decision reads 'New for the brief: …'; a later proposal never shows the AI-may-disagree note", async () => {
     const { a, state } = await matched("We'll deliver within 5 km. Let's add the blog after launch.", [
       { questionId: "D:delivery_area", sentenceId: "R1", quote: "We'll deliver within 5 km", label: "Delivery within 5 km" },
-      { questionId: "blog", sentenceId: "R2", quote: "Let's add the blog after launch", contradicts: true },
+      { questionId: "D:blog", sentenceId: "R2", quote: "Let's add the blog after launch", contradicts: true },
     ]);
     expect(state.proposals.map((p) => p.kind ?? "answers")).toEqual(["answers", "later"]);
     const text = review(a, state, true);

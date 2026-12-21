@@ -1,5 +1,5 @@
 import type { Decision } from "./schema";
-import { DECISION_PARTS, type BriefItem, type FulfilmentMode } from "./status";
+import { DECISION_PARTS, isParked, type BriefItem, type FulfilmentMode } from "./status";
 
 /**
  * The website decision checklist: which decisions are active, and whether each
@@ -55,7 +55,8 @@ const ORDERING_CHILDREN = new Set<ChecklistDecision>(["order_handling", "payment
 /** Optional features: a plain "no" is a complete answer ("We don't want online ordering"). */
 const OPTIONAL = new Set<ChecklistDecision>(["online_ordering", "blog", "analytics", "other"]);
 
-const isPositive = (i: BriefItem) => i.status === "Confirmed" || i.status === "Unclear";
+/** Wanted now, or still open. A deferred or awaited item ("Maybe later") activates nothing yet. */
+const isPositive = (i: BriefItem) => i.status === "Confirmed" || (i.status === "Unclear" && !isParked(i));
 
 const MONEY =
   /\b(?:fees?|deposits?|pay|pays|paying|paid|payments?|purchas\w*|buy|buying|checkout|subscriptions?|tickets?|donations?|book(?:ing|ings)?\s+(?:fee|deposit|payment)s?)\b/i;

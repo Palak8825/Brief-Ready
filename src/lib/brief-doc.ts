@@ -4,13 +4,15 @@ import type { Span } from "./clause";
 import type { ChecklistDecision } from "./checklist";
 import type { Priority } from "./questions";
 import type { AnalyzeResponse } from "./types";
+import { parkedKind } from "./status";
 
 /**
  * The editable brief. The analysis is never mutated: the document is rebuilt
  * from (analysis, edits), so every line keeps its provenance.
  */
 
-export type Section = "overview" | "deliverables" | "tbc" | "outOfScope" | "added";
+/** later: deferred by the client; waiting: the client will confirm; notes: context, never a deliverable. */
+export type Section = "overview" | "deliverables" | "tbc" | "later" | "waiting" | "outOfScope" | "notes" | "added";
 
 export interface DocLine {
   /** Stable across rebuilds, e.g. "item:I2", "tbc:pages", "user:U1". */
@@ -90,7 +92,10 @@ export const SECTION_TITLES: Record<Section, string> = {
   overview: "Project overview",
   deliverables: "Confirmed deliverables",
   tbc: "To be confirmed",
+  later: "Later / future phase",
+  waiting: "Waiting on the client",
   outOfScope: "Out of scope",
+  notes: "Notes",
   added: "Added by you",
 };
 
@@ -143,7 +148,9 @@ function baseLines(analysis: AnalyzeResponse): Omit<DocLine, "edited" | "hidden"
     );
   }
   for (const row of analysis.checklist.filter((r) => r.state === "Unclear" || r.state === "Missing")) {
-    const items = row.itemIds.map((id) => byId.get(id)).filter((i) => i !== undefined);
+    // Deferred and awaited items have sections of their own; a decision open only through them is not "to be confirmed".
+    const items = row.itemIds.map((id) => byId.get(id)).filter((i) => i !== undefined).filter((i) => !parkedKind(i));
+    if (row.state === "Unclear" && items.length === 0) continue;
     const reasons =
       row.state === "Missing"
         ? ["not mentioned"]
@@ -166,6 +173,14 @@ function baseLines(analysis: AnalyzeResponse): Omit<DocLine, "edited" | "hidden"
       checkable: false,
     });
   }
+  for (const [kind, section] of [
+    ["deferred", "later"],
+    ["awaiting", "waiting"],
+  ] as const) {
+    for (const i of analysis.items.filter((i) => parkedKind(i) === kind)) {
+      line({ id: `item:${i.id}`, section, text: i.label, detail: `"${i.quote}"`, sources: sourcesOf(i), spans: spansOf([i]), checkable: false });
+    }
+  }
   for (const i of analysis.items.filter((i) => i.status === "OutOfScope")) {
     // "Possible later (R3–R4)": a later note sits beside the v1 exclusion, never replaces it.
     const later = i.reasons.filter((r) => r.startsWith("possible later (")).map(reasonLabel);
@@ -174,8 +189,14 @@ function baseLines(analysis: AnalyzeResponse): Omit<DocLine, "edited" | "hidden"
       !!i.fromReply,
     );
   }
+  for (const n of analysis.notes ?? []) {
+    line({ id: `note:${n.id}`, section: "notes", text: n.text, detail: `"${n.quote}"`, sources: [n.sentenceId], spans: [n.offsets], checkable: false });
+  }
   return lines;
 }
+
+/** Sections listed only when they have lines. */
+const OPTIONAL_SECTIONS = new Set<Section>(["later", "waiting", "notes", "added"]);
 
 /** The project’s name: the first project overview line, as the user may have edited it. */
 export function projectName(doc: BriefDoc): string {
@@ -357,7 +378,7 @@ export function briefToMarkdown(doc: BriefDoc): string {
   const out = ["# Project brief"];
   for (const section of Object.keys(SECTION_TITLES) as Section[]) {
     const lines = doc.lines.filter((l) => l.section === section && !l.hidden);
-    if (section === "added" && lines.length === 0) continue;
+    if (OPTIONAL_SECTIONS.has(section) && lines.length === 0) continue;
     out.push("", `## ${SECTION_TITLES[section]}`);
     out.push(...(lines.length ? lines.map(lineToMarkdown) : ["- None"]));
   }

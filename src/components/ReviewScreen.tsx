@@ -267,6 +267,23 @@ function Trace({ result }: { result: AnalyzeResponse }) {
         </Group>
       )}
 
+      {(result.notes?.length ?? 0) > 0 && (
+        <Group title="Notes">
+          <ul className="flex flex-col gap-3">
+            {result.notes!.map((n) => (
+              <Card key={n.id} ids={[`note:${n.id}`]} className="border border-line bg-white px-5 py-4">
+                <span className="font-semibold text-ink">{n.text}</span>
+                <p className="flex flex-wrap items-center gap-x-1 text-[15px] text-body">
+                  “{n.quote}”
+                  <SourceButton sourceKey={`note:${n.id}`} spans={[n.offsets]} targets={[`note:${n.id}`]} label={n.sentenceId} describe={n.text} />
+                </p>
+                <p className="text-[13px] text-muted">Context from the client, not a deliverable. Nothing is asked about it.</p>
+              </Card>
+            ))}
+          </ul>
+        </Group>
+      )}
+
       {dormant.length > 0 && (
         <Folded title="Not needed yet" count={dormant.length} note="only if the project grows" ids={dormant.map((r) => `decision:${r.decision}`)}>
           <ul className="flex flex-col gap-2">

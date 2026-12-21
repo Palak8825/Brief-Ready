@@ -9,7 +9,7 @@ import { buildQuestions, followUpForItems, followUpQuestion, paymentMethodQuesti
 export { paymentMethodQuestion };
 import type { Modality } from "./schema";
 import type { Sentence } from "./sentences";
-import { DECISION_PARTS, disagree, isAdditive, PART_NAMES, type BriefItem, type DecisionPart, type FulfilmentMode } from "./status";
+import { DECISION_PARTS, disagree, isAdditive, parkedKind, PART_NAMES, type BriefItem, type DecisionPart, type FulfilmentMode } from "./status";
 
 export { PART_NAMES };
 import type { AnalyzeResponse } from "./types";
@@ -1314,10 +1314,16 @@ function dormantContext(effective: AnalyzeResponse, covered: readonly MatchQuest
   return CHECKLIST_DECISIONS.filter((d) => d !== "other" && !seen.has(d)).map((decision) => {
     const row = effective.checklist.find((r) => r.decision === decision);
     const items = (row?.itemIds ?? []).map((id) => byId.get(id)).filter((i) => i !== undefined);
+    // Open only through items the client deferred or will confirm: no question, but a reply can still answer it.
+    const parked = items.map(parkedKind).filter((k) => k !== null);
+    const lead =
+      row?.state === "Unclear" && parked.length > 0 && items.every((i) => parkedKind(i) || i.status !== "Unclear")
+        ? parked.includes("awaiting") ? "Waiting on the client" : "Deferred by the client"
+        : "New for the brief";
     return {
       id: `D:${decision}`,
       decision,
-      text: `New for the brief: ${decisionName(decision)}`,
+      text: `${lead}: ${decisionName(decision)}`,
       state: row?.state ?? "Dormant",
       evidence: items.map((i) => ({ sentenceId: i.sentenceId, quote: i.quote, status: i.status })),
       dormant: true,

@@ -193,7 +193,8 @@ describe("matching", () => {
 
   it("D1: also sends every other decision (dormant or not in the brief yet) and a NEW entry, none of them 'unanswered'", async () => {
     const ctx = context(BAKERY);
-    expect(ctx.filter((q) => q.dormant).map((q) => q.id)).toEqual(["D:delivery_area", "D:done_criteria", "D:analytics"]);
+    // The blog was deferred ("Maybe a blog later"): no question, but a reply can still answer or reopen it.
+    expect(ctx.filter((q) => q.dormant).map((q) => q.id)).toEqual(["D:delivery_area", "D:done_criteria", "D:blog", "D:analytics"]);
     expect(ctx.find((q) => q.id === "D:delivery_area")).toMatchObject({ state: "Dormant", evidence: [] });
     expect(ctx.at(-1)).toMatchObject({ id: NEW_TARGET, decision: "other", isNew: true });
     expect(formatMatchInput(ctx, [])).toContain("D:delivery_area [delivery_area] NOT YET IN BRIEF");
@@ -543,8 +544,17 @@ describe("acceptance", () => {
     expect(withReplies(BAKERY, open)).toEqual(BAKERY);
   });
 
+  it("a reply can still answer a deferred item: \"Let's add the blog now\" settles it and replaces the deferral", async () => {
+    expect(BAKERY.items.find((i) => i.decision === "blog")?.reasons).toEqual(['deferred: "later"']);
+    const { state } = await run(BAKERY, "Let's add the blog now.", [m("D:blog", "R1", "Let's add the blog now", { label: "Blog" })]);
+    const after = withReplies(BAKERY, act(state, { type: "accept", id: "P1" }));
+    expect(after.checklist.find((r) => r.decision === "blog")?.state).toBe("Settled");
+    expect(after.items.find((i) => i.decision === "blog" && i.sentenceId === "S3")?.status).toBe("Superseded");
+    expect(buildBriefDoc(after, EMPTY_EDITS).lines.filter((l) => l.section === "later")).toEqual([]);
+  });
+
   it("an accepted 'no' settles an optional decision as Not wanted", async () => {
-    const blog = questionId(BAKERY, "blog");
+    const blog = "D:blog"; // deferred in the request: no question, answered through its decision
     const { state } = await run(BAKERY, "We don't want a blog.", [m(blog, "R1", "We don't want a blog", { modality: "excluded" })]);
     const after = withReplies(BAKERY, act(state, { type: "accept", id: "P1" }));
     expect(after.checklist.find((r) => r.decision === "blog")).toMatchObject({ state: "Settled", note: "Not wanted" });
@@ -984,7 +994,7 @@ describe("D2: reply kinds", () => {
 
   it("code sees deferral wording even when the model calls it an answer", async () => {
     const { state } = await run(BAKERY, "Let's add the blog after launch.", [
-      m(questionId(BAKERY, "blog"), "R1", "Let's add the blog after launch"),
+      m("D:blog", "R1", "Let's add the blog after launch"),
     ]);
     expect(state.proposals[0]).toMatchObject({ kind: "later", status: "Partial" });
   });

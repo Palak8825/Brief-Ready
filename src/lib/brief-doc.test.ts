@@ -58,11 +58,17 @@ describe("buildBriefDoc", () => {
       ["Launch date", 'vague: "ASAP"', ["S1"]],
       ["Content owner", "not mentioned", []],
       ["Domain and hosting", "not mentioned", []],
-      ["Blog", 'tentative wording: "maybe"', ["S3"]],
     ]);
+    // "Maybe a blog later": deferred by the client, listed under Later, never asked about.
+    expect(section(doc, "later")).toEqual([["Blog", '"Maybe a blog later"', ["S3"]]]);
+    expect(section(doc, "waiting")).toEqual([]);
     expect(section(doc, "outOfScope")).toEqual([["Online payments", '"We don\'t want online payments"', ["S4"]]]);
     expect(section(doc, "added")).toEqual([]);
-    expect(doc.questions).toHaveLength(7);
+    expect(doc.questions).toHaveLength(6);
+    const md = briefToMarkdown(doc);
+    expect(md).toContain("## Later / future phase\n- Blog — \"Maybe a blog later\" (S3)");
+    expect(md).not.toContain("## Waiting on the client");
+    expect(md).not.toContain("## Notes");
   });
 });
 
@@ -165,9 +171,9 @@ describe("copy", () => {
 });
 
 describe("question cap", () => {
-  it("bakery: 7 questions, top 5 included by default", () => {
+  it("bakery: 6 questions, top 5 included by default", () => {
     const { doc } = run();
-    expect(doc.questions).toHaveLength(7);
+    expect(doc.questions).toHaveLength(6);
     expect(doc.questions.filter((q) => q.included).map((q) => q.text)).toEqual([
       'What date does "ASAP" mean for you?',
       "When someone places an order, how should you be notified: email, WhatsApp, or an admin page?",
@@ -179,11 +185,11 @@ describe("question cap", () => {
   });
 
   it("the checkbox includes or excludes a question from the client message", () => {
-    const { doc } = run({ type: "toggleQuestion", id: "Q7" }, { type: "toggleQuestion", id: "Q1" });
-    expect(doc.questions.find((q) => q.id === "Q7")?.included).toBe(true);
+    const { doc } = run({ type: "toggleQuestion", id: "Q6" }, { type: "toggleQuestion", id: "Q1" });
+    expect(doc.questions.find((q) => q.id === "Q6")?.included).toBe(true);
     expect(doc.questions.find((q) => q.id === "Q1")?.included).toBe(false);
     const msg = clientMessage(doc);
-    expect(msg).toContain("Should blog be part of this project, or later?");
+    expect(msg).toContain("Do you already have a domain and hosting, or should I set them up?");
     expect(msg).not.toContain("ASAP");
   });
 
@@ -195,7 +201,7 @@ describe("question cap", () => {
   });
 
   it("the brief marks questions left out of the client message", () => {
-    expect(briefToMarkdown(run().doc)).toContain("7. [Low] Should blog be part of this project, or later? [not in client message]");
+    expect(briefToMarkdown(run().doc)).toContain("6. [Medium] Do you already have a domain and hosting, or should I set them up? [not in client message]");
   });
 });
 
