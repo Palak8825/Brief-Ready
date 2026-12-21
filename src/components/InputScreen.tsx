@@ -5,6 +5,7 @@ import Link from "next/link";
 import { btnPrimary, btnQuiet, btnSecondary, monoLabel, Pill, Wordmark, type Tone } from "@/components/ui";
 import { MAX_REQUEST_CHARS, MIN_REQUEST_CHARS } from "@/lib/limits";
 import { formatDay, MAX_BRIEFS } from "@/lib/briefs";
+import { SCREENSHOT_PRIVACY, SCREENSHOT_TYPES } from "@/lib/screenshot-limits";
 
 const STAGES = ["Extracting requirements…", "Checking evidence…", "Reviewing…", "Preparing brief…"];
 /** When each stage starts, in ms. Time-based: the API reports nothing until it is done. */
@@ -80,6 +81,10 @@ export function InputScreen({
   notice,
   capWarning = null,
   savedBriefs = 0,
+  onImportScreenshot,
+  importing = false,
+  importNote = null,
+  importError = null,
 }: {
   text: string;
   onTextChange: (text: string) => void;
@@ -92,6 +97,12 @@ export function InputScreen({
   capWarning?: { title: string; updatedAt: string } | null;
   /** Saved briefs in this browser: "Your briefs (n) →" under the request box when there are any. */
   savedBriefs?: number;
+  /** Screenshot import: reads the chat text into the box; never analyses. */
+  onImportScreenshot?: (file: File) => void;
+  importing?: boolean;
+  /** Shown after an import: check the text before analysing. */
+  importNote?: string | null;
+  importError?: string | null;
 }) {
   const length = text.trim().length;
   const tooShort = length > 0 && length < MIN_REQUEST_CHARS;
@@ -151,6 +162,25 @@ export function InputScreen({
                 {tooShort && ` · at least ${MIN_REQUEST_CHARS} needed`}
               </p>
               <div className="flex flex-wrap gap-3">
+                {onImportScreenshot && (
+                  <label
+                    className={`${btnSecondary} cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-teal ${loading || importing ? "pointer-events-none opacity-50" : ""}`}
+                  >
+                    {importing ? "Reading screenshot…" : "Import from screenshot"}
+                    <input
+                      type="file"
+                      accept={SCREENSHOT_TYPES.join(",")}
+                      className="sr-only"
+                      disabled={loading || importing}
+                      aria-describedby="screenshot-privacy"
+                      onChange={(e) => {
+                        const files = e.currentTarget.files;
+                        if (files && files.length > 0) onImportScreenshot(files[0]);
+                        e.currentTarget.value = "";
+                      }}
+                    />
+                  </label>
+                )}
                 <button type="button" className={btnSecondary} onClick={onExample} disabled={loading}>
                   Try an example
                 </button>
@@ -162,6 +192,16 @@ export function InputScreen({
             <p className="-mt-2 text-sm text-muted sm:text-right">
               See a real client message turned into a brief in about 3 seconds.
             </p>
+            {importNote && (
+              <p role="status" data-import-note className="rounded-lg border border-edit-line bg-added-bg px-4 py-3 text-sm leading-relaxed text-ink">
+                {importNote}
+              </p>
+            )}
+            {importError && (
+              <p role="alert" className="rounded-lg border border-out-line bg-out-card px-4 py-3 text-sm text-out-fg">
+                {importError}
+              </p>
+            )}
             {capWarning && (
               <p role="status" data-cap-warning className="rounded-lg border border-unclear-line bg-unclear-bg px-4 py-3 text-sm leading-relaxed text-unclear-fg">
                 You have {MAX_BRIEFS} saved briefs, the most this browser keeps. Analyzing this request removes the one untouched
@@ -172,6 +212,7 @@ export function InputScreen({
             <p id="request-privacy" className="border-t border-line-soft pt-4 text-sm leading-relaxed text-muted">
               Your text is sent to Google Gemini (free tier) for processing and may be used by Google to improve its
               products. Don’t paste confidential details.
+              {onImportScreenshot && <span id="screenshot-privacy"> {SCREENSHOT_PRIVACY}</span>}
             </p>
           </div>
 

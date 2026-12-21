@@ -220,6 +220,17 @@ describe("example flow", () => {
     }
   });
 
+  it("the request box offers 'Import from screenshot' (PNG/JPG), says the image goes to Gemini and isn't stored, and shows the check-it note", () => {
+    const html = renderToStaticMarkup(createElement(InputScreen, {
+      text: "Priya: Hi", onTextChange: () => {}, onExample: () => {}, onAnalyze: () => {}, loading: false, error: null,
+      onImportScreenshot: () => {}, importNote: "Text read from your screenshot. Check it before analysing.",
+    }));
+    expect(html).toMatch(/<label[^>]*>Import from screenshot<input type="file" accept="image\/png,image\/jpeg"/);
+    const text = textOf(html);
+    expect(text).toContain("Text read from your screenshot. Check it before analysing.");
+    expect(text).toContain("The image is sent to Google Gemini (free tier) to read the text, and is not stored.");
+  });
+
   it("the landing page lists four steps, the fourth: 04 Match their reply", () => {
     const text = textOf(renderToStaticMarkup(createElement(InputScreen, {
       text: "", onTextChange: () => {}, onExample: () => {}, onAnalyze: () => {}, loading: false, error: null,

@@ -17,6 +17,7 @@ import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction
 import { browserStorage } from "@/lib/draft";
 import { capVictim, createBrief, newBriefId, startNewRequest, readStore, SAVE_ERROR, updateBrief, updateStore, type SaveResult } from "@/lib/briefs";
 import { EXAMPLE_REQUEST, isExampleRequest, SAMPLE_REPLY } from "@/lib/example";
+import { importScreenshot } from "@/lib/screenshot-client";
 import { acceptedReplyCount } from "@/lib/export";
 import {
   addMatchResult,
@@ -80,6 +81,10 @@ export default function BriefApp() {
   const [restored, setRestored] = useState(!fromLink && Boolean(initial || store.pendingRequest));
   const [briefCount, setBriefCount] = useState(store.briefs.length);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Screenshot import: fills the box only; the user checks the text and presses Analyze.
+  const [importing, setImporting] = useState(false);
+  const [importNote, setImportNote] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
   const [atCap, setAtCap] = useState(() => capVictim(store));
 
   /** Every write goes through the latest saved list; a failure shows a clear message instead of failing silently. */
@@ -173,6 +178,8 @@ export default function BriefApp() {
     setError(null);
     try {
       const analysis = await requestAnalysis(input);
+      setImportNote(null);
+      setImportError(null);
       // Each analysis is a new saved brief, and the open one.
       const id = newBriefId();
       persist((s) => createBrief(s, { request: input, analysis }, new Date(), id).store);
@@ -192,6 +199,20 @@ export default function BriefApp() {
       analyzing.current = false;
       setLoading(false);
     }
+  }
+
+  async function importFromScreenshot(file: File) {
+    setImporting(true);
+    setImportError(null);
+    setImportNote(null);
+    const outcome = await importScreenshot(file);
+    setImporting(false);
+    if (!outcome.ok) {
+      setImportError(outcome.error);
+      return;
+    }
+    setText(outcome.text);
+    setImportNote(outcome.note);
   }
 
   /** "Try an example" fills the box and runs straight away. */
@@ -228,6 +249,8 @@ export default function BriefApp() {
   /** New request: a new brief. The open one stays on My briefs, so nothing is lost (and nothing to confirm). */
   function startOver() {
     persist(startNewRequest);
+    setImportNote(null);
+    setImportError(null);
     setCurrentId(null);
     setText("");
     setResult(null);
@@ -263,6 +286,10 @@ export default function BriefApp() {
         onTextChange={setText}
         onExample={runExample}
         savedBriefs={briefCount}
+        onImportScreenshot={(file) => void importFromScreenshot(file)}
+        importing={importing}
+        importNote={importNote}
+        importError={importError}
         onAnalyze={() => void analyze()}
         loading={loading}
         error={error}

@@ -110,3 +110,38 @@ export async function callWithRetry(call: ModelCall, prompt: string, budgetMs: n
     return attempt(call, prompt, left);
   }
 }
+
+/**
+ * Like createGeminiCall, with one image sent before the prompt (screenshot
+ * import). The image is sent inline for this call only and never stored.
+ */
+export function createGeminiImageCall(apiKey: string, model: string, image: { data: string; mimeType: string }, spec: CallSpec): ModelCall {
+  const ai = new GoogleGenAI({ apiKey });
+
+  return async (prompt, timeoutMs = GEMINI_TIMEOUT_MS) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, GEMINI_TIMEOUT_MS));
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: [{ role: "user", parts: [{ inlineData: { mimeType: image.mimeType, data: image.data } }, { text: prompt }] }],
+        config: {
+          systemInstruction: spec.systemInstruction,
+          responseMimeType: "application/json",
+          responseSchema: spec.responseSchema,
+          temperature: 0,
+          abortSignal: controller.signal,
+        },
+      });
+      return response.text ?? "";
+    } catch (error) {
+      if (controller.signal.aborted) throw new ModelCallError("timeout");
+      if (error instanceof ApiError) {
+        throw new ModelCallError(error.status === 429 ? "quota" : "upstream", error.status);
+      }
+      throw new ModelCallError("upstream");
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
