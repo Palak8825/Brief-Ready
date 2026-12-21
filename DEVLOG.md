@@ -1,5 +1,20 @@
 # DEVLOG
 
+## 2026-12-21: Per-IP rate limit, CI
+
+**Done**
+- **Rate limit.** `src/lib/rate-limit.ts` keeps an in-memory sliding log per (route, IP). The IP is the first hop of `x-forwarded-for`, else "unknown". Limits, per 10 minutes: analyze 20, match-reply 30, read-screenshot 10. The check is the first thing each route does, before body parsing, the result cache and any Gemini call. Over the limit: 429 `{ error: "rate_limited", retryAfterSec }` with `Retry-After`. Refused requests aren't recorded, so a client that keeps retrying gets back in once the window slides. The map holds at most 5,000 (route, IP) pairs, dropping the least recently seen. Nothing is logged.
+- **Message.** `src/lib/rate-limit-message.ts` (client-safe) turns the 429 into "Too many requests from this network. Try again in N minutes." (minutes rounded up, "1 minute" when singular) in the existing error banners for Analyze, Match client reply and screenshot import. The AI-quota 429 keeps its own wording.
+- **CI.** `.github/workflows/ci.yml` runs on push and PR to main with Node 22: `npm ci`, lint, `tsc --noEmit`, `vitest run` and `next build`. No secrets, no `GEMINI_API_KEY`.
+
+**Decisions / limits**
+- Per server instance, so on serverless it is a soft guard; a shared store (KV) is the Round 3 fix. See README, Known limitations.
+- The precomputed example and sample reply send no request, so they never count (already covered by the zero-fetch tests).
+
+**Checks**
+- 24 new tests: the limiter (under/over the limit, Retry-After, sliding window, refused hits not counted, per-key counts, eviction), `clientIp`, the banner message, and all three routes (429 with no Gemini client created, routes and IPs counted separately, open again after 10 minutes).
+- Not run locally: this machine has no Node.js. CI is the first run.
+
 ## 2026-12-21: Example without Gemini, example header title
 
 **Done**
