@@ -38,16 +38,17 @@ describe("tour offer", () => {
 });
 
 describe("tour steps", () => {
-  it("six steps top down: scores, source, first Confirmed card, legend, questions, reply, with the agreed wording", () => {
+  it("six steps top down: scores, source, first Confirmed card, legend, questions, then 'Next: the Client reply tab'", () => {
     const steps = tourSteps({ isExample: false, confirmedSentenceId: "S2" });
-    expect(steps.map((s) => s.anchor)).toEqual(["scores", "source", "confirmed-card", "legend", "questions", "reply"]);
+    expect(steps.map((s) => s.anchor)).toEqual(["scores", "source", "confirmed-card", "legend", "questions", "tab-reply"]);
+    expect(steps[5].title).toBe("Next: the Client reply tab");
     expect(steps.map((s) => s.description)).toEqual([
       "Addressed = decisions the client mentioned. Settled = decisions clear enough to build.",
       "The client’s message, split into sentences S1, S2… Every item points back to one of them.",
       "Each item quotes the client’s exact words. Click S2 to see where it came from.",
       "Confirmed = said clearly. Unclear = vague or hedged. Missing = needed but never mentioned. Out of scope = ruled out.",
       "Questions drafted for every gap. Tick the ones you want, then press Copy client message.",
-      "When the client answers, paste it here. BriefReady proposes updates; nothing changes until you accept.",
+      "When the client answers, open this tab and paste the reply. BriefReady proposes updates; nothing changes until you accept.",
     ]);
     expect(tourSelector("legend")).toBe('[data-tour="legend"]');
   });
@@ -55,13 +56,13 @@ describe("tour steps", () => {
   it("names the real sentence of the first Confirmed item, and invites the sample reply on the example", () => {
     const steps = tourSteps({ isExample: true, confirmedSentenceId: "S4" });
     expect(steps[2].description).toContain("Click S4 to see where it came from.");
-    expect(steps[5].description).toMatch(/nothing changes until you accept\. Try the sample reply now\.$/);
+    expect(steps[5].description).toMatch(/nothing changes until you accept\. Try the sample reply there\.$/);
   });
 
   it("a step whose anchor is missing is skipped silently (e.g. no Confirmed items)", () => {
-    const onPage = new Set(['[data-tour="source"]', '[data-tour="legend"]', '[data-tour="scores"]', '[data-tour="questions"]', '[data-tour="reply"]']);
+    const onPage = new Set(['[data-tour="source"]', '[data-tour="legend"]', '[data-tour="scores"]', '[data-tour="questions"]', '[data-tour="tab-reply"]']);
     const steps = presentSteps(tourSteps({ isExample: false }), (sel) => onPage.has(sel));
-    expect(steps.map((s) => s.anchor)).toEqual(["scores", "source", "legend", "questions", "reply"]);
+    expect(steps.map((s) => s.anchor)).toEqual(["scores", "source", "legend", "questions", "tab-reply"]);
   });
 });
 
@@ -74,6 +75,22 @@ describe("tab-aware tour", () => {
       ["To be confirmed", "Still open; these become your questions."],
       ["Client message and brief", "Copy or download and send."],
     ]);
+  });
+
+  it("on the Client reply tab: paste box/sample → a proposal's Accept/Reject → what conflict and Confirms cards mean", () => {
+    const steps = tourStepsFor("reply", { isExample: true });
+    expect(steps.map((s) => [s.anchor, s.title])).toEqual([
+      ["reply-box", "Paste the reply"],
+      ["decide", "Accept or reject"],
+      ["reply-updates", "Conflict and Confirms cards"],
+    ]);
+    expect(steps[0].description).toBe("Paste what the client wrote back, then press Match client reply. Or try the sample reply.");
+    expect(steps[2].description).toContain("A conflict card means the reply contradicts something said earlier");
+    expect(steps[2].description).toContain("A Confirms card only agrees with the brief; there is nothing to accept.");
+    // Before any reply only the paste box is on the page: the other two still show, centred.
+    const present = presentSteps(steps, (sel) => sel === '[data-tour="reply-box"]');
+    expect(present.map((s) => s.anchor)).toEqual(["reply-box", "", ""]);
+    expect(present.map((s) => s.title)).toEqual(["Paste the reply", "Accept or reject", "Conflict and Confirms cards"]);
   });
 
   it("on the Review tab: the Review tour", () => {

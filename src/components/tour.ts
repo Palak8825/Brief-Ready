@@ -25,7 +25,8 @@ function stickyBarHeight(): number {
  * then follows the scroll and places the popover.
  */
 function scrollForStep(element: Element | undefined, smooth: boolean): void {
-  if (!element) return;
+  // Floating steps get driver.js's centred placeholder: nothing to scroll to.
+  if (!element || element.id === "driver-dummy-element") return;
   const r = element.getBoundingClientRect();
   const top = tourScrollTop({
     top: r.top,
@@ -57,7 +58,8 @@ function baseConfig(): Config {
 
 function toDriveStep(step: TourStep): DriveStep {
   return {
-    element: tourSelector(step.anchor),
+    // A floating step (anchor "") is a centred popover with no highlight.
+    ...(step.anchor && { element: tourSelector(step.anchor) }),
     popover: {
       title: step.title,
       description: step.description,

@@ -59,6 +59,8 @@ export interface TourStep {
   anchor: string;
   title: string;
   description: string;
+  /** Shown centred, without a highlight, when its element isn't on the page (e.g. before any reply). */
+  floating?: boolean;
 }
 
 export const tourSelector = (anchor: string) => `[data-tour="${anchor}"]`;
@@ -98,11 +100,35 @@ export function tourSteps({ isExample, confirmedSentenceId }: { isExample: boole
       description: "Questions drafted for every gap. Tick the ones you want, then press Copy client message.",
     },
     {
-      anchor: "reply",
-      title: "Client reply",
-      description: `When the client answers, paste it here. BriefReady proposes updates; nothing changes until you accept.${
-        isExample ? " Try the sample reply now." : ""
+      anchor: "tab-reply",
+      title: "Next: the Client reply tab",
+      description: `When the client answers, open this tab and paste the reply. BriefReady proposes updates; nothing changes until you accept.${
+        isExample ? " Try the sample reply there." : ""
       }`,
+    },
+  ];
+}
+
+/** The Client reply tab's three steps. The last two float when no reply has been matched yet. */
+export function replyTourSteps({ isExample }: { isExample: boolean }): TourStep[] {
+  return [
+    {
+      anchor: "reply-box",
+      title: "Paste the reply",
+      description: `Paste what the client wrote back, then press Match client reply.${isExample ? " Or try the sample reply." : ""}`,
+    },
+    {
+      anchor: "decide",
+      title: "Accept or reject",
+      description: "Each proposed update quotes the reply. Accept puts it in the brief; Reject leaves the brief as it is.",
+      floating: true,
+    },
+    {
+      anchor: "reply-updates",
+      title: "Conflict and Confirms cards",
+      description:
+        "A conflict card means the reply contradicts something said earlier: choose which one the brief keeps. A Confirms card only agrees with the brief; there is nothing to accept.",
+      floating: true,
     },
   ];
 }
@@ -128,17 +154,22 @@ export function briefTourSteps(): TourStep[] {
   ];
 }
 
-/** "How it works" is tab-aware: the Brief tour on the Brief tab, the Review tour on Review. */
+/** "How it works" runs the tour for the current tab. */
 export function tourStepsFor(
-  view: "review" | "brief",
+  view: "review" | "reply" | "brief",
   review: { isExample: boolean; confirmedSentenceId?: string },
 ): TourStep[] {
-  return view === "brief" ? briefTourSteps() : tourSteps(review);
+  if (view === "brief") return briefTourSteps();
+  if (view === "reply") return replyTourSteps(review);
+  return tourSteps(review);
 }
 
-/** Steps whose anchor isn't on the page (e.g. no Confirmed items) are skipped silently. */
+/**
+ * Steps whose anchor isn't on the page (e.g. no Confirmed items) are skipped
+ * silently, unless they float; a floating step loses its anchor instead.
+ */
 export function presentSteps(steps: readonly TourStep[], has: (selector: string) => boolean): TourStep[] {
-  return steps.filter((s) => has(tourSelector(s.anchor)));
+  return steps.flatMap((s) => (has(tourSelector(s.anchor)) ? [s] : s.floating ? [{ ...s, anchor: "" }] : []));
 }
 
 /** Space between the sticky step bar and a highlighted element's top edge. */

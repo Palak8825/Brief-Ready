@@ -5,10 +5,13 @@
 
 export type Step = 1 | 2 | 3 | 4;
 
+/** The three tabs, matching the step bar: Review (steps 1–2), Client reply (3), Brief (4). */
+export type View = "review" | "reply" | "brief";
+
 export const STEPS: { step: Step; label: string; hint: string }[] = [
   { step: 1, label: "Review what the client said", hint: "Check each item against the client’s words: click S1, S2… to see them." },
   { step: 2, label: "Send questions", hint: "Tick the questions you want, then copy the message." },
-  { step: 3, label: "Paste their reply", hint: "Paste the client’s answer below, then accept or reject each proposed update." },
+  { step: 3, label: "Paste their reply", hint: "On the Client reply tab, paste the client’s answer, then accept or reject each proposed update." },
   { step: 4, label: "Copy the final brief", hint: "Open the Brief tab to copy the final brief, or keep editing." },
 ];
 
@@ -37,7 +40,10 @@ export function activeStep(p: Progress): Step {
   return 1;
 }
 
-/** The id of the section each step scrolls to. Step 4 switches to the Brief tab instead. */
+/** The tab each step opens. */
+export const STEP_VIEW: Record<Step, View> = { 1: "review", 2: "review", 3: "reply", 4: "brief" };
+
+/** The section a step scrolls to once its tab is open. The Brief tab opens at its top. */
 export const STEP_TARGET: Record<Exclude<Step, 4>, string> = {
   1: "client-said",
   2: "client-questions",
@@ -46,15 +52,16 @@ export const STEP_TARGET: Record<Exclude<Step, 4>, string> = {
 
 export interface StepDeps {
   getElement: (id: string) => { scrollIntoView: (options: ScrollIntoViewOptions) => void } | null;
-  openBrief: () => void;
+  openView: (view: View) => void;
+  /** Runs the scroll once the opened tab has rendered (the next frame in the browser). */
+  afterRender: (fn: () => void) => void;
   reducedMotion: boolean;
 }
 
-/** Click on a step: scroll to its section (smoothly unless reduced motion), or open the Brief tab. */
+/** Click on a step: open its tab, then scroll to its section (smoothly unless reduced motion). */
 export function goToStep(step: Step, deps: StepDeps): void {
-  if (step === 4) {
-    deps.openBrief();
-    return;
-  }
-  deps.getElement(STEP_TARGET[step])?.scrollIntoView({ behavior: deps.reducedMotion ? "auto" : "smooth", block: "start" });
+  deps.openView(STEP_VIEW[step]);
+  if (step === 4) return;
+  const id = STEP_TARGET[step];
+  deps.afterRender(() => deps.getElement(id)?.scrollIntoView({ behavior: deps.reducedMotion ? "auto" : "smooth", block: "start" }));
 }

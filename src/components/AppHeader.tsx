@@ -3,18 +3,24 @@
 import { useState } from "react";
 import { Wordmark } from "@/components/ui";
 import type { BriefDoc } from "@/lib/brief-doc";
+import type { View } from "@/lib/steps";
 
-export type View = "review" | "brief";
+export type { View };
 
 /** The project's name: the first project overview line, as the user may have edited it. */
 export function projectName(doc: BriefDoc): string {
   return doc.lines.find((l) => l.section === "overview" && !l.hidden)?.text ?? "Untitled project";
 }
 
+/** The three tabs, in step-bar order. */
 const TABS: [View, string][] = [
   ["review", "Review"],
+  ["reply", "Client reply"],
   ["brief", "Brief"],
 ];
+
+/** "Client reply · 2" while updates wait for a decision. */
+export const tabLabel = (view: View, label: string, pending: number) => (view === "reply" && pending > 0 ? `${label} · ${pending}` : label);
 
 /** Dark top bar: wordmark, project, Review | Brief, and New request (confirmed when there are edits). */
 export function AppHeader({
@@ -24,6 +30,7 @@ export function AppHeader({
   hasEdits,
   onNewRequest,
   onHowItWorks,
+  pendingReplies = 0,
 }: {
   project: string;
   view: View;
@@ -32,6 +39,8 @@ export function AppHeader({
   onNewRequest: () => void;
   /** Replays the guided tour. */
   onHowItWorks?: () => void;
+  /** Proposed updates waiting for a decision: the Client reply tab's badge. */
+  pendingReplies?: number;
 }) {
   const [confirming, setConfirming] = useState(false);
 
@@ -46,12 +55,13 @@ export function AppHeader({
               key={id}
               type="button"
               aria-pressed={view === id}
-              className={`min-h-11 flex-1 rounded-md px-[18px] font-medium sm:flex-none ${
+              data-tour={id === "reply" ? "tab-reply" : undefined}
+              className={`min-h-11 flex-1 rounded-md px-2 text-[15px] font-medium whitespace-nowrap sm:flex-none sm:px-[18px] sm:text-base ${
                 view === id ? "bg-paper font-semibold text-ink" : "text-header-text hover:text-paper"
               }`}
               onClick={() => onView(id)}
             >
-              {label}
+              {tabLabel(id, label, pendingReplies)}
             </button>
           ))}
         </nav>

@@ -2,16 +2,13 @@
 
 import { useState, type ReactNode } from "react";
 import { CopyButton } from "@/components/CopyButton";
-import { ReplyMatcher } from "@/components/ReplyMatcher";
-import { StepBar } from "@/components/StepBar";
 import { SourceButton, SourcePanel, SourceProvider, useIsTarget } from "@/components/SourceHighlight";
 import { AddForm, btnMuted, EditableText, EditTag, InfoTip, monoLabel, Pill, type Tone } from "@/components/ui";
 import { clientMessage, type BriefDoc, type DocQuestion, type EditAction } from "@/lib/brief-doc";
 import type { ChecklistRow } from "@/lib/checklist";
 import { decisionName, formatIsoDate, fulfilmentLabel, REVIEW_STATUS_NAMES, reasonLabel, reasonLabels } from "@/lib/copy";
 import { wavySpans } from "@/lib/highlight";
-import type { ReplyAction, ReplyState } from "@/lib/reply";
-import type { Step } from "@/lib/steps";
+import type { Sentence } from "@/lib/sentences";
 import type { BriefItem } from "@/lib/status";
 import type { AnalyzeResponse } from "@/lib/types";
 
@@ -538,40 +535,21 @@ function Score({ value, caption, tip, tone }: { value: string; caption: string; 
   );
 }
 
-export interface ReplyProps {
-  replies: ReplyState;
-  /** "Match client reply" was pressed on the Brief tab: focus the reply box. */
-  replyOpen: boolean;
-  onReplyOpenChange: (open: boolean) => void;
-  onMatchReply: (reply: string) => Promise<void>;
-  onReplyAction: (action: ReplyAction) => void;
-  /** Switches to the Brief tab. */
-  onOpenBrief?: () => void;
-  /** Set only while the request is exactly the example: offered as "Try a sample reply". */
-  sampleReply?: string;
-}
-
-/** The step bar's state and what a click on a step does. */
-export interface ProgressProps {
-  active: Step;
-  onStep: (step: Step) => void;
-  onMessageCopied: () => void;
-}
-
+/** The Review tab (steps 1–2). The client reply has its own tab (ReplyScreen). */
 export function ReviewScreen({
   result,
   doc,
   dispatch,
-  reply,
-  progress,
+  replySentences = [],
+  onMessageCopied,
 }: {
   result: AnalyzeResponse;
   doc: BriefDoc;
   dispatch: Dispatch;
-  /** The "What happens next" bar; left out in tests of the plain screen. */
-  progress?: ProgressProps;
-  /** Client-reply matching; left out where it isn't offered (e.g. tests of the plain screen). */
-  reply?: ReplyProps;
+  /** Reply sentences (R…), so accepted reply evidence in the trace can show its words. */
+  replySentences?: readonly Sentence[];
+  /** The client message was copied (step 2 done). */
+  onMessageCopied?: () => void;
 }) {
   const count = (status: BriefItem["status"]) => result.items.filter((i) => i.status === status).length;
   const missing = result.checklist.filter((r) => r.state === "Missing").length;
@@ -582,7 +560,6 @@ export function ReviewScreen({
   return (
     <SourceProvider>
       <div className="flex flex-col gap-8">
-        {progress && <StepBar active={progress.active} onStep={progress.onStep} />}
         <section aria-label="Summary" className="flex flex-col gap-4 border-b border-line pb-6">
           <div className="flex flex-wrap items-center gap-x-10 gap-y-4">
             <div data-tour="scores" className="flex flex-wrap items-center gap-x-10 gap-y-4">
@@ -620,25 +597,11 @@ export function ReviewScreen({
 
         <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)_minmax(0,1.1fr)] xl:gap-7">
           <div className="min-w-0 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:self-start xl:overflow-auto">
-            <SourcePanel sentences={result.sentences} wavy={wavy} replySentences={reply?.replies.sentences ?? []} />
+            <SourcePanel sentences={result.sentences} wavy={wavy} replySentences={replySentences} />
           </div>
           <Trace result={result} />
-          <Questions doc={doc} result={result} dispatch={dispatch} onMessageCopied={progress?.onMessageCopied} />
+          <Questions doc={doc} result={result} dispatch={dispatch} onMessageCopied={onMessageCopied} />
         </div>
-
-        {/* Full width below the three columns: step 3 of the bar scrolls here. */}
-        {reply && (
-          <ReplyMatcher
-            effective={result}
-            replies={reply.replies}
-            focusRequested={reply.replyOpen}
-            onFocusHandled={() => reply.onReplyOpenChange(false)}
-            onMatch={reply.onMatchReply}
-            onAction={reply.onReplyAction}
-            onOpenBrief={reply.onOpenBrief}
-            sampleReply={reply.sampleReply}
-          />
-        )}
 
         {/* Technical detail, last on the page: small and muted. */}
         <footer className="pt-2 font-mono text-[11px] text-muted">

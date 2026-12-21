@@ -275,7 +275,7 @@ function ProposalCard({
           <span className="text-sm text-muted">An ambiguous answer can’t settle anything. Ask again.</span>
         </div>
       ) : (
-        <div className="flex flex-wrap gap-2">
+        <div data-tour="decide" className="flex flex-wrap gap-2">
           <button type="button" className={`${btnPrimary} min-h-11`} aria-label={ask("Accept")} data-tour="accept" onClick={() => onAction({ type: "accept", id: p.id })}>
             Accept
           </button>
@@ -365,7 +365,6 @@ export function ReplyMatcher({
   return (
     <section
       id="client-reply"
-      data-tour="reply"
       aria-labelledby="reply-heading"
       className="flex scroll-mt-4 flex-col gap-4 rounded-xl border border-line bg-white p-5 md:scroll-mt-32"
     >
@@ -389,7 +388,7 @@ export function ReplyMatcher({
         </div>
       </div>
 
-      <div className="flex flex-col gap-3">
+      <div data-tour="reply-box" className="flex flex-col gap-3">
         <label htmlFor="reply" className="sr-only">
           The client’s reply
         </label>
@@ -449,7 +448,7 @@ export function ReplyMatcher({
       </div>
 
       {last && (
-        <div className="flex flex-col gap-4 border-t border-line-soft pt-4">
+        <div data-tour="reply-updates" className="flex flex-col gap-4 border-t border-line-soft pt-4">
           <h3 className="font-display text-base font-bold text-ink">
             Proposed updates from reply {last.round}
             <span className="font-sans text-sm font-normal text-muted"> · review each one</span>
@@ -530,7 +529,7 @@ export function ReplyMatcher({
           <span>All updates reviewed.</span>
           {onOpenBrief && (
             <button type="button" className={`${btnPrimary} min-h-11`} onClick={onOpenBrief}>
-              Open the Brief tab to copy the final brief <span aria-hidden>→</span>
+              Open the Brief tab <span aria-hidden>→</span>
             </button>
           )}
         </p>

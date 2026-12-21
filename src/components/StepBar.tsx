@@ -13,7 +13,7 @@ export function StepBar({ active, onStep }: { active: Step; onStep: (step: Step)
     <nav
       aria-label="What happens next"
       data-tour="steps"
-      className="z-10 -mx-[3%] border-b border-line bg-paper/95 px-[3%] py-3 backdrop-blur-sm md:sticky md:top-0"
+      className="z-10 -mx-[3%] border-b border-line bg-paper/95 px-[3%] py-3 backdrop-blur-sm md:sticky md:top-0 print:hidden"
     >
       <p className={`${monoLabel} text-muted`}>What happens next</p>
       <ol className="mt-1 flex flex-wrap items-center gap-x-1 gap-y-1">

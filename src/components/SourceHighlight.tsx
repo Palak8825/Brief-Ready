@@ -35,6 +35,11 @@ export function useIsTarget(...ids: string[]): boolean {
   return !!active && ids.some((id) => active.targets.includes(id));
 }
 
+/** True while any source chip or question is highlighted. */
+export function useHasHighlight(): boolean {
+  return useHighlight().active !== null;
+}
+
 export function SourceProvider({ children }: { children: ReactNode }) {
   const [active, setActive] = useState<Highlight | null>(null);
 
@@ -99,11 +104,14 @@ export function SourcePanel({
   sentences,
   wavy,
   replySentences = [],
+  compact = false,
 }: {
   sentences: readonly Sentence[];
   wavy: readonly Span[];
   /** Client replies (R…), in their own offset range after the request. */
   replySentences?: readonly Sentence[];
+  /** The Client reply tab's side panel: smaller, no number, not a Review tour anchor. */
+  compact?: boolean;
 }) {
   const { active } = useHighlight();
   const firstMark = useRef<HTMLElement | null>(null);
@@ -125,7 +133,7 @@ export function SourcePanel({
         return (
           <li
             key={s.id}
-            className={`flex gap-3 rounded-lg px-3 py-3.5 text-[16px] leading-relaxed break-words ${hit ? "bg-source-active" : ""}`}
+            className={`flex gap-3 rounded-lg px-3 leading-relaxed break-words ${compact ? "py-2 text-[15px]" : "py-3.5 text-[16px]"} ${hit ? "bg-source-active" : ""}`}
           >
             <span className={`shrink-0 font-mono text-[13px] leading-7 ${hit ? "font-medium text-teal" : "text-muted"}`}>
               {s.id}
@@ -155,9 +163,9 @@ export function SourcePanel({
   );
 
   return (
-    <section data-source-panel data-tour="source" aria-labelledby="source-heading" className="flex min-w-0 flex-col gap-3">
+    <section data-source-panel data-tour={compact ? undefined : "source"} aria-labelledby="source-heading" className="flex min-w-0 flex-col gap-3">
       <h2 id="source-heading" className={`${monoLabel} text-muted`}>
-        01 / Source
+        {compact ? "Source · request and replies" : "01 / Source"}
       </h2>
       <div className="rounded-xl border border-line bg-white p-2">
         <p aria-live="polite" className="px-3 pt-2 text-sm text-muted empty:hidden">
@@ -174,7 +182,7 @@ export function SourcePanel({
         )}
       </div>
       <p className="text-sm leading-relaxed text-muted">
-        Click any item to see the exact words it came from. Wavy lines mark vague or tentative wording.
+        {compact ? "Click a source (S2, R1…) on a card to see its words here." : "Click any item to see the exact words it came from. Wavy lines mark vague or tentative wording."}
       </p>
     </section>
   );

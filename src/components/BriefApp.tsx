@@ -7,7 +7,9 @@ import { BriefScreen } from "@/components/BriefScreen";
 import { InputScreen } from "@/components/InputScreen";
 import { showHint, startTour } from "@/components/tour";
 import { TourOffer } from "@/components/TourOffer";
+import { ReplyScreen } from "@/components/ReplyScreen";
 import { ReviewScreen } from "@/components/ReviewScreen";
+import { StepBar } from "@/components/StepBar";
 import { activeStep, goToStep, type Step } from "@/lib/steps";
 import { HINT_TEXT, recordTourChoice, shouldOfferTour, takeHint, tourSelector, tourStepsFor, type Hint } from "@/lib/tour";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction } from "@/lib/brief-doc";
@@ -108,7 +110,7 @@ export default function BriefApp() {
 
   // After the first reply match: point at the first Accept button.
   useEffect(() => {
-    if (replies.texts.length > 0 && view === "review") hintOnce("accept");
+    if (replies.texts.length > 0 && view === "reply") hintOnce("accept");
   }, [replies.texts.length, view]);
 
   // The first time the Brief tab opens.
@@ -222,24 +224,36 @@ export default function BriefApp() {
     pending: replies.proposals.filter((p) => p.state === "pending").length,
     briefOpened,
   });
+  const pending = replies.proposals.filter((p) => p.state === "pending").length;
+  // Step bar: open the step's tab, then scroll to its section once that tab has rendered.
   const onStep = (target: Step) =>
     goToStep(target, {
       getElement: (id) => document.getElementById(id),
-      openBrief: () => showView("brief"),
+      openView: showView,
+      afterRender: (fn) => requestAnimationFrame(() => requestAnimationFrame(fn)),
       reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     });
 
   return (
     <div className="flex flex-1 flex-col">
-      <AppHeader project={projectName(doc)} view={view} onView={showView} hasEdits={hasEdits} onNewRequest={startOver} onHowItWorks={requestTour} />
+      <AppHeader project={projectName(doc)} view={view} onView={showView} hasEdits={hasEdits} onNewRequest={startOver} onHowItWorks={requestTour} pendingReplies={pending} />
       <div className="mx-auto flex w-full max-w-[1360px] flex-col px-[3%] pb-16 break-words">
         {restoredNotice}
-        <div className="pt-6">
-          {view === "review" ? (
+        <div className="flex flex-col gap-8 pt-6">
+          {/* The step bar leads every tab; each step opens its own tab. */}
+          <StepBar active={step} onStep={onStep} />
+          {view === "review" && (
             <ReviewScreen
               result={effective}
               doc={doc}
               dispatch={dispatch}
+              replySentences={replies.sentences}
+              onMessageCopied={() => setMessageCopied(true)}
+            />
+          )}
+          {view === "reply" && (
+            <ReplyScreen
+              result={effective}
               reply={{
                 replies,
                 replyOpen,
@@ -249,17 +263,17 @@ export default function BriefApp() {
                 onOpenBrief: () => showView("brief"),
                 sampleReply: isExampleRequest(text) ? SAMPLE_REPLY : undefined,
               }}
-              progress={{ active: step, onStep, onMessageCopied: () => setMessageCopied(true) }}
             />
-          ) : (
+          )}
+          {view === "brief" && (
             <BriefScreen
               result={effective}
               doc={doc}
               dispatch={dispatch}
-              pendingReplies={replies.proposals.filter((p) => p.state === "pending").length}
+              pendingReplies={pending}
               acceptedReplies={acceptedReplyCount(replies)}
               onMatchReply={() => {
-                setView("review");
+                setView("reply");
                 setReplyOpen(true);
               }}
               onMessageCopied={() => setMessageCopied(true)}

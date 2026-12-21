@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { BriefScreen, copyText } from "@/components/BriefScreen";
 import { CONFIRMED_MEANS, ReviewScreen, scoreTip } from "@/components/ReviewScreen";
+import { ReplyScreen, type ReplyProps } from "@/components/ReplyScreen";
 import { StepBar } from "@/components/StepBar";
 import { InputScreen } from "@/components/InputScreen";
 import { AppHeader } from "@/components/AppHeader";
@@ -17,6 +18,7 @@ import { addMatchResult, applyReplyAction, EMPTY_REPLIES, matchContext, withRepl
 import { matchReply } from "@/lib/reply-match";
 import { DECISIONS, type Candidate } from "@/lib/schema";
 import { splitSentences } from "@/lib/sentences";
+import { STEP_VIEW } from "@/lib/steps";
 import type { AnalyzeResponse } from "@/lib/types";
 
 /** Render smoke tests: the screens render real analyses and show no internal codes. */
@@ -72,6 +74,14 @@ const INTERNAL = [
 
 /** No element whose whole text is a decision id, such as a card title "payment". */
 const BARE_ID = new RegExp(`>\\s*(?:${DECISIONS.join("|")})\\s*<`);
+
+/** The Review tab, then the Client reply tab when reply props are given: the page across both tabs. */
+function renderBoth({ reply, ...props }: Parameters<typeof ReviewScreen>[0] & { reply?: ReplyProps }) {
+  return (
+    renderToStaticMarkup(createElement(ReviewScreen, { ...props, replySentences: reply?.replies.sentences ?? [] })) +
+    (reply ? renderToStaticMarkup(createElement(ReplyScreen, { result: props.result, reply })) : "")
+  );
+}
 
 function renderReview(edits: BriefEdits = EMPTY_EDITS, reviewStatus?: AnalyzeResponse["meta"]["reviewStatus"]) {
   const result = analysis(reviewStatus);
@@ -134,15 +144,11 @@ describe("review screen", () => {
     expect(text).toContain("Model: test-model · 3000 ms · cached · AI review: done (800 ms)");
   });
 
-  it("the model/timing line is the page's footer: small, muted, after the client reply, said once", () => {
+  it("the model/timing line is the Review tab's footer: small, muted, last, said once", () => {
     const result = analysis();
-    const html = renderToStaticMarkup(createElement(ReviewScreen, {
-      result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {},
-      reply: { replies: EMPTY_REPLIES, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
-    }));
+    const html = renderToStaticMarkup(createElement(ReviewScreen, { result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {} }));
     expect(html).toMatch(/<footer class="[^"]*text-\[11px\] text-muted">Model: test-model/);
     expect(html.match(/Model: /g)).toHaveLength(1);
-    expect(html.indexOf("<footer")).toBeGreaterThan(html.indexOf('id="client-reply"'));
     expect(html.slice(html.indexOf("</footer>")).replace(/<\/(div|section)>/g, "")).toBe("</footer>");
   });
 
@@ -172,10 +178,10 @@ describe("review screen", () => {
 describe("example flow", () => {
   const reviewWith = (sampleReply?: string) => {
     const result = analysis();
-    return renderToStaticMarkup(createElement(ReviewScreen, {
+    return renderBoth({
       result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {},
       reply: { replies: EMPTY_REPLIES, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {}, sampleReply },
-    }));
+    });
   };
 
   it("the landing page keeps Try an example, with the one-line promise under it", () => {
@@ -223,13 +229,11 @@ describe("guided tour", () => {
     expect(header()).not.toContain("How it works");
   });
 
-  it("every step's anchor is on the Review screen (the whole first Confirmed card, its quote inside)", async () => {
+  it("every Review step's anchor is on the Review screen (the whole first Confirmed card); the last is the Client reply tab", async () => {
     const result = analysis();
-    const html = renderToStaticMarkup(createElement(ReviewScreen, {
-      result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {},
-      reply: { replies: EMPTY_REPLIES, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
-    }));
-    for (const anchor of ["source", "confirmed-card", "legend", "scores", "questions", "reply"]) {
+    const html = renderToStaticMarkup(createElement(ReviewScreen, { result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {} }));
+    expect(renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "review", onView: () => {}, hasEdits: false, onNewRequest: () => {} }))).toContain('data-tour="tab-reply"');
+    for (const anchor of ["source", "confirmed-card", "legend", "scores", "questions"]) {
       expect(html.match(new RegExp(`data-tour="${anchor}"`, "g")), anchor).toHaveLength(1);
     }
     // The highlighted card holds the label, the quote and its S2 chip.
@@ -286,7 +290,7 @@ describe("step bar", () => {
   it.each([
     [1, ["active", "next", "next", "next"], "Check each item against the client’s words: click S1, S2… to see them."],
     [2, ["done", "active", "next", "next"], "Tick the questions you want, then copy the message."],
-    [3, ["done", "done", "active", "next"], "Paste the client’s answer below, then accept or reject each proposed update."],
+    [3, ["done", "done", "active", "next"], "On the Client reply tab, paste the client’s answer, then accept or reject each proposed update."],
     [4, ["done", "done", "done", "active"], "Open the Brief tab to copy the final brief, or keep editing."],
   ] as const)("step %i active: earlier steps done, its hint shown", (active, states, hint) => {
     const html = bar(active);
@@ -308,33 +312,55 @@ describe("step bar", () => {
     expect(textOf(html)).toContain("✓"); // step 1 done
   });
 
-  it("sits at the top of the Review screen when progress is given, sticky from md up", () => {
-    const result = analysis();
-    const html = renderToStaticMarkup(createElement(ReviewScreen, {
-      result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {},
-      progress: { active: 1, onStep: () => {}, onMessageCopied: () => {} },
-    }));
-    expect(html.indexOf('aria-label="What happens next"')).toBeLessThan(html.indexOf('aria-label="Summary"'));
-    expect(html).toMatch(/aria-label="What happens next"[^>]*class="[^"]*md:sticky md:top-0/);
-    for (const id of ["client-said", "client-questions"]) expect(html).toContain(`id="${id}"`);
+  it("leads every tab from the app shell, sticky from md up, never printed; the Review tab no longer holds it", () => {
+    expect(bar(1)).toMatch(/aria-label="What happens next"[^>]*class="[^"]*md:sticky md:top-0[^"]*print:hidden/);
     expect(renderReview()).not.toContain("What happens next");
   });
 
-  it("review order: step bar → summary → 01 source / 02 sorted / 03 questions → client reply, full width below", () => {
+  it("steps open tabs: 1–2 Review, 3 Client reply, 4 Brief", () => {
+    expect(STEP_VIEW).toEqual({ 1: "review", 2: "review", 3: "reply", 4: "brief" });
+  });
+});
+
+describe("three tabs", () => {
+  const header = (view: "review" | "reply" | "brief", pendingReplies?: number) =>
+    renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view, onView: () => {}, hasEdits: false, onNewRequest: () => {}, pendingReplies }));
+
+  it("Review · Client reply · Brief, with the pending count on Client reply", () => {
+    expect(textOf(header("review"))).toMatch(/Review Client reply Brief/);
+    expect(textOf(header("reply", 2))).toMatch(/Review Client reply · 2 Brief/);
+    expect(header("reply", 2)).toMatch(/aria-pressed="true" data-tour="tab-reply"/);
+  });
+
+  it("the Review tab is steps 1–2 only: summary, source, sorted list, questions; no reply box", () => {
+    const html = renderReview();
+    for (const s of ["02 / What the client said, sorted", "03 / Client questions"]) expect(html).toContain(s);
+    expect(html).not.toContain("Paste the client’s reply here");
+  });
+
+  it("the Client reply tab: paste box and sample on top, proposals below, a compact Source panel beside them (toggle on phones)", async () => {
     const result = analysis();
-    const html = renderToStaticMarkup(createElement(ReviewScreen, {
-      result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {},
-      progress: { active: 1, onStep: () => {}, onMessageCopied: () => {} },
-      reply: { replies: EMPTY_REPLIES, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
-    }));
+    const reply = (replies: ReplyState): ReplyProps => ({ replies, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {}, sampleReply: SAMPLE_REPLY });
+    const empty = renderToStaticMarkup(createElement(ReplyScreen, { result, reply: reply(EMPTY_REPLIES) }));
+    expect(empty.indexOf('data-tour="reply-box"')).toBeLessThan(empty.indexOf("Try a sample reply"));
+    expect(empty).toMatch(/class="grid grid-cols-1 gap-6 lg:grid-cols-/);
+    expect(empty).toMatch(/<button[^>]*class="[^"]*lg:hidden"[^>]*aria-expanded="false"[^>]*>Show the client’s words \(S and R\)<\/button>/);
+    expect(empty).toMatch(/id="reply-source" class="hidden lg:block"/);
+    expect(textOf(empty)).toContain("Source · request and replies");
+    expect(empty).not.toContain('data-tour="source"');
+
+    const call = async () => JSON.stringify({ matches: [{ questionId: result.questions.find((q) => q.decision === "launch_date")!.id, sentenceId: "R1", quote: "15 January works for us", answer: "15 January", label: "Launch on 15 January", modality: "required", status: "clear", contradicts: false, vagueTerms: [] }] });
+    const matched = await matchReply("15 January works for us.", matchContext(result, () => undefined), call, "m", 1, new Date(2026, 11, 20));
+    const state = addMatchResult(EMPTY_REPLIES, result, "15 January works for us.", matched);
+    const html = renderToStaticMarkup(createElement(ReplyScreen, { result: withReplies(result, state), reply: reply(state) }));
     const at = (s: string) => html.indexOf(s);
-    const order = ['aria-label="What happens next"', 'aria-label="Summary"', 'data-tour="source"', 'id="client-said"', 'id="client-questions"', 'id="client-reply"'];
-    for (const s of order) expect(at(s), s).toBeGreaterThan(-1);
-    expect(order.map(at)).toEqual([...order.map(at)].sort((a, b) => a - b));
-    // Not inside the three-column grid: the grid closes before the reply section opens.
-    const grid = html.slice(at("xl:grid-cols-"), at('id="client-reply"'));
-    const depth = (grid.match(/<div/g) ?? []).length - (grid.match(/<\/div>/g) ?? []).length;
-    expect(depth).toBeLessThan(0);
+    expect(at('id="reply"')).toBeLessThan(at("Proposed updates from reply 1"));
+    expect(at("Proposed updates from reply 1")).toBeLessThan(at('id="reply-source"'));
+    // R sentences are in the side panel, ready to highlight.
+    expect(textOf(html.slice(at('id="reply-source"')))).toMatch(/Client reply R1 15 January works for us\./);
+    // The Client reply tour's anchors: the proposals area and a card's Accept/Reject.
+    expect(html).toMatch(/data-tour="reply-updates"/);
+    expect(html).toMatch(/<div data-tour="decide"[^>]*><button[^>]*aria-label="Accept: [^"]*"[^>]*>Accept<\/button><button[^>]*>Reject<\/button>/);
   });
 });
 
@@ -478,7 +504,7 @@ describe("client reply (2E)", () => {
     const effective = withReplies(a, state);
     const doc = buildBriefDoc(effective, EMPTY_EDITS);
     const reply = { replies: state, replyOpen: open, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} };
-    return textOf(renderToStaticMarkup(createElement(ReviewScreen, { result: effective, doc, dispatch: () => {}, reply })));
+    return textOf(renderBoth({ result: effective, doc, dispatch: () => {}, reply }));
   }
 
   it("'Not answered in this reply' lists only open client questions: no 'D:' or 'NEW' anywhere", async () => {
@@ -515,12 +541,10 @@ describe("client reply (2E)", () => {
   });
 
   it("shows the reply box straight away: 3 rows, placeholder, then a disabled Match client reply button", () => {
-    const html = renderToStaticMarkup(
-      createElement(ReviewScreen, {
+    const html = renderBoth({
         result: bakery(), doc: buildBriefDoc(bakery(), EMPTY_EDITS), dispatch: () => {},
         reply: { replies: EMPTY_REPLIES, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
-      }),
-    );
+      });
     const box = html.match(/<textarea[^>]*>/)?.[0] ?? "";
     expect(box).toContain('id="reply"');
     expect(box).toContain('rows="3"');
@@ -537,10 +561,10 @@ describe("client reply (2E)", () => {
   it("keeps the reply box after a reply was matched, above the proposed updates", async () => {
     const { a, state } = await matched("15 January works for us.", [{ questionId: "launch_date", sentenceId: "R1", quote: "15 January works for us", label: "Launch on 15 January" }]);
     const effective = withReplies(a, state);
-    const html = renderToStaticMarkup(createElement(ReviewScreen, {
+    const html = renderBoth({
       result: effective, doc: buildBriefDoc(effective, EMPTY_EDITS), dispatch: () => {},
       reply: { replies: state, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
-    }));
+    });
     expect(html).toContain('id="reply"');
     expect(html.indexOf('id="reply"')).toBeLessThan(html.indexOf("Proposed updates from reply 1"));
   });
@@ -551,10 +575,10 @@ describe("client reply (2E)", () => {
       { questionId: "order_handling", sentenceId: "R2", quote: "Orders come by email to Anna" },
     ]);
     const effective = withReplies(a, state);
-    const html = renderToStaticMarkup(createElement(ReviewScreen, {
+    const html = renderBoth({
       result: effective, doc: buildBriefDoc(effective, EMPTY_EDITS), dispatch: () => {},
       reply: { replies: state, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
-    }));
+    });
     expect(html.match(/data-tour="accept"/g)?.length).toBeGreaterThanOrEqual(1);
     expect(html).toMatch(/aria-label="Accept: [^"]*" data-tour="accept"/);
   });
@@ -581,10 +605,10 @@ describe("client reply (2E)", () => {
       { questionId: "launch_date", sentenceId: "R1", quote: "Launch on 15 January" },
       { questionId: "launch_date", sentenceId: "R2", quote: "launch on 20 January" },
     ]);
-    const html = renderToStaticMarkup(createElement(ReviewScreen, {
+    const html = renderBoth({
       result: withReplies(a, state), doc: buildBriefDoc(withReplies(a, state), EMPTY_EDITS), dispatch: () => {},
       reply: { replies: state, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
-    }));
+    });
     const text = textOf(html);
     expect(text).toContain("The reply says two different things here. Choose which answer the brief should use.");
     expect(html).toContain('aria-label="Use R1: Launch on 15 January"');
@@ -635,10 +659,10 @@ describe("client reply (2E)", () => {
     // A real space in the markup, not only a margin: copied text reads "Agrees with “…”".
     const replies = addMatchResult(EMPTY_REPLIES, a, "Yes, cash at the counter is right.", result);
     const effective = withReplies(a, replies);
-    const html = renderToStaticMarkup(createElement(ReviewScreen, {
+    const html = renderBoth({
       result: effective, doc: buildBriefDoc(effective, EMPTY_EDITS), dispatch: () => {},
       reply: { replies, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
-    }));
+    });
     expect(html).toContain("Agrees with</span> “we&#x27;ll take cash at the counter”");
   });
 
@@ -671,10 +695,10 @@ describe("client reply (2E)", () => {
     const { a, state } = await matched("15 January works for us.", [{ questionId: "launch_date", sentenceId: "R1", quote: "15 January works for us" }]);
     const rejected = applyReplyAction(state, a, { type: "reject", id: "P1" });
     const effective = withReplies(a, rejected);
-    const html = renderToStaticMarkup(createElement(ReviewScreen, {
+    const html = renderBoth({
       result: effective, doc: buildBriefDoc(effective, EMPTY_EDITS), dispatch: () => {},
       reply: { replies: rejected, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
-    }));
+    });
     const row = html.match(/<li data-resolved-row="true" class="([^"]+)">(.*?)<\/li>/);
     expect(row).not.toBeNull();
     const classes = row![1].split(" ");
@@ -691,10 +715,10 @@ describe("client reply (2E)", () => {
     ]);
     const handled = applyReplyAction(state, a, { type: "reject", id: "P1" });
     const effective = withReplies(a, handled);
-    const html = renderToStaticMarkup(createElement(ReviewScreen, {
+    const html = renderBoth({
       result: effective, doc: buildBriefDoc(effective, EMPTY_EDITS), dispatch: () => {},
       reply: { replies: handled, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
-    }));
+    });
     const fold = html.indexOf("Reviewed (1)");
     expect(fold).toBeGreaterThan(-1);
     const details = html.lastIndexOf("<details", fold);
@@ -726,12 +750,12 @@ describe("client reply (2E)", () => {
 
     const handled = applyReplyAction(state, a, { type: "accept", id: "P1" });
     const effective = withReplies(a, handled);
-    const html = renderToStaticMarkup(createElement(ReviewScreen, {
+    const html = renderBoth({
       result: effective, doc: buildBriefDoc(effective, EMPTY_EDITS), dispatch: () => {},
       reply: { replies: handled, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {}, onOpenBrief: () => {} },
-    }));
-    expect(textOf(html)).toContain("All updates reviewed. Open the Brief tab to copy the final brief →");
-    expect(html).toMatch(/<button[^>]*>Open the Brief tab to copy the final brief/);
+    });
+    expect(textOf(html)).toContain("All updates reviewed. Open the Brief tab →");
+    expect(html).toMatch(/<button[^>]*>Open the Brief tab <span/);
   });
 
   it("counts waiting updates in the singular and the plural", async () => {
@@ -764,10 +788,10 @@ describe("client reply (2E)", () => {
     const done = applyReplyAction(applyReplyAction(state, a, { type: "accept", id: "P1" }), a, { type: "useReply", id: "P2" });
     const effective = withReplies(a, done);
     const doc = buildBriefDoc(effective, EMPTY_EDITS);
-    const reviewHtml = renderToStaticMarkup(createElement(ReviewScreen, {
+    const reviewHtml = renderBoth({
       result: effective, doc, dispatch: () => {},
       reply: { replies: done, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
-    }));
+    });
     const briefHtml = renderToStaticMarkup(createElement(BriefScreen, { result: effective, doc, dispatch: () => {}, onMatchReply: () => {} }));
     expect(effective.items.filter((i) => i.fromReply).map((i) => i.label)).toEqual(["Launch date", "Online payments"]);
     for (const html of [reviewHtml, briefHtml]) {

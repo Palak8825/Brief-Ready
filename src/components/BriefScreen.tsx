@@ -143,7 +143,7 @@ export function BriefScreen({
   pendingReplies?: number;
   /** Client replies with at least one accepted update: named in the header. */
   acceptedReplies?: number;
-  /** Opens "Match client reply" on the Review tab. */
+  /** Opens the Client reply tab with the reply box focused. */
   onMatchReply?: () => void;
   /** The client message was copied. */
   onMessageCopied?: () => void;
@@ -390,7 +390,7 @@ export function BriefScreen({
                 Client replied?
               </h2>
               <p className="text-sm text-body">
-                Match the reply against the open questions. You accept or reject each proposed update on the Review tab.
+                Match the reply against the open questions. You accept or reject each proposed update on the Client reply tab.
               </p>
               {pendingReplies > 0 && (
                 <p className="text-sm font-medium text-unclear-fg">
