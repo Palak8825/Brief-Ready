@@ -16,9 +16,23 @@ export type StepAction =
   /** Switches to another tab, then the tour continues there. */
   | { kind: "tab"; to: TourTab; label: string }
   /** Waits for the visitor to do it (click the highlighted button); the button does it for them. */
-  | { kind: "await"; event: "sampleFilled" | "matched"; label: string }
+  | { kind: "await"; event: AwaitEvent; label: string }
   /** The last step: a link to start their own request, or Close. */
   | { kind: "finish"; label: string; href: string; closeLabel: string };
+
+/** What a waiting step waits for: the visitor doing it, or its button doing it for them. */
+export type AwaitEvent = "sampleFilled" | "matched" | "acceptedClear" | "conflictChosen";
+
+/** The effect each waiting step’s button asks BriefApp for. */
+const DO_IT: Record<AwaitEvent, TourEffect["type"]> = {
+  sampleFilled: "fillSample",
+  matched: "match",
+  acceptedClear: "acceptClear",
+  conflictChosen: "useReply",
+};
+
+export const ACCEPT_CLEAR_LABEL = "Accept them for me";
+export const USE_REPLY_LABEL = "Use the reply for me";
 
 export interface GuidedStep extends TourStep {
   tab: TourTab;
@@ -104,11 +118,18 @@ function replyPart(ctx: TourContext): GuidedStep[] {
       action: next,
     },
     {
+      anchor: "accept-all-clear",
+      title: "Accept all clear",
+      description: "Accept the clear answers in one click.",
+      tab: "reply",
+      action: { kind: "await", event: "acceptedClear", label: ACCEPT_CLEAR_LABEL },
+    },
+    {
       anchor: "conflict-card",
       title: "A changed mind",
-      description: "The client changed their mind. You choose which version the brief uses.",
+      description: "The client changed their mind. Choose which version the brief uses: “Use the reply” or “Keep the original”.",
       tab: "reply",
-      action: next,
+      action: { kind: "await", event: "conflictChosen", label: USE_REPLY_LABEL },
     },
     {
       anchor: "tab-brief",
@@ -172,6 +193,10 @@ export type TourEvent =
   | { type: "close" }
   | { type: "sampleFilled" }
   | { type: "matched" }
+  /** "Accept all clear" was pressed (by the visitor, or by the tour). */
+  | { type: "acceptedClear" }
+  /** A conflict was decided: "Use the reply", "Keep the original", or a choice between the reply’s own answers. */
+  | { type: "conflictChosen" }
   /** The step's element isn't on the page: move past it. */
   | { type: "missing" };
 
@@ -179,6 +204,9 @@ export type TourEffect =
   | { type: "switchTab"; to: TourTab }
   | { type: "fillSample" }
   | { type: "match" }
+  | { type: "acceptClear" }
+  /** "Use the reply" on the first waiting conflict. */
+  | { type: "useReply" }
   | { type: "navigate"; href: string }
   | { type: "ended"; completed: boolean };
 
@@ -208,9 +236,12 @@ export function advanceTour(state: TourState, event: TourEvent): TourTransition 
       // A tab or finish step always shows (floating); anything else is passed over.
       return action.kind === "tab" ? advanceTour(state, { type: "primary" }) : moveTo(state, state.index + 1);
     case "sampleFilled":
-      return action.kind === "await" && action.event === "sampleFilled" ? moveTo(state, state.index + 1) : { state, effects: [] };
+    case "acceptedClear":
+    case "conflictChosen":
+      // Done before its step (an early click): ignored here; its step is passed over as missing.
+      return action.kind === "await" && action.event === event.type ? moveTo(state, state.index + 1) : { state, effects: [] };
     case "matched": {
-      if (action.kind !== "await") return { state, effects: [] };
+      if (action.kind !== "await" || (action.event !== "sampleFilled" && action.event !== "matched")) return { state, effects: [] };
       // Matched straight away (before the fill step moved on): past both waiting steps.
       const skip = action.event === "sampleFilled" && state.steps[state.index + 1]?.action.kind === "await" ? 2 : 1;
       return moveTo(state, state.index + skip);
@@ -222,8 +253,8 @@ export function advanceTour(state: TourState, event: TourEvent): TourTransition 
         case "tab":
           return moveTo(state, state.index + 1, [{ type: "switchTab", to: action.to }]);
         case "await":
-          // "Fill it for me" / "Match it for me": the step moves on when the event arrives.
-          return { state, effects: [{ type: action.event === "sampleFilled" ? "fillSample" : "match" }] };
+          // "Fill it for me", "Match it for me"…: the step moves on when the event arrives.
+          return { state, effects: [{ type: DO_IT[action.event] } as TourEffect] };
         case "finish":
           return { state: null, effects: [{ type: "ended", completed: true }, { type: "navigate", href: action.href }] };
       }

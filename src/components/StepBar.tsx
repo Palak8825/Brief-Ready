@@ -1,14 +1,14 @@
 "use client";
 
 import { monoLabel } from "@/components/ui";
-import { STEPS, type Step } from "@/lib/steps";
+import { stepDisplay, STEPS, type Step } from "@/lib/steps";
 
 /**
  * "What happens next": four steps, the active one highlighted with a one-line
  * hint. Sticky from md up; on phones only numbered dots and the active label.
  */
-export function StepBar({ active, onStep }: { active: Step; onStep: (step: Step) => void }) {
-  const current = STEPS[active - 1];
+export function StepBar({ active, onStep, pending = 0 }: { active: Step; onStep: (step: Step) => void; /** Proposals still waiting for a decision. */ pending?: number }) {
+  const current = { ...STEPS[active - 1], label: stepDisplay(active, active, pending).label };
   return (
     <nav
       aria-label="What happens next"
@@ -17,8 +17,8 @@ export function StepBar({ active, onStep }: { active: Step; onStep: (step: Step)
     >
       <p className={`${monoLabel} text-muted`}>What happens next</p>
       <ol className="mt-1 flex flex-wrap items-center gap-x-1 gap-y-1">
-        {STEPS.map(({ step, label }) => {
-          const state = step < active ? "done" : step === active ? "active" : "next";
+        {STEPS.map(({ step }) => {
+          const { state, label } = stepDisplay(step, active, pending);
           return (
             <li key={step} className="flex items-center gap-1">
               <button

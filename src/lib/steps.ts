@@ -40,6 +40,19 @@ export function activeStep(p: Progress): Step {
   return 1;
 }
 
+export type StepState = "done" | "active" | "next";
+
+/**
+ * How one step shows in the bar. Earlier steps are done (✓), except step 3
+ * while proposals still wait for a decision: it is never ticked then, and reads
+ * "Review their reply (N waiting)".
+ */
+export function stepDisplay(step: Step, active: Step, pending: number): { state: StepState; label: string } {
+  const label = step === 3 && pending > 0 ? `Review their reply (${pending} waiting)` : STEPS[step - 1].label;
+  const state: StepState = step === active ? "active" : step < active && !(step === 3 && pending > 0) ? "done" : "next";
+  return { state, label };
+}
+
 /** The tab each step opens. */
 export const STEP_VIEW: Record<Step, View> = { 1: "review", 2: "review", 3: "reply", 4: "brief" };
 
