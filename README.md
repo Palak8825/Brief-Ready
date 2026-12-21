@@ -100,9 +100,9 @@ Related reply sentences are grouped per item before anything is proposed. For ex
 | Kind | What it does | Who decides |
 |---|---|---|
 | answers | fills an open, missing or unclear decision (Clear, Partial or Ambiguous) | code checks the wording; it can only lower the model's status |
-| confirms | restates an existing decision; information only, never a duplicate item | code finds the agreement |
+| confirms | restates an existing decision and adds nothing; information only, never a duplicate item | code finds the agreement |
 | changes | contradicts an existing decision; shows the conflict card with both quotes, and you choose | code finds the contradiction, never the model |
-| refines | a new requirement on top of an existing item ("Category filters on Projects page"); added as a separate item, the existing one untouched | model suggests, code keeps it apart from agreement |
+| refines | a new requirement on top of an existing item ("Category filters on Projects page"); added as a separate item, the existing one untouched. An answer that repeats an earlier item in full and adds to it ("Pages: home, menu, contact and a gallery" after "home, menu, contact", often from an earlier reply) is an update: the card reads "Updated · …", and Accept replaces the earlier item, which stays as evidence, marked updated | model suggests, code keeps it apart from agreement |
 | later | "not in the first version", "later once it's running": the version-1 status stays, and the item gains "Possible later (R…)". It is never a Confirmed deliverable and never removes an Out-of-scope entry | model or code (deferral wording) |
 | reopens | a settled or ruled-out decision the client is reconsidering ("maybe", "might", "not sure", a new constraint, "let's discuss"). The card shows Earlier decision · Reconsidering · Constraint · Client wants to discuss. Never Clear. Accept makes the decision Unclear (it is not reversed), keeps the constraint and adds a follow-up; Reject changes nothing | model or code (tentative or "let's discuss" wording) |
 | none | context or small talk; not a proposal and not listed as unmatched | model, only for verified sentences |

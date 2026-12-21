@@ -80,6 +80,11 @@ function afterText(effective: AnalyzeResponse, p: Proposal): { headline: string;
       ...(followUp && { detail: `Follow-up question: ${followUp}` }),
     };
   }
+  // "…contact and a gallery" after "home, menu, contact": the fuller answer replaces the one it repeats.
+  if (p.extends?.length) {
+    const earlier = p.extends.map((id) => effective.items.find((i) => i.id === id)?.sentenceId).filter(Boolean).join(", ");
+    return { headline: `Updated · ${p.label}`, detail: `Replaces the earlier wording (${earlier}), which stays as evidence, marked updated.` };
+  }
   if (p.kind === "refines") {
     return {
       headline: `New item${p.status === "Clear" ? "" : ", still to be confirmed"} · ${p.label}`,
@@ -213,6 +218,10 @@ function ProposalCard({
       {(p.narrows ?? []).map((id) => {
         const earlier = effective.items.find((i) => i.id === id);
         return earlier ? <Evidence key={id} label="Refines" item={earlier} /> : null;
+      })}
+      {(p.extends ?? []).map((id) => {
+        const earlier = effective.items.find((i) => i.id === id);
+        return earlier ? <Evidence key={id} label="Updates" item={earlier} /> : null;
       })}
       <p className="text-[15px] text-ink">
         <span className="text-sm text-muted">Proposed answer (AI summary) </span>
@@ -590,7 +599,7 @@ export function ReplyMatcher({
 function targetTag(p: Proposal): string {
   if (p.kind === "later") return "POSSIBLE LATER";
   if (p.kind === "reopens") return "REOPENS A SETTLED DECISION";
-  if (p.kind === "refines") return p.narrows?.length ? "REFINES AN EARLIER DATE" : "REFINES";
+  if (p.kind === "refines") return p.narrows?.length ? "REFINES AN EARLIER DATE" : p.extends?.length ? "UPDATES AN EARLIER ITEM" : "REFINES";
   if (p.settled) return "ALREADY SETTLED";
   if (p.questionId === NEW_TARGET) return "ADDED BY THE CLIENT";
   if (p.questionId.startsWith("D:")) return "NOT YET IN BRIEF";

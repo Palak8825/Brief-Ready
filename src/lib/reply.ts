@@ -148,6 +148,11 @@ export interface Proposal extends ProposalDraft {
   agreesWith?: { sentenceId: string; quote: string }[];
   /** A launch date inside an earlier interval: the earlier items it makes more specific ("Refines S7"). */
   narrows?: string[];
+  /**
+   * "Pages: home, menu, contact and a gallery" after "Pages: home, menu, contact": the answer repeats an
+   * earlier Confirmed item and adds to it. Accepting it replaces those items (kept as evidence, marked updated).
+   */
+  extends?: string[];
 }
 
 export type UnverifiedReason = "unknown_question" | "sentence_not_found" | "quote_not_in_sentence";
@@ -277,8 +282,13 @@ export function addMatchResult(
     }
     if (p.kind === "refines" || p.kind === "confirms" || p.kind === "changes") delete proposal.kind;
     const agrees = conflicts.length ? [] : findAgreements(proposal, analysis.items);
+    // Repeats an earlier answer and adds to it: an update for Accept, never "Confirms" (which would drop the addition).
+    const extended = extendedItems(proposal, agrees);
     if (conflicts.length) proposal.kind = "changes";
-    if (p.settled && conflicts.length === 0 && agrees.length === 0 && passagesOf(p).some((x) => isAdditive(x.clause))) {
+    if (extended.length) {
+      proposal.kind = "refines";
+      proposal.extends = extended.map((i) => i.id);
+    } else if (p.settled && conflicts.length === 0 && agrees.length === 0 && passagesOf(p).some((x) => isAdditive(x.clause))) {
       // "Actually, delivery too" on a settled decision: an added option, shown for Accept.
       proposal.kind = "refines";
     } else if (p.settled && conflicts.length === 0) {
@@ -1047,6 +1057,29 @@ export function findAgreements(p: Proposal, items: readonly BriefItem[]): BriefI
   });
 }
 
+/** Words that add nothing to an answer: "Yes, home, menu and contact" repeats "home, menu, contact". */
+const NOT_NEW = new Set("yes yeah yep sure okay fine good great right correct exactly all that this these those with too well then".split(" "));
+
+/**
+ * Earlier Confirmed items the answer repeats in full and adds to: every word of
+ * the earlier quote recurs, plus at least one word none of the items it agrees
+ * with has ("and a gallery"). "Course pages and faculty profiles" over the two
+ * items "courses" and "faculty profiles" adds nothing: it confirms them.
+ * Dates have their own rules (same, narrower, conflicting), so they never count.
+ */
+export function extendedItems(p: Proposal, agrees: readonly BriefItem[]): BriefItem[] {
+  if (p.status !== "Clear") return [];
+  const answers = proposalItems(p);
+  const said = new Set(agrees.flatMap((i) => [...contentWords(i.clause ?? i.quote), ...contentWords(i.quote)]));
+  return agrees.filter((earlier) => {
+    if (earlier.status !== "Confirmed" || earlier.launch || earlier.parsedDate) return false;
+    return answers.some((answer) => {
+      if (answer.launch || answer.parsedDate || !quoteRestated(earlier, answer)) return false;
+      return [...contentWords(answer.clause ?? answer.quote)].some((w) => !said.has(w) && !NOT_NEW.has(w));
+    });
+  });
+}
+
 /** A Clear answer whose every item says what an existing item already says. */
 export function restatesOnly(p: Proposal, items: readonly BriefItem[]): boolean {
   if (p.status !== "Clear") return false;
@@ -1183,9 +1216,19 @@ export function withReplies(analysis: AnalyzeResponse, state: ReplyState): Analy
         item.supersedes = [...(item.supersedes ?? []), id];
       }
     }
+    // "…contact and a gallery" after "home, menu, contact": the fuller answer replaces the one it repeats.
+    for (const id of p.extends ?? []) {
+      const earlier = byId.get(id);
+      if (!earlier || earlier.status === "Superseded") continue;
+      earlier.status = "Superseded";
+      earlier.supersededBy = item.id;
+      earlier.correctionMarker = words(p.quote, 3);
+      earlier.reasons.push(`updated by the client in ${p.sentenceId}`);
+      item.supersedes = [...(item.supersedes ?? []), id];
+    }
     // A clear answer settles the decision: the open statements it answers are kept as evidence, marked clarified.
     // An answer that leaves a part open (hosting) settles nothing earlier; a refinement leaves the item it refines untouched.
-    const narrowsOrAnswers = p.kind !== "refines" || !!p.narrows?.length;
+    const narrowsOrAnswers = p.kind !== "refines" || !!p.narrows?.length || !!p.extends?.length;
     if (narrowsOrAnswers && added.every((a) => a.status !== "Unclear")) {
       for (const earlier of items.filter((i) => inRow(i, p.decision) && i.status === "Unclear")) {
         earlier.status = "Superseded";
