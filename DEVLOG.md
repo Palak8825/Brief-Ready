@@ -1,5 +1,26 @@
 # DEVLOG
 
+## 2026-12-21: Follow-up batch (three tabs, style question, launch intervals)
+
+**Done** (one commit each: fc36628, cc34460, 3fac227 + fbc4fa8)
+- **Three tabs, matching the step bar.** Review (steps 1–2) · Client reply (step 3) · Brief (step 4). The step bar shows on every tab, and its buttons switch tabs. The Client reply tab has the paste box and "Try a sample reply" at the top, then the proposals, with a compact Source panel (S and R sentences, highlight on click) beside them on desktop. On phones the panel is behind "Show the client's words (S and R)" and opens by itself when a source button is clicked. The tab label carries the pending count ("Client reply · 2"). After the last proposal: "All updates reviewed. Open the Brief tab →". Tours: the Review tour ends on "Next: the Client reply tab"; a new 3-step Client reply tour covers the paste box (and sample), Accept/Reject on a proposal, and what Conflict and Confirms cards mean. "How it works" runs the tour for the tab you are on.
+- **Visual-style question as a short multiple choice** (wording only, no prompt change, no AI generation). "Which feel suits you best? 1) Clean and minimal 2) Warm and friendly 3) Bold and colourful 4) Not sure: I'll suggest 2–3 options for you to pick from. Any website you like also helps." A number or the option's words answer it (titled with the option, e.g. "Warm and friendly"). "4", "you suggest" or "you decide" are Partial, with the follow-up "I'll send 2–3 style options to choose from." When the client already used a vague style word, the question stays 'What does "modern" mean to you? …'.
+- **Launch dates compared as intervals.** "We'd like to launch by the end of January." then "January 28th should work for launch." was a conflict card.
+  - Root cause: chrono reads "end of January" as a single day (31 January), and code compared launch dates as single points, so 28 January "disagreed". "should work" was not a hedge, so the reply read as a firm Clear.
+  - Fix: launch passages become {earliest, latest, kind}: deadline (by, no later than, end of), window (in, sometime in, mid June), point (an exact date), preference (ideally, prefer), hard limit (absolute latest, at the latest, hard deadline). Early = 1–10, mid = 11–20, late/end = 21–last, first week = 1–7, first/second half; "next month" and month names are read from the analysis date (in December, "January" is next year).
+  - A date inside the earlier interval "refines" it: label "Launch: 28 Jan 2027", the card shows "Refines “…” S7", and accepting a clear one keeps the earlier item, marked "clarified by the client in R…". The model's "changes" is downgraded to "refines" when compatible, never upgraded. No overlap (28 Jan then 15 Feb, a date after an earlier deadline, a moved deadline) is still the conflict card. "Jan 28 is ideal, but Feb 5 is the absolute latest" is one item: "Launch: target 28 Jan 2027 · latest 5 Feb 2027". "soon" and "ASAP" are unchanged (Unclear).
+  - "should work / should be fine / should be OK" is tentative: Partial, 'Tentative ("should work")', follow-up "Shall I lock in 28 January as the launch date?". Plain "should" is not ("Customers should be able to order" stays Confirmed). On a dated launch, soft agreement does not reopen the decision.
+
+**Decisions made during implementation**
+- A whole month ("sometime in January", "next month") is still "no concrete date" (Unclear), as before, but keeps its interval, so "January 28" refines it. A deadline or part of a month ("by mid June", "mid June") counts as a date, which is what lets "mid June" + "June 25" be a conflict.
+- Two different deadlines ("by 15 January", then "by 1 February") are a conflict, not an agreement, although one interval contains the other.
+- Accepting a tentative refinement ("should work") leaves the earlier deadline settled and adds the lock-in question to the client questions.
+- chrono stays imported only by `status.ts`. Imported through a separate module it ended up in the client bundle (found by the build check; fixed in fbc4fa8). `launch.ts` receives the date parser as an argument, and the client side uses the chrono-free `launch-range.ts`.
+
+**Checks**
+- 591 tests in 31 files; lint clean; build exit 0; no chrono in the client chunks.
+- Not checked in a browser (no browser in this session), at 390 or 1440: the tab layout and Source panel beside the proposals, the phone toggle, the header tabs fitting at 390 with the badge, the Client reply tour and its floating steps, and the new Refines card.
+
 ## 2026-12-20: Final UX pass (Review layout, tours, export)
 
 No changes to analysis or matching logic, except item 11 (sources on open lines).
