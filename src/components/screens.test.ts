@@ -83,8 +83,9 @@ const INTERNAL = [
   /\bvague: /,
   /\bnot reviewed\b/,
   /\bOther\b/,
-  // A lowercase decision id in a title position ("Settled · payment").
-  new RegExp(`(?:·|:) (?:${DECISIONS.join("|")})\\b(?! [a-z])`),
+  // A lowercase decision id in a title position ("Settled · payment"); the summary's
+  // "Later: blog." and "Not included: blog." are plain sentences, not titles.
+  new RegExp(`(?<!Later|Not included)(?:·|:) (?:${DECISIONS.join("|")})\\b(?! [a-z])`),
 ];
 
 /** No element whose whole text is a decision id, such as a card title "payment". */
@@ -472,7 +473,9 @@ describe("brief screen", () => {
   it("shows one reason per open decision", () => {
     const { text } = renderBrief(analysis());
     expect(text).toContain("Vague: “modern”");
-    expect(text).toContain("Not mentioned");
+    // A missing decision shows "—" and its Missing chip, no reason.
+    expect(text).not.toContain("Not mentioned");
+    expect(text).toMatch(/Content owner — Edit Missing Domain and hosting — Edit Missing/);
     expect(text).not.toContain("Vague: “modern”; ");
   });
 
@@ -942,10 +945,10 @@ describe("client reply (2E)", () => {
     const effective = withReplies(a, accepted);
     const doc = buildBriefDoc(effective, EMPTY_EDITS);
     const brief = textOf(renderToStaticMarkup(createElement(BriefScreen, briefProps(effective, doc, { onMatchReply: () => {}, replies: accepted }))));
-    expect(brief).toMatch(/Launch date 15 Jan 2027 Edit Settled \(R1; replaces S1\)/);
+    expect(brief).toMatch(/Launch date 15 Jan 2027 Edit Settled “15 January works for us” \(R1; replaces S1\)/);
     // The reply is part of the document's original text.
     expect(brief).toMatch(/Client reply 1 R1 15 January works for us\./);
-    expect(briefMarkdown(effective, doc, { replies: accepted })).toContain("- Launch date: 15 Jan 2027 — Settled (R1; replaces S1)");
+    expect(briefMarkdown(effective, doc, { replies: accepted })).toContain("- Launch date: 15 Jan 2027 — Settled · “15 January works for us” (R1; replaces S1)");
     expect(clientMessage(doc)).not.toContain("ASAP");
   });
 });

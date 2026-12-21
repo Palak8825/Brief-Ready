@@ -11,7 +11,7 @@ import {
   documentToMarkdown,
   headerLine,
   lineEvidence,
-  NOT_STATED,
+  NO_VALUE,
   questionTag,
   SCOPE_PARTS,
   SECTION_TITLE,
@@ -156,7 +156,8 @@ function DecisionItem({ r, dispatch }: { r: DecisionRow; dispatch: Dispatch }) {
       <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
         <span className="flex flex-wrap items-baseline gap-x-2">
           <EditableText
-            value={r.value ?? NOT_STATED}
+            value={r.value ?? NO_VALUE}
+            editValue={r.value ?? ""}
             label={`Set ${r.name}`}
             onSave={(text) => dispatch({ type: "setDecision", decision: r.key, text, original: r.original })}
             className={`text-[17px] ${r.value ? "text-ink" : "text-muted"}`}

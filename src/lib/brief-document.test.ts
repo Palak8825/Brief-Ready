@@ -6,7 +6,7 @@ import { ReviewScreen } from "@/components/ReviewScreen";
 import { analyzeText, matchText } from "./api-client";
 import { buildBrief } from "./brief";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction } from "./brief-doc";
-import { briefMarkdown, buildBriefDocument, DOCUMENT_SECTIONS, documentToMarkdown, SECTION_TITLE } from "./brief-document";
+import { briefMarkdown, buildBriefDocument, DOCUMENT_SECTIONS, documentToMarkdown, featurePhrase, projectNoun, SECTION_TITLE } from "./brief-document";
 import { createBrief, EMPTY_STORE, EXAMPLE_ID, EXAMPLE_TITLE, readStore, updateBrief, writeStore } from "./briefs";
 import { EXAMPLE_REQUEST, SAMPLE_REPLY } from "./example";
 import { addMatchResult, applyReplyAction, EMPTY_REPLIES, matchContext, tourConflictAction, withReplies, type ReplyState } from "./reply";
@@ -108,7 +108,7 @@ describe("Summary", () => {
     const { analysis } = await example();
     const { document } = state(analysis);
     expect(document.summary.text).toBe(
-      "Website for bakery, with order cakes online for pickup. Settled decisions — payment: Cash payment at the counter; fulfilment: pickup. Not included: Online payments. Postponed: Blog.",
+      "A website for a bakery. Customers can order cakes online for pickup. Payment: cash at the counter. Not included: online payments. Later: blog.",
     );
     for (const open of [/ASAP/i, /modern/i, /launch/i, /visual/i, /pages/i, /order handling/i, /content/i, /domain/i]) expect(document.summary.text).not.toMatch(open);
   });
@@ -117,9 +117,33 @@ describe("Summary", () => {
     const { analysis, replies } = await example();
     const { document } = state(analysis, acceptSample(analysis, replies));
     expect(document.summary.text).toBe(
-      "Website for bakery, with order cakes online for pickup and pages (home, menu, contact). Settled decisions — launch date: 15 Jan 2027; payment: Cash payment at the counter, Online payments; order handling: Orders can come on WhatsApp; fulfilment: pickup. Postponed: Blog.",
+      "A website for a bakery. Customers can order cakes online for pickup. Pages: home, menu, contact. Launch: 15 Jan 2027. Payment: cash at the counter and online payments. Order handling: orders can come on WhatsApp. Later: blog.",
     );
+    expect(document.summary.text).toContain("Launch: 15 Jan 2027.");
+    expect(document.summary.text).toContain("Pages: home, menu, contact.");
     expect(document.summary.text).not.toMatch(/modern|Not included/);
+  });
+
+  it("never mentions Unclear or Missing items, nor the old wording", async () => {
+    const { analysis, replies } = await example();
+    for (const r of [EMPTY_REPLIES, acceptSample(analysis, replies)]) {
+      const { document } = state(analysis, r);
+      const open = document.decisions.filter((d) => d.status === "Unclear" || d.status === "Missing");
+      expect(open.length).toBeGreaterThan(0);
+      for (const d of open) expect(document.summary.text).not.toContain(d.name);
+      expect(document.summary.text).not.toMatch(/Unclear|Missing|not stated|Not mentioned|Settled decisions|Postponed|—/i);
+    }
+  });
+
+  it("reads item labels as phrases: a verb label becomes what customers can do; any other label is used as is", () => {
+    expect(featurePhrase("Order cakes online for pickup")).toBe("Customers can order cakes online for pickup");
+    expect(featurePhrase("Book a table online.")).toBe("Customers can book a table online");
+    expect(featurePhrase("Online cake ordering for pickup")).toBe("Online cake ordering for pickup");
+    expect(projectNoun("Website for bakery")).toBe("a bakery");
+    expect(projectNoun("Website for our bakery")).toBe("a bakery");
+    expect(projectNoun("Yoga studio website")).toBe("a yoga studio");
+    expect(projectNoun("Website for an architect")).toBe("an architect");
+    expect(projectNoun("Website")).toBeNull();
   });
 
   it("a value you set yourself is not a settled fact: it stays out of the summary", async () => {
@@ -138,7 +162,7 @@ describe("Summary", () => {
     const brief = buildBrief(text, sentences, { candidates, vagueTerms: [] }, new Date(2026, 11, 20));
     const a: AnalyzeResponse = { ...brief, sentences, meta: { model: "m", ms: 1, reviewMs: null, reviewStatus: "disabled" } };
     expect(a.project).toEqual([]);
-    expect(state(a).document.summary.text).toMatch(/^A website project, with online table booking\./);
+    expect(state(a).document.summary.text).toMatch(/^A website project\. Online table booking\./);
   });
 
   it("your edit is kept, tagged 'Edited by you', survives a reply and a reload, and 'Regenerate from brief' restores the generated one", async () => {
@@ -186,7 +210,16 @@ describe("Key decisions on the example", () => {
     ]);
     const decisions = sectionOf(s.markdown, "Key decisions");
     expect(decisions).toContain("- Visual style: modern — Unclear · Vague: “modern” (S1)");
-    expect(decisions).toContain("- Pages: not stated — Missing · Not mentioned");
+    expect(decisions).toContain("- Pages: — Missing");
+    expect(decisions).not.toMatch(/not stated|Not mentioned/);
+    // On screen: "—", the Missing chip, and Edit still there (starting empty).
+    expect(s.screen).toContain("Pages — Edit Missing");
+    expect(s.screen).not.toMatch(/not stated|Not mentioned/);
+    // A settled row shows the client's words and its source, like a deliverable.
+    const payment = s.document.decisions.find((r) => r.key === "payment")!;
+    expect(payment.quote).toBeTruthy();
+    expect(decisions).toContain(`- Payment: Cash payment at the counter (not wanted: Online payments) — Settled · “${payment.quote}” (S4)`);
+    expect(s.screen).toContain(`Settled “${payment.quote}” (S4)`);
     expect(s.screen).toContain("Visual style modern Edit Unclear Vague: “modern” (S1)");
   });
 
@@ -203,8 +236,8 @@ describe("Key decisions on the example", () => {
       ["Order handling", "Orders can come on WhatsApp", "Settled", "R2"],
       ["Fulfilment", "pickup", "Settled", "S2"],
     ]);
-    expect(sectionOf(s.markdown, "Key decisions")).toContain("- Launch date: 15 Jan 2027 — Settled (R1; replaces S1)");
-    expect(s.screen).toContain("Launch date 15 Jan 2027 Edit Settled (R1; replaces S1)");
+    expect(sectionOf(s.markdown, "Key decisions")).toContain("- Launch date: 15 Jan 2027 — Settled · “live by 15 January” (R1; replaces S1)");
+    expect(s.screen).toContain("Launch date 15 Jan 2027 Edit Settled “live by 15 January” (R1; replaces S1)");
   });
 });
 

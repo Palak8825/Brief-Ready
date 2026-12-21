@@ -486,7 +486,7 @@ describe("acceptance", () => {
     expect(reply.clarifies).toEqual([BAKERY.items.find((i) => i.quote === "ASAP")!.id]);
     expect(state.texts).toEqual(["Launch on 15 January. Orders come by email to Anna."]);
     const md = briefMarkdown(after, buildBriefDoc(after, EMPTY_EDITS));
-    expect(md).toContain("- Launch date: 15 Jan 2027 — Settled (R1; replaces S1)");
+    expect(md).toContain("- Launch date: 15 Jan 2027 — Settled · “Launch on 15 January” (R1; replaces S1)");
   });
 
   it("18. contradictory evidence can't silently overwrite an earlier statement", async () => {
@@ -1082,7 +1082,7 @@ describe("D6: accepted reply items cite only the reply, with a muted 'replaces S
     expect(line).toMatchObject({ sources: ["R1"], replaces: ["S4"], clarified: true });
     expect(doc.lines.filter((l) => l.clarified).flatMap((l) => l.sources).every((s) => s.startsWith("R"))).toBe(true);
     // Payment is a decision: its row cites R1 for online payments, and S4 only for cash at the counter (still the client's).
-    expect(briefMarkdown(after, doc)).toContain("- Payment: Cash payment at the counter, Online payments — Settled (S4, R1)");
+    expect(briefMarkdown(after, doc)).toContain("- Payment: Cash payment at the counter, Online payments — Settled · “we'll take cash at the counter” (S4, R1)");
     expect(briefMarkdown(after, doc)).not.toContain("We don't want online payments” (S4)");
   });
 });

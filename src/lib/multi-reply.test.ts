@@ -137,7 +137,7 @@ it("every accepted update from replies 1, 2 and 3 reaches the brief, Review and 
   expect(order).toEqual([...order].sort((a, b) => a - b));
   expect(order).toEqual(expect.arrayContaining([2, 5, 8, 9, 10, 11]));
   // Copy / download / print all come from the same document.
-  for (const text of ["Launch date: 1 Feb 2027 — Settled (R10", "home, menu, contact, gallery", "Nephew writes the text", "R2", "R5"]) expect(three.markdown).toContain(text);
+  for (const text of ["Launch date: 1 Feb 2027 — Settled · “launch on 1 February instead” (R10", "home, menu, contact, gallery", "Nephew writes the text", "R2", "R5"]) expect(three.markdown).toContain(text);
   expect(fetcher).not.toHaveBeenCalled();
 });
 
