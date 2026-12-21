@@ -13,7 +13,6 @@ import { BriefsDashboard, DELETE_CONFIRM, STORAGE_NOTE } from "@/components/MyBr
 import { createBrief, EMPTY_STORE, EXAMPLE_ID, EXAMPLE_TITLE, headerTitle } from "@/lib/briefs";
 import { precomputedAnalysis } from "@/lib/example-precomputed";
 import { AppHeader } from "@/components/AppHeader";
-import { TourOffer } from "@/components/TourOffer";
 import { EXAMPLE_REQUEST, isExampleRequest, SAMPLE_REPLY } from "@/lib/example";
 import { buildBrief } from "@/lib/brief";
 import { applyEdit, buildBriefDoc, clientMessage, EMPTY_EDITS, type BriefEdits } from "@/lib/brief-doc";
@@ -260,9 +259,24 @@ describe("example flow", () => {
 });
 
 describe("guided tour", () => {
-  it("the offer toast: 'New here? Take a 30-second tour' with Start and No thanks", () => {
-    const text = textOf(renderToStaticMarkup(createElement(TourOffer, { onStart: () => {}, onDecline: () => {} })));
-    expect(text).toContain("New here? Take a 30-second tour Start No thanks");
+  it("every Client reply step's anchor is on the page: the sample and Match buttons (example), the paste box, both tab buttons", () => {
+    const result = analysis();
+    const reply = (sampleReply?: string) =>
+      renderToStaticMarkup(createElement(ReplyScreen, { result, reply: { replies: EMPTY_REPLIES, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {}, sampleReply } }));
+    const example = reply(SAMPLE_REPLY);
+    for (const anchor of ["sample-reply", "match-reply", "reply-box"]) expect(example.match(new RegExp(`data-tour="${anchor}"`, "g")), anchor).toHaveLength(1);
+    expect(example).toMatch(/<button[^>]*data-tour="sample-reply"[^>]*>Try a sample reply<\/button>/);
+    // Not the example: no sample button, so the tour explains the paste box instead.
+    expect(reply()).not.toContain('data-tour="sample-reply"');
+    const header = renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "review", onView: () => {}, onNewRequest: () => {} }));
+    expect(header).toContain('data-tour="tab-reply"');
+    expect(header).toContain('data-tour="tab-brief"');
+  });
+
+  it("the landing page has no tour: no chip and no offer", () => {
+    const html = renderToStaticMarkup(createElement(InputScreen, { text: "", onTextChange: () => {}, onExample: () => {}, onAnalyze: () => {}, loading: false, error: null }));
+    expect(html).not.toContain("data-tour-chip");
+    expect(textOf(html)).not.toMatch(/take (?:the|a) (?:quick|30-second) tour/i);
   });
 
   it("the project title gets room: at least 14 characters with an ellipsis and the full name on hover, hidden below 768px; 'How it works' is icon-only below 1280px but keeps its name", () => {

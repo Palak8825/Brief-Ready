@@ -5,6 +5,7 @@ import { ReplyMatcher } from "@/components/ReplyMatcher";
 import { SourcePanel, SourceProvider, useHasHighlight } from "@/components/SourceHighlight";
 import { btnSecondary } from "@/components/ui";
 import { wavySpans } from "@/lib/highlight";
+import type { ReplyTourCommand } from "@/lib/guided-tour";
 import type { ReplyAction, ReplyState } from "@/lib/reply";
 import type { AnalyzeResponse } from "@/lib/types";
 
@@ -19,6 +20,10 @@ export interface ReplyProps {
   onOpenBrief?: () => void;
   /** Set only while the request is exactly the example: offered as "Try a sample reply". */
   sampleReply?: string;
+  /** The guided tour: the sample reply went into the box (clicked, or filled by the tour). */
+  onSampleFilled?: () => void;
+  /** The guided tour asks the box to fill in the sample reply, or to match it (a new `n` each time). */
+  tourCommand?: ReplyTourCommand | null;
 }
 
 /**
@@ -69,6 +74,8 @@ export function ReplyScreen({ result, reply }: { result: AnalyzeResponse; reply:
           onAction={reply.onReplyAction}
           onOpenBrief={reply.onOpenBrief}
           sampleReply={reply.sampleReply}
+          onSampleFilled={reply.onSampleFilled}
+          tourCommand={reply.tourCommand ?? null}
         />
         <ReplySource result={result} replies={reply.replies} />
       </div>

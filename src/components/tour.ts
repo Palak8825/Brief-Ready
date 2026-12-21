@@ -2,7 +2,7 @@
 
 import { driver, type Config, type Driver, type DriveStep } from "driver.js";
 import "driver.js/dist/driver.css";
-import { presentSteps, tourScrollTop, tourSelector, type TourStep } from "@/lib/tour";
+import { tourScrollTop, tourSelector, type TourStep } from "@/lib/tour";
 
 /** driver.js adapter: browser only. Content and rules live in lib/tour.ts. */
 
@@ -68,34 +68,63 @@ function toDriveStep(step: TourStep): DriveStep {
   };
 }
 
+/** The buttons of one guided-tour step. */
+export interface StepButtons {
+  /** The main button ("Next", "Fill it for me", "Next: the final brief →", "Done. Try your own request →"). */
+  primary: string;
+  onPrimary: () => void;
+  /** The last step's "Close" beside the main button. */
+  secondary?: string;
+  /** ×, "Skip tour", Esc or a click outside: the visitor ended the tour here. */
+  onClose: () => void;
+}
+
+/** Closes the step on screen without reporting it as the visitor's choice (the tour moved on). */
+export function hideTourStep(): void {
+  const current = active;
+  if (!current) return;
+  quiet = true;
+  current.destroy();
+  quiet = false;
+}
+
+/** True while the visitor ended it; false while code is moving to the next step. */
+let quiet = false;
+
 /**
- * Starts the tour on the steps whose anchors are on the page. Returns false
- * when none are (nothing to show).
+ * Shows one guided-tour step: its element highlighted (it stays clickable, so
+ * "Try a sample reply" can be pressed for real), or centred when it floats.
+ * Every step has a close (×) and "Skip tour"; returns false when its element
+ * isn't on the page.
  */
-export function startTour(steps: readonly TourStep[]): boolean {
-  const present = presentSteps(steps, (selector) => document.querySelector(selector) !== null);
-  if (present.length === 0) return false;
-  active?.destroy();
+export function showTourStep(step: TourStep, buttons: StepButtons): boolean {
+  const floating = !step.anchor || document.querySelector(tourSelector(step.anchor)) === null;
+  if (floating && !step.floating) return false;
+  hideTourStep();
+  const shown = floating ? { ...step, anchor: "" } : step;
   const tour = driver({
     ...baseConfig(),
-    steps: present.map(toDriveStep),
-    showProgress: true,
-    progressText: "{{current}} of {{total}}",
-    showButtons: ["next", "previous"],
-    nextBtnText: "Next",
-    prevBtnText: "Back",
-    doneBtnText: "Done",
-    onPopoverRender: (popover, { driver: d }) => {
-      if (d.isLastStep()) return;
-      const skip = document.createElement("button");
-      skip.type = "button";
-      skip.className = "br-tour-skip";
-      skip.textContent = "Skip tour";
-      skip.addEventListener("click", () => d.destroy());
-      popover.footerButtons.prepend(skip);
+    steps: [toDriveStep(shown)],
+    showProgress: false,
+    showButtons: ["close"],
+    onPopoverRender: (popover) => {
+      const add = (label: string, className: string, onClick: () => void) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = className;
+        b.textContent = label;
+        b.addEventListener("click", onClick);
+        popover.footerButtons.append(b);
+      };
+      popover.footerButtons.replaceChildren();
+      if (!buttons.secondary) add("Skip tour", "br-tour-skip", () => tour.destroy());
+      if (buttons.secondary) add(buttons.secondary, "br-tour-skip", () => tour.destroy());
+      add(buttons.primary, "br-tour-primary", buttons.onPrimary);
+      popover.footer.style.display = "flex";
     },
     onDestroyed: () => {
-      active = null;
+      if (active === tour) active = null;
+      if (!quiet) buttons.onClose();
     },
   });
   active = tour;
