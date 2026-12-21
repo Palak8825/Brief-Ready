@@ -31,7 +31,7 @@ Built for the CodeUnited India 2026 hackathon (Round 2).
     - If the decision already has a Confirmed or Out-of-scope item that the answer disagrees with (wanted vs ruled out, a different date, pickup vs delivery), code shows both quotes. You must choose "Use the reply", which supersedes the earlier item the same way corrections do, or "Keep the original".
     - Answered questions move to an Answered list and leave the client message. Questions the reply doesn't address stay open, unchanged. Reply sentences that match no open question are listed, so nothing is dropped. Addressed and Settled are recomputed.
 
-Status (Milestone 2F-UX): paste a request and click Analyze. The Review tab shows a "What happens next" step bar, the source, "What the client said, sorted" with a status legend, and the ranked client questions; the top 5 go into "Copy client message" by default. The Brief tab is the editable document. "Match client reply" on the Review tab (or from the Brief tab) matches the client's answer as described above. Your work, including matched replies and your decisions on them, autosaves in this browser; "New request" clears it.
+Status (Round 2, final UX pass): paste a request and click Analyze. The Review tab shows a "What happens next" step bar, the source, "What the client said, sorted" with a status legend, and the ranked client questions; the top 5 go into "Copy client message" by default. The client reply section sits below them at full width. The Brief tab is the editable document, with copy, PDF and Markdown export. "Match client reply" (or the button on the Brief tab) matches the client's answer as described above. Your work, including matched replies and your decisions on them, autosaves in this browser; "New request" clears it.
 
 ## How decisions and questions are chosen
 
@@ -96,10 +96,22 @@ A group is read as a whole, in order: it is "confirms" only when no later passag
 
 ## First visit
 
-- **Example flow.** "Try an example" fills in a real bakery request ([src/lib/example.ts](src/lib/example.ts)). After analysis, the Client reply box offers "Try a sample reply", so you can see the whole loop (questions → reply → accept → final brief) without writing anything.
+- **Example flow.** "Try an example" fills in a real bakery request ([src/lib/example.ts](src/lib/example.ts)) and analyzes it straight away. After analysis, the Client reply box offers "Try a sample reply", so you can see the whole loop (questions → reply → accept → final brief) without writing anything.
 - **Step bar.** "What happens next" shows four steps: review what the client said, send questions, paste their reply, copy the final brief. The current step comes from what you have done (edited, copied the message, matched a reply, opened the Brief tab). Clicking a step scrolls to its section. On wider screens the bar stays at the top while you scroll.
-- **Guided tour.** After the first analysis a small toast offers "New here? Take a 30-second tour". The tour has six steps: the client's message, exact words, the statuses, Addressed and Settled, client questions, and client reply. Steps whose element isn't on the page are skipped. Esc closes it, focus moves into each popover, and animation is off when the system asks for reduced motion. Your choice is remembered in this browser; "How it works" in the header replays the tour at any time. Two one-time hints appear later: on the first proposed update ("Accept or reject each update…") and the first time you open the Brief tab.
-- **Plain labels.** A legend explains Confirmed, Unclear, Missing and Out of scope, and the (i) next to each score says what it counts.
+- **Guided tour.** After the first analysis a small toast offers "New here? Take a 30-second tour". The Review tour runs top down in six steps: Addressed and Settled, the client's message, the first Confirmed card (exact words), the statuses, client questions (with Copy client message), and client reply. "How it works" is tab-aware: on the Brief tab it runs a three-step Brief tour (Confirmed deliverables, To be confirmed, client message and Copy brief). Steps whose element isn't on the page are skipped. Esc closes it, focus moves into each popover, and animation is off when the system asks for reduced motion. Your choice is remembered in this browser; "How it works" in the header replays the tour at any time. Two one-time hints appear later: on the first proposed update ("Accept or reject each update…") and the first time you open the Brief tab.
+- **Plain labels.** A legend explains Confirmed, Unclear, Missing and Out of scope; the (i) beside Confirmed says it is not yet signed off by the client, and the (i) next to each score says what it counts. Evidence checks sit behind a "Why?" on each Confirmed card, secondary groups are folded with a count, and handled reply proposals fold into "Reviewed (n)".
+- **Getting the brief out.** On the Brief tab: Copy brief (paste into email, Google Docs or Notion), Download PDF (the browser's print dialog; a print stylesheet shows the brief alone) and Download .md. Once a reply update is accepted, the header reads "From the client's message and N client replies".
+
+## Known limitations
+
+From the Round 2 fixtures, four outputs are still short of the spec:
+
+- F5: the optional follow-up "What should the reservation form ask for (date, time, party size, phone)?" is not generated. Code does not invent form fields.
+- F6: the condition shows the client's whole clause ("students can pay the registration fee through UPI"), not a shortened "UPI", and the follow-up says "If not, I'll keep manual registration." rather than mentioning an enquiry form, which isn't in the client's words.
+- F8: the hosting summary includes sources ("Domain: already bought (R1) · Hosting: recommendation requested (R1, R2)").
+- The follow-up for a reopened decision is specific only for customer accounts reconsidered for order tracking. Other reopened decisions get the general "Earlier you said “…”, and now “…”. Should we keep it as it was, or change it?"
+
+The fixtures use scripted model output, so whether Gemini returns the expected kinds, labels and groups is only checked by live runs.
 
 ## Libraries used
 
