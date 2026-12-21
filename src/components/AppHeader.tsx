@@ -42,9 +42,12 @@ export function AppHeader({
 }) {
   return (
     <header className="on-dark bg-header text-paper print:hidden">
-      <div className="mx-auto flex w-full max-w-[1360px] flex-wrap items-center gap-x-6 gap-y-2 px-[3%] py-3">
+      <div className="mx-auto flex w-full max-w-[1360px] flex-wrap items-center gap-x-4 gap-y-2 px-[3%] py-3 xl:gap-x-6">
         <Wordmark size="md" dark />
-        <span className="hidden min-w-0 flex-1 truncate text-base text-header-text sm:block">{project}</span>
+        {/* The project title keeps at least ~14 characters (then an ellipsis; the full name on hover); hidden below 768px. */}
+        <span data-project-title title={project} className="hidden min-w-[14ch] flex-1 truncate text-base text-header-text md:block">
+          {project}
+        </span>
         <nav aria-label="View" className="order-last flex w-full gap-1 rounded-lg bg-header-2 p-1 sm:order-none sm:w-auto">
           {TABS.map(([id, label]) => (
             <button
@@ -52,7 +55,7 @@ export function AppHeader({
               type="button"
               aria-pressed={view === id}
               data-tour={id === "reply" ? "tab-reply" : undefined}
-              className={`min-h-11 flex-1 rounded-md px-2 text-[15px] font-medium whitespace-nowrap sm:flex-none sm:px-[18px] sm:text-base ${
+              className={`min-h-11 flex-1 rounded-md px-2 text-[15px] font-medium whitespace-nowrap sm:flex-none sm:px-3 sm:text-base xl:px-[18px] ${
                 view === id ? "bg-paper font-semibold text-ink" : "text-header-text hover:text-paper"
               }`}
               onClick={() => onView(id)}
@@ -71,13 +74,15 @@ export function AppHeader({
           {onHowItWorks && (
             <button
               type="button"
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 font-medium text-header-text hover:bg-header-2 hover:text-paper"
+              aria-label="How it works"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-2.5 font-medium whitespace-nowrap text-header-text hover:bg-header-2 hover:text-paper xl:px-3"
               onClick={onHowItWorks}
             >
               <span aria-hidden className="inline-flex size-6 items-center justify-center rounded-full border border-current font-mono text-sm">
                 ?
               </span>
-              How it works
+              {/* Icon only below 1280px, to leave the project title room; the button keeps its name. */}
+              <span className="hidden xl:inline">How it works</span>
             </button>
           )}
           {/* Nothing is lost: the brief stays on My briefs, so no confirmation. Delete there is the only destructive action. */}

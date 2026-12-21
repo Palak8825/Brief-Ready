@@ -262,6 +262,14 @@ describe("guided tour", () => {
     expect(text).toContain("New here? Take a 30-second tour Start No thanks");
   });
 
+  it("the project title gets room: at least 14 characters with an ellipsis and the full name on hover, hidden below 768px; 'How it works' is icon-only below 1280px but keeps its name", () => {
+    const html = renderToStaticMarkup(createElement(AppHeader, { project: "Website for our bakery with online cake orders", view: "review", onView: () => {}, onNewRequest: () => {}, onHowItWorks: () => {} }));
+    const title = html.match(/<span data-project-title="true" title="([^"]*)" class="([^"]*)"/);
+    expect(title?.[1]).toBe("Website for our bakery with online cake orders");
+    for (const c of ["hidden", "md:block", "min-w-[14ch]", "flex-1", "truncate"]) expect(title?.[2].split(" "), c).toContain(c);
+    expect(html).toMatch(/<button type="button" aria-label="How it works"[^>]*>[\s\S]*?<span class="hidden xl:inline">How it works<\/span>/);
+  });
+
   it("the header has '? How it works' to replay the tour", () => {
     const header = (onHowItWorks?: () => void) =>
       textOf(renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "brief", onView: () => {}, onNewRequest: () => {}, onHowItWorks })));
