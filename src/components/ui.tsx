@@ -109,6 +109,7 @@ export function EditableText({
   className = "",
   as: Tag = "span",
   actions,
+  editValue,
 }: {
   value: string;
   label: string;
@@ -118,6 +119,8 @@ export function EditableText({
   as?: "span" | "h1";
   /** More row actions shown inline after Edit, as "Edit · Remove". */
   actions?: ReactNode;
+  /** What the edit box starts with, when it differs from what is shown (empty for "—"). */
+  editValue?: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
 
@@ -126,7 +129,7 @@ export function EditableText({
       <span className="inline-flex flex-wrap items-baseline gap-x-1">
         <Tag className={className}>{value}</Tag>
         <span className="inline-flex flex-wrap items-center" data-row-actions>
-          <button type="button" className={btnQuiet} aria-label={`Edit: ${value}`} onClick={() => setDraft(value)}>
+          <button type="button" className={btnQuiet} aria-label={`Edit: ${value}`} onClick={() => setDraft(editValue ?? value)}>
             Edit
           </button>
           {actions && (

@@ -18,8 +18,8 @@ export type Provenance = "Settled" | "Settled by you" | "Set by you" | "Added by
 export type DecisionStatus = Provenance | "Unclear" | "Missing";
 /** The summary's own tag, once you edit it. */
 export const SUMMARY_EDITED = "Edited by you";
-/** A decision nobody gave a value for. */
-export const NOT_STATED = "not stated";
+/** A decision nobody gave a value for: a dash, with the Missing chip beside it. */
+export const NO_VALUE = "—";
 
 /** Sections 1–7, in order on screen and in every export (0 is the header). */
 export const DOCUMENT_SECTIONS = [
@@ -50,14 +50,16 @@ export interface DecisionRow {
   sources: string[];
   /** Request sentences a reply answer replaced ("replaces S1"). */
   replaces: string[];
-  /** Unclear or Missing: the one main reason ("Vague: “modern”"). */
+  /** Unclear: the one main reason ("Vague: “modern”"). Missing rows have none. */
   reason: string | null;
   /** Set by you: what the client actually said, kept visible ("client said: “modern”"). */
   clientSaid: string[];
   /** The value the brief shows without your edit ("Reset" restores it). */
   original: string | null;
-  /** Settled rows: what the client settled, without the exclusions (the summary's words). */
-  settledValue: string | null;
+  /** Settled rows: each value the client settled, without the exclusions (the summary's words). */
+  settledValues: string[];
+  /** Settled rows: the client's words behind the value (the first quote; every source is cited). */
+  quote: string | null;
 }
 
 export interface DocumentLine {
@@ -166,15 +168,22 @@ function replacedSentences(items: readonly BriefItem[], all: ReadonlyMap<string,
   ).filter((s) => !items.some((i) => i.sentenceId === s));
 }
 
-function rowValue(items: readonly BriefItem[], state: ChecklistRow["state"]): { value: string | null; settledValue: string | null } {
+function rowValue(
+  items: readonly BriefItem[],
+  state: ChecklistRow["state"],
+): { value: string | null; settledValues: string[]; quote: string | null } {
   const confirmed = items.filter((i) => i.status === "Confirmed");
   const shown = state === "Settled" && confirmed.length ? confirmed : items.filter((i) => i.status !== "OutOfScope");
-  const kept = unique(shown.map(itemValue)).join(", ");
+  const values = unique(shown.map(itemValue));
+  const kept = values.join(", ");
   const excluded = unique(items.filter((i) => i.status === "OutOfScope").map((i) => i.label));
   const not = excluded.length ? `not wanted: ${excluded.join(", ")}` : "";
+  const settled = state === "Settled";
   return {
     value: (kept && not ? `${kept} (${not})` : kept || not) || null,
-    settledValue: state === "Settled" ? kept || null : null,
+    settledValues: settled ? values : [],
+    // The client's words behind a settled value: the first quote (all sources are cited).
+    quote: settled ? ((confirmed[0] ?? items[0])?.quote ?? null) : null,
   };
 }
 
@@ -195,11 +204,12 @@ function fulfilmentRow(analysis: AnalyzeResponse, byId: ReadonlyMap<string, Brie
     key: "fulfilment",
     name: "Fulfilment",
     value: (settled.length ? settled : stated).join(", ") || null,
-    settledValue: settled.join(", ") || null,
+    settledValues: settled,
+    quote: settled.length ? (evidence[0]?.quote ?? null) : null,
     status,
     sources: unique(evidence.map((i) => i.sentenceId)),
     replaces: [],
-    reason: status === "Unclear" ? (primaryReason(openCodes(evidence)) ?? "Not stated clearly") : status === "Missing" ? "Pickup or delivery not stated" : null,
+    reason: status === "Unclear" ? (primaryReason(openCodes(evidence)) ?? "Not stated clearly") : null,
     clientSaid: [],
   };
 }
@@ -211,8 +221,8 @@ export function decisionRows(analysis: AnalyzeResponse, edits: Pick<BriefEdits, 
   const fromChecklist = (row: ChecklistRow): BaseRow => {
     const items = row.itemIds.map((id) => byId.get(id)).filter((i): i is BriefItem => !!i);
     const evidence = row.state === "Settled" ? items.filter((i) => i.status !== "Unclear") : items;
-    const reason =
-      row.state === "Missing" ? "Not mentioned" : row.state === "Unclear" ? (primaryReason([...openCodes(items), ...(row.note ? [row.note] : [])]) ?? "Not stated clearly") : null;
+    // Missing needs no reason: the "—" and the Missing chip say it.
+    const reason = row.state === "Unclear" ? (primaryReason([...openCodes(items), ...(row.note ? [row.note] : [])]) ?? "Not stated clearly") : null;
     const status: DecisionStatus =
       row.state === "Settled" ? (row.note === "Not wanted" ? "Settled" : settledTag(evidence)) : row.state === "Unclear" ? "Unclear" : "Missing";
     // Still open after a reply answer: cite the reply only; the request sentences show as "replaces S1".
@@ -255,7 +265,7 @@ export function decisionRows(analysis: AnalyzeResponse, edits: Pick<BriefEdits, 
     if (!mine) return { ...r, original: r.value };
     const ids = r.key === "fulfilment" ? [] : (analysis.checklist.find((c) => c.decision === r.key)?.itemIds ?? []);
     const said = ids.map((id) => byId.get(id)?.quote).filter((q): q is string => !!q);
-    return { ...r, value: mine, status: "Set by you", reason: null, clientSaid: unique(said), original: r.value, settledValue: null };
+    return { ...r, value: mine, status: "Set by you", reason: null, clientSaid: unique(said), original: r.value, settledValues: [], quote: null };
   });
 }
 
@@ -275,30 +285,77 @@ function documentLine(line: DocLine, byId: ReadonlyMap<string, BriefItem>, settl
 const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 const listOf = (xs: readonly string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
+const upperFirst = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+/** Verbs a feature label can start with ("Order cakes online…"): such a label reads as what customers can do. */
+const CUSTOMER_VERBS = new Set(
+  "order book buy pay browse view see sign register subscribe contact download upload track reserve search read leave write chat apply join donate shop schedule request submit find compare check rate review share log create manage place pick choose select watch listen get send message call enquire inquire".split(" "),
+);
+
+/** "Order cakes online for pickup" → "Customers can order cakes online for pickup"; any other label as it is. */
+export function featurePhrase(label: string): string {
+  const text = label.trim().replace(/\.$/, "");
+  const first = text.split(/\s+/)[0]?.toLowerCase() ?? "";
+  return CUSTOMER_VERBS.has(first) ? `Customers can ${lowerFirst(text)}` : text;
+}
+
+/** "Website for our bakery" → "a bakery"; "Yoga studio website" → "a yoga studio". Null when it names no business. */
+export function projectNoun(label: string): string | null {
+  const text = label.trim().replace(/\.$/, "");
+  const after = text.match(/^(?:an?\s+|the\s+)?(?:new\s+|modern\s+|simple\s+)*(?:web\s*site|site)\s+(?:for|of)\s+(.+)$/i)?.[1];
+  const before = text.match(/^(.+?)\s+(?:web\s*site|site)$/i)?.[1];
+  const noun = (after ?? before ?? text).replace(/^(?:our|my|their|the|a|an)\s+/i, "").trim();
+  if (!noun || /^(?:web\s*site|site)$/i.test(noun)) return null;
+  const lower = lowerFirst(noun);
+  return `${/^[aeiou]/i.test(lower) ? "an" : "a"} ${lower}`;
+}
+
+/** "Cash payment at the counter" → "cash at the counter": the row already says Payment. */
+const paymentPhrase = (value: string) => lowerFirst(value.replace(/\s+payments?\b(?=\s)/i, ""));
+
+/** One short sentence per settled decision: "Launch: 15 Jan 2027." "Payment: cash at the counter." "Pickup only." */
+function decisionSentence(d: DecisionRow): string {
+  const values = d.settledValues;
+  switch (d.key) {
+    case "launch_date":
+      return `Launch: ${listOf(values)}.`;
+    case "payment":
+      return `Payment: ${listOf(values.map(paymentPhrase))}.`;
+    case "fulfilment":
+      return values.length === 1 ? `${upperFirst(values[0])} only.` : `${upperFirst(listOf(values))}.`;
+    default:
+      return `${d.name}: ${listOf(values.map(lowerFirst))}.`;
+  }
+}
+
 /**
- * The summary, built by code from settled facts only: what is being built,
- * the top 3 settled deliverables, the settled key decisions, and what is
- * excluded or postponed. Nothing Unclear or Missing is stated as decided,
- * and nothing you set yourself is presented as the client's.
+ * The summary, built by code from settled facts only, in short plain
+ * sentences: what is being built, up to 3 settled deliverables, one sentence
+ * per settled decision, then what is excluded and what comes later. Nothing
+ * Unclear or Missing is mentioned, and nothing you set yourself is
+ * presented as the client's.
  */
 export function generateSummary(analysis: AnalyzeResponse, decisions: readonly DecisionRow[]): string {
-  const project = analysis.project[0]?.label.trim().replace(/\.$/, "");
-  // "pages (home, menu, contact)", "order cakes online for pickup".
-  const features = analysis.items
-    .filter((i) => i.status === "Confirmed" && DELIVERABLE_DECISIONS.has(i.decision))
-    .map((i) => (i.decision === "pages" ? `pages (${itemValue(i)})` : lowerFirst(i.label)));
-  const top = unique(features).slice(0, 3);
-  const what = project || "A website project";
-  const first = top.length ? `${what}, with ${listOf(top)}.` : `${what}.`;
-  const settled = decisions
-    .filter((d) => (d.status === "Settled" || d.status === "Settled by you") && d.settledValue && d.key !== "pages")
-    .map((d) => `${d.name.toLowerCase()}: ${d.settledValue}`);
-  const second = settled.length ? `Settled decisions — ${settled.join("; ")}.` : "";
-  // Labels as written: a lowercased "blog" would read like an internal code.
-  const excluded = unique(analysis.items.filter((i) => i.status === "OutOfScope").map((i) => i.label));
-  const later = unique(analysis.items.filter((i) => parkedKind(i) === "deferred").map((i) => i.label));
-  const third = [excluded.length ? `Not included: ${listOf(excluded)}.` : "", later.length ? `Postponed: ${listOf(later)}.` : ""].filter(Boolean).join(" ");
-  return [first, second, third].filter(Boolean).join(" ");
+  const project = analysis.project[0]?.label;
+  const noun = project ? projectNoun(project) : null;
+  const sentences = [noun ? `A website for ${noun}.` : "A website project."];
+  // Pages are a decision sentence ("Pages: home, menu, contact."), not a feature.
+  const features = unique(
+    analysis.items.filter((i) => i.status === "Confirmed" && FEATURES.has(i.decision as ChecklistDecision)).map((i) => featurePhrase(i.label)),
+  ).slice(0, 3);
+  if (features.length) sentences.push(`${upperFirst(listOf(features.map((f, i) => (i === 0 ? f : lowerFirst(f)))))}.`);
+  const said = features.join(" ").toLowerCase();
+  for (const d of decisions) {
+    if ((d.status !== "Settled" && d.status !== "Settled by you") || d.settledValues.length === 0) continue;
+    // "Customers can order cakes online for pickup" already says pickup.
+    if (d.key === "fulfilment" && d.settledValues.every((m) => said.includes(m.toLowerCase()))) continue;
+    sentences.push(decisionSentence(d));
+  }
+  const excluded = unique(analysis.items.filter((i) => i.status === "OutOfScope").map((i) => lowerFirst(i.label)));
+  const later = unique(analysis.items.filter((i) => parkedKind(i) === "deferred").map((i) => lowerFirst(i.label)));
+  if (excluded.length) sentences.push(`Not included: ${listOf(excluded)}.`);
+  if (later.length) sentences.push(`Later: ${listOf(later)}.`);
+  return sentences.join(" ");
 }
 
 /** The client's request (S1…), then each reply (R1…), split back into the replies as pasted. */
@@ -369,6 +426,7 @@ export function headerLine(d: Pick<BriefDocument, "date" | "settled" | "openQues
 export function decisionDetail(r: DecisionRow): string {
   const parts: string[] = [r.status];
   if (r.reason) parts.push(r.reason);
+  if (r.status === "Settled" && r.quote) parts.push(`“${r.quote}”`);
   const said = r.clientSaid.map((q) => `“${q}”`).join(", ");
   if (r.status === "Set by you") parts.push(said ? `client said: ${said}` : "the client said nothing about this");
   if (r.status === "Settled by you" && said) parts.push(`client said: ${said}`);
@@ -408,7 +466,9 @@ export function documentToMarkdown(d: BriefDocument): string {
   section("decisions");
   for (const r of d.decisions) {
     const src = sourceText(r.sources, r.replaces);
-    out.push(`- ${r.name}: ${r.value ?? NOT_STATED} — ${decisionDetail(r)}${src ? ` (${src})` : ""}`);
+    // "- Pages: — Missing": the dash is the value, so no second dash before the status.
+    const value = r.value === null ? NO_VALUE : `${r.value} —`;
+    out.push(`- ${r.name}: ${value} ${decisionDetail(r)}${src ? ` (${src})` : ""}`);
   }
   out.push(...none(d.decisions));
 
