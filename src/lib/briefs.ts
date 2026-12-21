@@ -261,3 +261,8 @@ export function briefScores(brief: SavedBrief): { addressed: { num: number; den:
 export function formatDay(iso: string): string {
   return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
+
+/** "21 Dec 2026, 14:05". */
+export function formatDayTime(iso: string): string {
+  return `${formatDay(iso)}, ${new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+}

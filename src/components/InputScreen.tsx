@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { btnPrimary, btnSecondary, monoLabel, Pill, Wordmark, type Tone } from "@/components/ui";
+import Link from "next/link";
+import { btnPrimary, btnQuiet, btnSecondary, monoLabel, Pill, Wordmark, type Tone } from "@/components/ui";
 import { MAX_REQUEST_CHARS, MIN_REQUEST_CHARS } from "@/lib/limits";
 import { formatDay, MAX_BRIEFS } from "@/lib/briefs";
 
@@ -78,6 +79,7 @@ export function InputScreen({
   error,
   notice,
   capWarning = null,
+  savedBriefs = 0,
 }: {
   text: string;
   onTextChange: (text: string) => void;
@@ -88,6 +90,8 @@ export function InputScreen({
   notice?: ReactNode;
   /** At the 20-brief cap: the brief that analysing this request would remove. */
   capWarning?: { title: string; updatedAt: string } | null;
+  /** Saved briefs in this browser: "Your briefs (n) →" under the request box when there are any. */
+  savedBriefs?: number;
 }) {
   const length = text.trim().length;
   const tooShort = length > 0 && length < MIN_REQUEST_CHARS;
@@ -171,6 +175,11 @@ export function InputScreen({
             </p>
           </div>
 
+          {savedBriefs > 0 && (
+            <Link href="/briefs" className={`${btnQuiet} self-start text-base sm:self-end`}>
+              Your briefs ({savedBriefs}) <span aria-hidden>→</span>
+            </Link>
+          )}
           {error && (
             <div
               role="alert"

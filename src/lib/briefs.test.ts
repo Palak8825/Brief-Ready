@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS } from "./brief-doc";
+import { buildBrief } from "./brief";
+import { splitSentences } from "./sentences";
 import {
+  briefScores,
+  briefStatus,
   byUpdated,
   capVictim,
   createBrief,
@@ -20,7 +24,7 @@ import {
 } from "./briefs";
 import { DRAFT_KEY, LEGACY_DRAFT_KEY, saveDraft } from "./draft";
 import { EXAMPLE_REQUEST } from "./example";
-import { EMPTY_REPLIES } from "./reply";
+import { EMPTY_REPLIES, type ReplyState } from "./reply";
 import type { AnalyzeResponse } from "./types";
 
 function memoryStorage() {
@@ -194,5 +198,46 @@ describe("storage v4: the 20-brief cap and storage errors", () => {
       throw new Error("SecurityError: access denied");
     };
     expect(writeStore(blocked, storeWith(1))).toEqual({ ok: false, reason: "unavailable" });
+  });
+});
+
+describe("dashboard status chip (derived, never stored)", () => {
+  const BAKERY = (() => {
+    const text = "We need a website for our bakery. It needs a menu page.";
+    const sentences = splitSentences(text);
+    const brief = buildBrief(text, sentences, {
+      candidates: [
+        { label: "Bakery website", decision: "project", modality: "required", sentenceId: "S1", quote: "We need a website for our bakery" },
+        { label: "Menu page", decision: "pages", modality: "required", sentenceId: "S2", quote: "It needs a menu page" },
+      ],
+      vagueTerms: [],
+    }, new Date(2026, 11, 20));
+    return { ...brief, sentences, meta: { model: "m", ms: 1, reviewMs: null, reviewStatus: "disabled" } } satisfies AnalyzeResponse;
+  })();
+  const fresh = () => createBrief(EMPTY_STORE, { request: "x", analysis: BAKERY }, T0, "s1").brief;
+  const pendingProposal = (id: string) => ({ id, state: "pending" }) as unknown as ReplyState["proposals"][number];
+
+  it("open questions, nothing sent: 'Questions to send'", () => {
+    expect(briefStatus(fresh()).label).toBe("Questions to send");
+  });
+
+  it("client message copied, no reply since: 'Waiting for reply'", () => {
+    expect(briefStatus({ ...fresh(), messageCopiedAt: at(5).toISOString() }).label).toBe("Waiting for reply");
+    // A reply came in after the copy, and questions are still open: more to send.
+    expect(briefStatus({ ...fresh(), messageCopiedAt: at(5).toISOString(), lastReplyAt: at(9).toISOString() }).label).toBe("Questions to send");
+  });
+
+  it("pending updates: 'N updates to review' (singular for one), before anything else", () => {
+    const replies = (n: number): ReplyState => ({ ...EMPTY_REPLIES, texts: ["r"], proposals: Array.from({ length: n }, (_, i) => pendingProposal(`P${i + 1}`)) });
+    expect(briefStatus({ ...fresh(), replies: replies(2), messageCopiedAt: at(1).toISOString() }).label).toBe("2 updates to review");
+    expect(briefStatus({ ...fresh(), replies: replies(1) }).label).toBe("1 update to review");
+  });
+
+  it("no open question left: 'Brief ready'", () => {
+    expect(briefStatus(createBrief(EMPTY_STORE, { request: "x", analysis: ANALYSIS }, T0, "r1").brief).label).toBe("Brief ready");
+  });
+
+  it("scores are Addressed and Settled from the analysis with accepted updates", () => {
+    expect(briefScores(fresh())).toEqual({ addressed: BAKERY.coverage, settled: BAKERY.resolution });
   });
 });

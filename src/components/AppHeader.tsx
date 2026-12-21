@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Wordmark } from "@/components/ui";
 import { projectName } from "@/lib/brief-doc";
@@ -28,6 +29,7 @@ export function AppHeader({
   onNewRequest,
   onHowItWorks,
   pendingReplies = 0,
+  briefCount = 0,
 }: {
   project: string;
   view: View;
@@ -38,6 +40,8 @@ export function AppHeader({
   onHowItWorks?: () => void;
   /** Proposed updates waiting for a decision: the Client reply tab's badge. */
   pendingReplies?: number;
+  /** Saved briefs in this browser: the "My briefs" link's count. */
+  briefCount?: number;
 }) {
   const [confirming, setConfirming] = useState(false);
 
@@ -62,7 +66,15 @@ export function AppHeader({
             </button>
           ))}
         </nav>
-        <div className="ml-auto flex items-center gap-2 sm:ml-0">
+        <div className="ml-auto flex flex-wrap items-center gap-2 sm:ml-0">
+          {!confirming && (
+            <Link
+              href="/briefs"
+              className="inline-flex min-h-11 items-center rounded-lg px-3 font-medium whitespace-nowrap text-header-text hover:bg-header-2 hover:text-paper"
+            >
+              My briefs{briefCount > 0 && ` (${briefCount})`}
+            </Link>
+          )}
           {onHowItWorks && !confirming && (
             <button
               type="button"

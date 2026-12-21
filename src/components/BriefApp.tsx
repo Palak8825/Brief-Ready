@@ -2,6 +2,7 @@
 
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import { browser } from "react-dom";
+import { useSearchParams } from "next/navigation";
 import { AppHeader, projectName, type View } from "@/components/AppHeader";
 import { BriefScreen } from "@/components/BriefScreen";
 import { InputScreen } from "@/components/InputScreen";
@@ -63,15 +64,21 @@ async function requestMatch(reply: string, questions: MatchQuestion[], firstSent
 export default function BriefApp() {
   use(browser("The draft is restored from localStorage."));
 
+  // From My briefs: /?brief=<id> opens a brief, /?new starts a new request, /?example runs the example.
+  const params = useSearchParams();
+  const [intent] = useState(() => ({ open: params.get("brief"), fresh: params.has("new") || params.has("example"), example: params.has("example") }));
+  const fromLink = Boolean(intent.open || intent.fresh);
+
   // The saved briefs (v4; a v3 draft is migrated on first read). The open brief is restored.
   const [store] = useState(() => readStore(browserStorage()));
-  const initial = store.briefs.find((b) => b.id === store.currentId) ?? null;
+  const initial = intent.fresh ? null : (store.briefs.find((b) => b.id === (intent.open ?? store.currentId)) ?? null);
   const [currentId, setCurrentId] = useState<string | null>(initial?.id ?? null);
-  const [text, setText] = useState(initial?.request ?? store.pendingRequest);
+  const [text, setText] = useState(initial?.request ?? (intent.fresh ? "" : store.pendingRequest));
   const [result, setResult] = useState<AnalyzeResponse | null>(initial?.analysis ?? null);
   const [edits, setEdits] = useState<BriefEdits>(initial?.edits ?? EMPTY_EDITS);
   const [replies, setReplies] = useState<ReplyState>(initial?.replies ?? EMPTY_REPLIES);
-  const [restored, setRestored] = useState(Boolean(initial || store.pendingRequest));
+  const [restored, setRestored] = useState(!fromLink && Boolean(initial || store.pendingRequest));
+  const [briefCount, setBriefCount] = useState(store.briefs.length);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [atCap, setAtCap] = useState(() => capVictim(store));
 
@@ -80,6 +87,7 @@ export default function BriefApp() {
     const { store: next, result: saved } = updateStore(browserStorage(), change);
     setSaveError(saved.ok ? null : SAVE_ERROR[saved.reason]);
     setAtCap(capVictim(next));
+    setBriefCount(next.briefs.length);
     return saved;
   }
   const [loading, setLoading] = useState(false);
@@ -137,7 +145,7 @@ export default function BriefApp() {
   // React bails out when the outcome is unchanged, so this does not cascade.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (currentId && result) persist((s) => updateBrief(s, currentId, { request: text, analysis: result, edits, replies }));
+    if (currentId && result) persist((s) => ({ ...updateBrief(s, currentId, { request: text, analysis: result, edits, replies }), currentId }));
     else persist((s) => ({ ...s, currentId: null, pendingRequest: text }));
   }, [currentId, text, result, edits, replies]);
 
@@ -147,6 +155,15 @@ export default function BriefApp() {
 
   // A second click before React re-renders the disabled button must not send a second request.
   const analyzing = useRef(false);
+
+  // The link's intent is read once; the address bar goes back to "/" and "Try the example" runs.
+  const intentHandled = useRef(false);
+  useEffect(() => {
+    if (intentHandled.current || !fromLink) return;
+    intentHandled.current = true;
+    window.history.replaceState(null, "", "/");
+    if (intent.example) runExample();
+  });
 
   /** `input`: the example passes its text, because the state isn't updated until the next render. */
   async function analyze(input: string = text) {
@@ -175,6 +192,12 @@ export default function BriefApp() {
       analyzing.current = false;
       setLoading(false);
     }
+  }
+
+  /** "Try an example" fills the box and runs straight away. */
+  function runExample() {
+    setText(EXAMPLE_REQUEST);
+    void analyze(EXAMPLE_REQUEST);
   }
 
   function dispatch(action: EditAction) {
@@ -237,11 +260,8 @@ export default function BriefApp() {
       <InputScreen
         text={text}
         onTextChange={setText}
-        onExample={() => {
-          // "Try an example" fills the box and runs straight away.
-          setText(EXAMPLE_REQUEST);
-          void analyze(EXAMPLE_REQUEST);
-        }}
+        onExample={runExample}
+        savedBriefs={briefCount}
         onAnalyze={() => void analyze()}
         loading={loading}
         error={error}
@@ -277,7 +297,7 @@ export default function BriefApp() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <AppHeader project={projectName(doc)} view={view} onView={showView} hasEdits={hasEdits} onNewRequest={startOver} onHowItWorks={requestTour} pendingReplies={pending} />
+      <AppHeader project={projectName(doc)} view={view} onView={showView} hasEdits={hasEdits} onNewRequest={startOver} onHowItWorks={requestTour} pendingReplies={pending} briefCount={briefCount} />
       <div className="mx-auto flex w-full max-w-[1360px] flex-col px-[3%] pb-16 break-words">
         {saveNotice}
         {restoredNotice}

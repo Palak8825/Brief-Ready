@@ -9,6 +9,8 @@ import { CONFIRMED_MEANS, ReviewScreen, scoreTip } from "@/components/ReviewScre
 import { ReplyScreen, type ReplyProps } from "@/components/ReplyScreen";
 import { StepBar } from "@/components/StepBar";
 import { InputScreen, PREVIEW_ROWS } from "@/components/InputScreen";
+import { BriefsDashboard, DELETE_CONFIRM, STORAGE_NOTE } from "@/components/MyBriefs";
+import { createBrief, EMPTY_STORE } from "@/lib/briefs";
 import { AppHeader } from "@/components/AppHeader";
 import { TourOffer } from "@/components/TourOffer";
 import { EXAMPLE_REQUEST, isExampleRequest, SAMPLE_REPLY } from "@/lib/example";
@@ -885,5 +887,72 @@ describe("client reply (2E)", () => {
     expect(brief).toContain("Client replied?");
     expect(copyText(doc, effective)).toContain("(R1; replaces S1) (clarified in reply)");
     expect(clientMessage(doc)).not.toContain("ASAP");
+  });
+});
+
+describe("My briefs dashboard", () => {
+  const noop = () => {};
+  const T = new Date("2026-12-21T09:00:00Z");
+  function briefs(n: number) {
+    let store = EMPTY_STORE;
+    for (let i = 1; i <= n; i++) store = createBrief(store, { request: `R${i}`, analysis: analysis(), title: `Brief ${i}` }, new Date(T.getTime() + i * 60_000), `b${i}`).store;
+    return store.briefs;
+  }
+  const dash = (list: ReturnType<typeof briefs>) =>
+    renderToStaticMarkup(createElement(BriefsDashboard, { briefs: list, onRename: noop, onDuplicate: noop, onDelete: noop }));
+
+  it("empty state: the message, both buttons and the browser-only note; never an empty page", () => {
+    const html = dash([]);
+    const text = textOf(html);
+    expect(text).toContain("No briefs yet. Paste a client message or try the example.");
+    expect(html).toMatch(/<a[^>]*href="\/\?new"[^>]*>Paste a client message<\/a>/);
+    expect(html).toMatch(/<a[^>]*href="\/\?example"[^>]*>Try the example<\/a>/);
+    expect(text).toContain(STORAGE_NOTE);
+    expect(STORAGE_NOTE).toBe("Saved only in this browser. Nothing is stored on a server.");
+  });
+
+  it("each card: title, created/updated, Addressed and Settled, the status chip, Open · Duplicate · Rename · Delete", () => {
+    const [b] = briefs(1);
+    const card = textOf(dash([{ ...b, lastReplyAt: "2026-12-21T10:00:00Z" }]));
+    expect(card).toContain("Brief 1");
+    expect(card).toMatch(/Created 21 Dec 2026 · Updated 21 Dec 2026, \d\d:\d\d · Last reply 21 Dec 2026/);
+    const a = analysis();
+    expect(card).toContain(`Addressed ${a.coverage.num}/${a.coverage.den} · Settled ${a.resolution.num}/${a.resolution.den}`);
+    expect(card).toContain("Questions to send");
+    expect(card).toMatch(/Open Brief 1\s+Duplicate\s+Rename\s+Delete/);
+    expect(dash([b])).toContain('href="/?brief=b1"');
+    // The confirm text appears only after Delete is pressed.
+    expect(card).not.toContain(DELETE_CONFIRM);
+    expect(DELETE_CONFIRM).toBe("Delete this brief? This can't be undone.");
+  });
+
+  it("most recently updated first; search by title only from 6 briefs", () => {
+    const five = dash(briefs(5));
+    expect(textOf(five).indexOf("Brief 5")).toBeLessThan(textOf(five).indexOf("Brief 1"));
+    expect(five).not.toContain("Search by title");
+    expect(dash(briefs(6))).toContain("Search by title");
+  });
+
+  it("at 20 briefs Duplicate is disabled and the cap is explained", () => {
+    const html = dash(briefs(20));
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Duplicate<\/button>/);
+    expect(textOf(html)).toContain("20 briefs is the most this browser keeps.");
+  });
+
+  it("the landing page links to 'Your briefs (n) →' only when there are briefs; the header shows 'My briefs (n)'", () => {
+    const landing = (savedBriefs: number) =>
+      renderToStaticMarkup(createElement(InputScreen, { text: "", onTextChange: noop, onExample: noop, onAnalyze: noop, loading: false, error: null, savedBriefs }));
+    expect(landing(0)).not.toContain("Your briefs");
+    expect(landing(3)).toMatch(/<a[^>]*href="\/briefs"[^>]*>Your briefs \(3\)/);
+    const header = renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "review", onView: noop, hasEdits: false, onNewRequest: noop, briefCount: 4 }));
+    expect(header).toMatch(/<a[^>]*href="\/briefs"[^>]*>My briefs \(4\)<\/a>/);
+  });
+
+  it("the landing page warns, naming the brief, before the 21st brief would replace it", () => {
+    const html = renderToStaticMarkup(createElement(InputScreen, {
+      text: "", onTextChange: noop, onExample: noop, onAnalyze: noop, loading: false, error: null,
+      capWarning: { title: "Old yoga site", updatedAt: "2026-11-02T09:00:00Z" },
+    }));
+    expect(textOf(html)).toContain("Analyzing this request removes the one untouched longest: “Old yoga site” (last changed 2 Nov 2026).");
   });
 });
