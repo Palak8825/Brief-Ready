@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { use, useState, type FormEvent } from "react";
+import { use, useEffect, useState, type FormEvent } from "react";
 import { browser } from "react-dom";
 import { btnMuted, btnPrimary, btnQuiet, btnSecondary, monoLabel, Pill, Wordmark, type Tone } from "@/components/ui";
 import {
@@ -41,6 +41,13 @@ export default function MyBriefs() {
   use(browser("Saved briefs live in this browser's localStorage."));
   const [store, setStore] = useState<BriefStore>(() => readStore(browserStorage()));
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  // Next keeps this page alive (React Activity) while you work on a brief; Effects re-run when it is shown
+  // again, so the list is re-read from localStorage (the external system) every time, never stale.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStore(readStore(browserStorage()));
+  }, []);
 
   function change(fn: (s: BriefStore) => BriefStore) {
     const { store: next, result } = updateStore(browserStorage(), fn);

@@ -15,6 +15,7 @@ import {
   MAX_BRIEFS,
   MIGRATED_ID,
   readStore,
+  openingState,
   renameBrief,
   startNewRequest,
   STORE_KEY,
@@ -262,5 +263,26 @@ describe("dashboard status chip (derived, never stored)", () => {
 
   it("scores are Addressed and Settled from the analysis with accepted updates", () => {
     expect(briefScores(fresh())).toEqual({ addressed: BAKERY.coverage, settled: BAKERY.resolution });
+  });
+});
+
+describe("opening the main page (/?new, /?brief=<id>, /?example)", () => {
+  const params = (query: string) => new URLSearchParams(query);
+  const open = () => updateBrief(storeWith(2), "b1", { request: "edited" }, at(9)); // b2 is open
+
+  it("/?new opens a blank request even with a brief open, like the header's New request; the brief stays saved", () => {
+    const store = open();
+    expect(store.currentId).toBe("b2");
+    expect(openingState(store, params("new"))).toMatchObject({ brief: null, text: "", restored: false, intent: { fresh: true } });
+    expect(openingState({ ...store, currentId: null, pendingRequest: "half typed" }, params("new")).text).toBe("");
+    // The header's New request leaves the same state behind.
+    expect(openingState(startNewRequest(store), params(""))).toMatchObject({ brief: null, text: "" });
+  });
+
+  it("/?example starts blank and runs the example; /?brief=<id> opens that brief; a plain visit restores the open one", () => {
+    const store = open();
+    expect(openingState(store, params("example"))).toMatchObject({ brief: null, text: "", intent: { example: true } });
+    expect(openingState(store, params("brief=b1"))).toMatchObject({ brief: { id: "b1" }, text: "edited", restored: false });
+    expect(openingState(store, params(""))).toMatchObject({ brief: { id: "b2" }, restored: true });
   });
 });

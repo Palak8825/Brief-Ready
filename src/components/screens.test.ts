@@ -959,6 +959,14 @@ describe("My briefs dashboard", () => {
     expect(header).toMatch(/<a[^>]*href="\/briefs"[^>]*>My briefs \(4\)<\/a>/);
   });
 
+  it("the main page remounts on every Link navigation (bfcacheId key), so /?new and Open aren't served the kept-alive old state", () => {
+    const wrapper = readFileSync(join(process.cwd(), "src/components/FreshBriefApp.tsx"), "utf8");
+    expect(wrapper).toMatch(/const \{ bfcacheId \} = useRouter\(\);\s+return <BriefApp key=\{bfcacheId\} \/>/);
+    expect(readFileSync(join(process.cwd(), "src/app/page.tsx"), "utf8")).toContain("<FreshBriefApp />");
+    // My briefs re-reads the list whenever it is shown again.
+    expect(readFileSync(join(process.cwd(), "src/components/MyBriefs.tsx"), "utf8")).toMatch(/useEffect\(\(\) => \{[\s\S]*?setStore\(readStore\(browserStorage\(\)\)\);\s+\}, \[\]\);/);
+  });
+
   it("'New request' in the header asks nothing: no confirm, nothing is cleared", () => {
     const html = renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "review", onView: noop, onNewRequest: noop }));
     expect(html).toMatch(/<button[^>]*>New request<\/button>/);

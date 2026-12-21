@@ -15,7 +15,7 @@ import { activeStep, goToStep, type Step } from "@/lib/steps";
 import { HINT_TEXT, recordTourChoice, shouldOfferTour, takeHint, tourSelector, tourStepsFor, type Hint } from "@/lib/tour";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction } from "@/lib/brief-doc";
 import { browserStorage } from "@/lib/draft";
-import { capVictim, createBrief, newBriefId, startNewRequest, readStore, SAVE_ERROR, updateBrief, updateStore, type SaveResult } from "@/lib/briefs";
+import { capVictim, createBrief, newBriefId, openingState, startNewRequest, readStore, SAVE_ERROR, updateBrief, updateStore, type SaveResult } from "@/lib/briefs";
 import { EXAMPLE_REQUEST, isExampleRequest, SAMPLE_REPLY } from "@/lib/example";
 import { importScreenshot } from "@/lib/screenshot-client";
 import { acceptedReplyCount } from "@/lib/export";
@@ -67,18 +67,18 @@ export default function BriefApp() {
 
   // From My briefs: /?brief=<id> opens a brief, /?new starts a new request, /?example runs the example.
   const params = useSearchParams();
-  const [intent] = useState(() => ({ open: params.get("brief"), fresh: params.has("new") || params.has("example"), example: params.has("example") }));
-  const fromLink = Boolean(intent.open || intent.fresh);
-
   // The saved briefs (v4; a v3 draft is migrated on first read). The open brief is restored.
+  // A fresh navigation remounts this component (keyed on bfcacheId in FreshBriefApp), so this runs each time.
   const [store] = useState(() => readStore(browserStorage()));
-  const initial = intent.fresh ? null : (store.briefs.find((b) => b.id === (intent.open ?? store.currentId)) ?? null);
+  const [opening] = useState(() => openingState(store, params));
+  const { intent, brief: initial } = opening;
+  const fromLink = Boolean(intent.open || intent.fresh);
   const [currentId, setCurrentId] = useState<string | null>(initial?.id ?? null);
-  const [text, setText] = useState(initial?.request ?? (intent.fresh ? "" : store.pendingRequest));
+  const [text, setText] = useState(opening.text);
   const [result, setResult] = useState<AnalyzeResponse | null>(initial?.analysis ?? null);
   const [edits, setEdits] = useState<BriefEdits>(initial?.edits ?? EMPTY_EDITS);
   const [replies, setReplies] = useState<ReplyState>(initial?.replies ?? EMPTY_REPLIES);
-  const [restored, setRestored] = useState(!fromLink && Boolean(initial || store.pendingRequest));
+  const [restored, setRestored] = useState(opening.restored);
   const [briefCount, setBriefCount] = useState(store.briefs.length);
   const [saveError, setSaveError] = useState<string | null>(null);
   // Screenshot import: fills the box only; the user checks the text and presses Analyze.

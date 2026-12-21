@@ -271,3 +271,25 @@ export function formatDayTime(iso: string): string {
 export function startNewRequest(store: BriefStore): BriefStore {
   return { ...store, currentId: null, pendingRequest: "" };
 }
+
+/**
+ * What the main page opens with. /?new (My briefs' "New request") and
+ * /?example start blank, exactly like the header's New request, whatever
+ * brief was open; /?brief=<id> opens that brief; a plain visit restores the
+ * open brief or the request being typed.
+ */
+export function openingState(
+  store: BriefStore,
+  params: { get(name: string): string | null; has(name: string): boolean },
+): {
+  intent: { open: string | null; fresh: boolean; example: boolean };
+  brief: SavedBrief | null;
+  text: string;
+  restored: boolean;
+} {
+  const intent = { open: params.get("brief"), fresh: params.has("new") || params.has("example"), example: params.has("example") };
+  if (intent.fresh) return { intent, brief: null, text: "", restored: false };
+  const brief = store.briefs.find((b) => b.id === (intent.open ?? store.currentId)) ?? null;
+  if (intent.open) return { intent, brief, text: brief?.request ?? "", restored: false };
+  return { intent, brief, text: brief?.request ?? store.pendingRequest, restored: Boolean(brief || store.pendingRequest) };
+}
