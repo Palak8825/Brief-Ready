@@ -117,6 +117,15 @@ describe("storage v4: create, open, duplicate, rename, delete", () => {
     expect(brief).toMatchObject({ title: "Untitled brief", createdAt: T0.toISOString(), updatedAt: T0.toISOString(), edits: EMPTY_EDITS, replies: EMPTY_REPLIES });
   });
 
+  it("the example creates a brief titled 'Example: Website for our bakery'; its sample reply then updates that same brief", () => {
+    const { store, brief } = createBrief(EMPTY_STORE, { request: EXAMPLE_REQUEST, analysis: ANALYSIS }, T0, "ex");
+    expect(brief.title).toBe("Example: Website for our bakery");
+    const replied = updateBrief(store, "ex", { replies: { ...EMPTY_REPLIES, texts: ["We'd like it live by 15 January."] } }, at(1));
+    expect(replied.briefs.map((b) => [b.id, b.title, b.lastReplyAt])).toEqual([["ex", EXAMPLE_TITLE, at(1).toISOString()]]);
+    // Any edit to the example's text makes it the user's own request, titled from the analysis.
+    expect(createBrief(EMPTY_STORE, { request: EXAMPLE_REQUEST + " ", analysis: ANALYSIS }).brief.title).toBe("Untitled brief");
+  });
+
   it("autosave: updatedAt moves only on a real change; a new matched reply sets lastReplyAt", () => {
     const store = storeWith(1);
     const reopened = updateBrief(store, "b1", { request: "Request 1", analysis: ANALYSIS, edits: EMPTY_EDITS, replies: EMPTY_REPLIES }, at(60));
