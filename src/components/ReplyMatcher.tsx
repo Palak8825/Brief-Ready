@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { SourceButton } from "@/components/SourceHighlight";
-import { btnPrimary, btnSecondary, monoLabel, Pill, type Tone } from "@/components/ui";
+import { btnMuted, btnPrimary, btnSecondary, monoLabel, Pill, type Tone } from "@/components/ui";
 import { decisionName, formatIsoDate, primaryReason, reasonLabel, reasonLabels } from "@/lib/copy";
 import {
   findContradictions,
@@ -169,7 +169,10 @@ function ProposalCard({
         <span className="min-w-0 break-words text-body sm:flex-1">
           “{p.quote}” <span className="font-mono text-xs text-teal">{p.sentenceId}</span>
         </span>
-        <span className="font-medium text-ink">{DECIDED_TEXT[p.state]}</span>
+        <span className="font-medium text-ink">{p.settledByYou ? "Settled by you · applied to the brief" : DECIDED_TEXT[p.state]}</span>
+        <button type="button" className={`${btnMuted} min-h-11 self-start sm:self-auto`} aria-label={`Undo: ${p.label}`} onClick={() => onAction({ type: "undo", id: p.id })}>
+          Undo
+        </button>
       </li>
     );
   }
@@ -299,7 +302,10 @@ function ProposalCard({
           <button type="button" className={`${btnSecondary} min-h-11`} aria-label={ask("Keep question open")} onClick={() => onAction({ type: "keepOpen", id: p.id })}>
             Keep question open
           </button>
-          <span className="text-sm text-muted">An ambiguous answer can’t settle anything. Ask again.</span>
+          <button type="button" className={`${btnSecondary} min-h-11`} aria-label={ask("Accept anyway")} onClick={() => onAction({ type: "acceptAnyway", id: p.id })}>
+            Accept anyway
+          </button>
+          <span className="text-sm text-muted">An ambiguous answer settles nothing by itself. Ask again, or accept it anyway if you know what the client means.</span>
         </div>
       ) : (
         <div data-tour="decide" className="flex flex-wrap gap-2">
@@ -309,6 +315,11 @@ function ProposalCard({
           <button type="button" className={`${btnSecondary} min-h-11`} aria-label={ask("Reject")} onClick={() => onAction({ type: "reject", id: p.id })}>
             Reject
           </button>
+          {p.status === "Partial" && (
+            <button type="button" className={`${btnSecondary} min-h-11`} aria-label={ask("Accept anyway")} title="Settle it as the client said it: no follow-up question" onClick={() => onAction({ type: "acceptAnyway", id: p.id })}>
+              Accept anyway
+            </button>
+          )}
         </div>
       )}
     </li>
@@ -539,6 +550,21 @@ export function ReplyMatcher({
               <ul className="flex flex-col gap-1 rounded-lg border border-dashed border-missing px-4 py-2 text-sm text-body">
                 {stillOpen.map((q) => (
                   <li key={q.id}>{q.text}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {(last.askedYou ?? []).length > 0 && (
+            <div data-asked-you className="flex flex-col gap-2">
+              <h4 className="text-sm font-semibold text-ink">
+                Client asked you to ({last.askedYou!.length}) <span className="font-normal text-muted">· for you to do; nothing in the brief changes</span>
+              </h4>
+              <ul className="flex flex-col gap-1 text-sm text-body">
+                {last.askedYou!.map((id) => (
+                  <li key={id}>
+                    <span className="font-mono text-xs text-teal">{id}</span> “{replies.sentences.find((s) => s.id === id)?.text}”
+                  </li>
                 ))}
               </ul>
             </div>

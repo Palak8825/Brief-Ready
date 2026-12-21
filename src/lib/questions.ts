@@ -1,7 +1,7 @@
 import { FULFILMENT_NOT_STATED, type ChecklistDecision, type ChecklistRow } from "./checklist";
 import type { Sentence } from "./sentences";
 import { confirmQuestion } from "./speakers";
-import { isDelegatedReason, isTentativeReason, isUnknownReason } from "./clause";
+import { isApproximateDateReason, isDelegatedReason, isTentativeReason, isUnknownReason } from "./clause";
 import { decisionName } from "./copy";
 import { STYLE_OPTIONS_FOLLOW_UP, VISUAL_STYLE_QUESTION } from "./style";
 import { DECISION_PARTS, isParked, PART_NAMES, PAYMENT_METHOD_MISSING, type BriefItem, type DecisionPart } from "./status";
@@ -159,6 +159,8 @@ export function followUpQuestion(decision: ChecklistDecision, label: string | un
   if (s.reasons.some(isUnknownReason)) return `${said} Shall I recommend an option for ${topic} and set it up?`;
   if (s.reasons.includes("no concrete date")) return `${said} Which exact date should we plan for?`;
   if (s.reasons.includes(PAYMENT_METHOD_MISSING)) return paymentMethodQuestion(s.quote);
+  // "In about 10 days": a day counted from today, said loosely. Ask to lock it in.
+  if (decision === "launch_date" && s.parsedDate && s.reasons.some(isApproximateDateReason)) return `Shall I lock in ${dayMonth(s.parsedDate)}?`;
   // "January 28th should work": a date, softly agreed. Ask to lock it in.
   if (decision === "launch_date" && s.parsedDate && s.reasons.some(isTentativeReason)) return `Shall I lock in ${dayMonth(s.parsedDate)} as the launch date?`;
   if (s.reasons.some(isTentativeReason)) return `${said} Is that a firm yes for this project?`;
@@ -291,7 +293,14 @@ export function optionsQuestion(item: BriefItem): string {
 function lockInCandidate(own: readonly BriefItem[]): BriefItem | undefined {
   return own.find(
     // A reply's soft date gets the reply's own follow-up ("… as the launch date?").
-    (i) => i.decision === "launch_date" && i.status === "Unclear" && !i.fromReply && !isParked(i) && i.parsedDate && i.reasons.some(isTentativeReason),
+    // "In about 10 days" in the request: the day it counts to, to lock in.
+    (i) =>
+      i.decision === "launch_date" &&
+      i.status === "Unclear" &&
+      !i.fromReply &&
+      !isParked(i) &&
+      i.parsedDate &&
+      i.reasons.some((r) => isTentativeReason(r) || isApproximateDateReason(r)),
   );
 }
 

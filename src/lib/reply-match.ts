@@ -6,6 +6,7 @@ import {
   DELEGATED_REASON,
   detectSignals,
   expandToClause,
+  isApproximateDateReason,
   isDelegatedReason,
   isModifierClause,
   isTimingPhrase,
@@ -359,14 +360,11 @@ export function verifyMatches(
         ...CODE_VAGUE_WORDS.filter((w) => containsWord(c.matchedText, w)),
       ].map((t) => t.toLowerCase())),
     ].filter((t) => style?.kind !== "option" || !isOptionWord(t)); // picking "Clean and minimal" is a choice, not a vague word
-    const modelStatus = STATUS[m.status];
-    const passages = styleDelegation(
-      applyModelStatus(
-        assignParts(question.decision, checkPassages(reply, sentence, c, question.decision, m.modality, vague, referenceDate)),
-        modelStatus,
-      ),
-      style,
-    );
+    const checked = assignParts(question.decision, checkPassages(reply, sentence, c, question.decision, m.modality, vague, referenceDate));
+    // "In about 10 days": code counted the day, so it is Partial (a day to lock in), never Ambiguous, whatever the model said.
+    const approximateDay = checked.some((x) => x.reasons.some(isApproximateDateReason)) && checked.every((x) => x.status !== "Ambiguous");
+    const modelStatus = approximateDay && STATUS[m.status] === "Ambiguous" ? "Partial" : STATUS[m.status];
+    const passages = styleDelegation(applyModelStatus(checked, modelStatus), style);
     const whole = summarise(passages);
     const multiple = passages.length > 1 || passages.some((x) => x.part);
 

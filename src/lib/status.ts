@@ -1,5 +1,5 @@
 import * as chrono from "chrono-node";
-import { parseLaunch } from "./launch";
+import { parseLaunch, parseRelativeLaunch } from "./launch";
 import { compareLaunch, isWholeMonth, type LaunchRange } from "./launch-range";
 import {
   detectSignals,
@@ -11,6 +11,7 @@ import {
   isUnknownReason,
   isDelegatedReason,
   DELEGATED_REASON,
+  APPROXIMATE_DATE_REASON,
   TENTATIVE_REASON,
   UNKNOWN_REASON,
   AWAITING_REASON,
@@ -80,6 +81,8 @@ export interface BriefItem {
   supersedes?: string[];
   /** Accepted from a client reply: sentenceId is then a reply sentence (R…) and offsets are reply offsets. */
   fromReply?: boolean;
+  /** "Accept anyway": you settled an Ambiguous or Partial answer yourself. Its quote stays the evidence. */
+  settledByYou?: boolean;
   /** Reply items: the original-request items on the same decision this answer clarifies. */
   clarifies?: string[];
   /** Reply items answering one part of a decision (domain or hosting of domain_hosting). */
@@ -298,6 +301,11 @@ export function evaluate(
     lower(`model marked ${modality}, no supporting wording`);
   }
 
+  // "in about 10 days", "next week", "10 din mein": a day counted from today. Its words ("about") are the
+  // approximation, never a vague term: approximate makes it Partial (a day to lock in), never Ambiguous.
+  const relative = decision === "launch_date" ? parseRelativeLaunch(clause, referenceDate) : null;
+  if (relative) vagueInQuote = vagueInQuote.filter((t) => !relative.phrase.toLowerCase().includes(t.toLowerCase()) && !t.toLowerCase().includes(relative.phrase.toLowerCase()));
+
   // Reason de-dup: a vague word inside a hedge already named (Tentative ("I guess")) is not
   // listed again as Vague: "guess". It still lowers the status, so nothing else changes.
   const tentativeListed = reasons.some(isTentativeReason);
@@ -316,7 +324,11 @@ export function evaluate(
 
   let parsedDate: string | undefined;
   let launch: LaunchRange | undefined;
-  if (decision === "launch_date") {
+  if (relative) {
+    launch = relative.range;
+    parsedDate = relative.date;
+    if (relative.approximate) lower(`${APPROXIMATE_DATE_REASON}: "${relative.phrase}"`);
+  } else if (decision === "launch_date") {
     // "by the end of January", "mid June", "28 January": an interval to build to. "soon", "ASAP": none.
     launch = parseLaunch(clause, referenceDate, (t) => parseConcreteDate(t, referenceDate)) ?? undefined;
     parsedDate = launch?.target ?? parseConcreteDate(clause, referenceDate) ?? undefined;

@@ -140,10 +140,12 @@ function baseLines(analysis: AnalyzeResponse): Omit<DocLine, "edited" | "hidden"
     const ids = [...new Set((i.supersedes ?? []).map((id) => byId.get(id)?.sentenceId).filter((s) => s !== undefined))];
     return i.fromReply && ids.length ? { replaces: ids } : {};
   };
+  /** "Accept anyway": the client's words are still the evidence, and the line says who settled it. */
+  const quoteOf = (i: (typeof analysis.items)[number]) => (i.settledByYou ? `settled by you, client said: "${i.quote}"` : `"${i.quote}"`);
   for (const i of analysis.items.filter((i) => i.status === "Confirmed")) {
     const date = i.parsedDate ? ` (${i.parsedDate})` : "";
     line(
-      { id: `item:${i.id}`, section: "deliverables", text: `${i.label}${date}`, detail: `"${i.quote}"`, sources: sourcesOf(i), ...replacesOf(i), spans: spansOf([i]), checkable: true },
+      { id: `item:${i.id}`, section: "deliverables", text: `${i.label}${date}`, detail: quoteOf(i), sources: sourcesOf(i), ...replacesOf(i), spans: spansOf([i]), checkable: true },
       !!i.fromReply,
     );
   }
@@ -185,7 +187,7 @@ function baseLines(analysis: AnalyzeResponse): Omit<DocLine, "edited" | "hidden"
     // "Possible later (R3–R4)": a later note sits beside the v1 exclusion, never replaces it.
     const later = i.reasons.filter((r) => r.startsWith("possible later (")).map(reasonLabel);
     line(
-      { id: `item:${i.id}`, section: "outOfScope", text: i.label, detail: [`"${i.quote}"`, ...later].join(" · "), sources: sourcesOf(i), ...replacesOf(i), spans: spansOf([i]), checkable: false },
+      { id: `item:${i.id}`, section: "outOfScope", text: i.label, detail: [quoteOf(i), ...later].join(" · "), sources: sourcesOf(i), ...replacesOf(i), spans: spansOf([i]), checkable: false },
       !!i.fromReply,
     );
   }
@@ -382,9 +384,15 @@ export function briefToMarkdown(doc: BriefDoc): string {
     out.push("", `## ${SECTION_TITLES[section]}`);
     out.push(...(lines.length ? lines.map(lineToMarkdown) : ["- None"]));
   }
-  if (doc.notUsed.length) {
+  const asked = doc.notUsed.filter((n) => n.askedYou);
+  const notUsed = doc.notUsed.filter((n) => !n.askedYou);
+  if (asked.length) {
+    out.push("", "## Client asked you to");
+    out.push(...asked.map((n) => `- ${n.sentenceId}: "${n.text}"`));
+  }
+  if (notUsed.length) {
     out.push("", "## Sentences with no requirement");
-    out.push(...doc.notUsed.map((n) => `- ${n.sentenceId}: "${n.text}" — ${n.note}`));
+    out.push(...notUsed.map((n) => `- ${n.sentenceId}: "${n.text}" — ${n.note}`));
   }
   out.push("", "## Client questions");
   out.push(

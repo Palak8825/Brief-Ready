@@ -107,6 +107,18 @@ export function isTentativeReason(reason: string): boolean {
   return reason === TENTATIVE_REASON || reason.startsWith(`${TENTATIVE_REASON}: `);
 }
 
+/**
+ * "in about 10 days", "in a month", "next week": a launch day counted from today, said loosely.
+ * As written it carries the words: approximate date: "in about 10 days". Partial, never Ambiguous.
+ */
+export const APPROXIMATE_DATE_REASON = "approximate date";
+export const isApproximateDateReason = (reason: string) => reason.startsWith(`${APPROXIMATE_DATE_REASON}: `);
+
+/**
+ * You settled it with "Accept anyway" on an Ambiguous or Partial answer: code never does this by itself.
+ */
+export const SETTLED_BY_YOU_REASON = "settled by you";
+
 /** Includes hedges: "I guess", "I think", "I suppose", "probably", "not sure"; Hinglish v1: "shayad", "dekhte hain", "baad mein", "ho sakta hai", "socha hai". */
 export const TENTATIVE =
   /\b(maybe|might|possibly|perhaps|could|later|eventually|if\s+possible|probably|not\s+sure|i\s+(?:guess|think|suppose)|should\s+(?:work|be\s+(?:fine|ok(?:ay)?|good|alright))|shayad|dekhte\s+hain|baad\s+me(?:in)?|ho\s+sakta\s+hai|socha\s+hai)\b/i;
@@ -422,4 +434,18 @@ export function detectSignals(sentence: string, clause: ClauseMatch): ClauseSign
     unknown,
     delegated,
   };
+}
+
+/**
+ * Asked of the freelancer, not of the site: "Share some sample designs", "Can you send me a quote?",
+ * "Please show us a few examples", "sample designs bhej do". Never a requirement or an answer.
+ */
+const ASK_YOU =
+  /^\s*(?:(?:hi|hello|hey)\b[,!]?\s*)?(?:(?:also|and|so|ok(?:ay)?)\b,?\s*)?(?:(?:could|can|would|will)\s+you\s+(?:please\s+)?|please\s+(?:could\s+you\s+)?|kindly\s+)?(?:share|send|show|email|e-mail|forward|mail)\b(?!\s+(?:buttons?|icons?)\b)/i;
+const ASK_YOU_HINDI = /\b(?:bhej|dikha)\s*(?:o|do|dena|dijiye|iye)\b/i;
+/** "Can you show the prices on the menu page": the site shows it, so it is a requirement. */
+const FOR_THE_SITE = /\b(?:on|in|to)\s+(?:the|our|my)\s+(?:web\s*)?(?:site|pages?|homepage|home\s+page|menu\s+page|footer|header)\b|\b(?:customers?|visitors?|users?)\b/i;
+
+export function asksYou(text: string): boolean {
+  return (ASK_YOU.test(text) || ASK_YOU_HINDI.test(text)) && !FOR_THE_SITE.test(text);
 }

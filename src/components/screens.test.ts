@@ -762,12 +762,13 @@ describe("client reply (2E)", () => {
     expect(review(a, state)).toContain("Not matched to an open question (1) · check these yourself; nothing was changed R1 “Actually we do want online payments.”");
   });
 
-  it("an ambiguous proposal can only keep the question open", async () => {
+  it("an ambiguous proposal keeps the question open, or you accept it anyway: never a plain Accept", async () => {
     const { a, state } = await matched("ASAP again.", [{ questionId: "launch_date", sentenceId: "R1", quote: "ASAP again" }]);
     const text = review(a, state);
     expect(text).toContain("Ambiguous");
     expect(text).toContain("Keep question open");
-    expect(text).not.toMatch(/\bAccept\b/);
+    expect(text).toContain("Accept anyway");
+    expect(text.replace(/Accept anyway/g, "")).not.toMatch(/\bAccept\b/);
   });
 
   it("a missing decision shows the proposed new entry", async () => {
@@ -795,8 +796,8 @@ describe("client reply (2E)", () => {
     const classes = row![1].split(" ");
     expect(classes).toEqual(expect.arrayContaining(["flex", "flex-col", "sm:flex-row", "sm:items-center"]));
     expect(classes).not.toContain("flex-wrap"); // wrapping only from sm up
-    // Children in order: label, quote + source, status.
-    expect(textOf(row![2]).trim()).toBe("LAUNCH DATE “15 January works for us” R1 Rejected · the brief is unchanged");
+    // Children in order: label, quote + source, status, then Undo.
+    expect(textOf(row![2]).trim()).toBe("LAUNCH DATE “15 January works for us” R1 Rejected · the brief is unchanged Undo");
   });
 
   it("handled proposals fold into one closed 'Reviewed (n)' list; pending ones stay full cards", async () => {
