@@ -146,6 +146,7 @@ function ReplyTag({ item }: { item: BriefItem }) {
   return (
     <span className="self-start rounded border border-edit-line px-1.5 py-px font-mono text-xs font-medium tracking-wide text-teal">
       FROM CLIENT REPLY · {item.sentenceId}
+      {item.settledByYou && " · SETTLED BY YOU"}
     </span>
   );
 }
@@ -157,9 +158,13 @@ function retryCount(n: number): string {
 
 function checksLine(item: BriefItem, review: AnalyzeResponse["meta"]["reviewStatus"]): string {
   const parts = [item.fromReply ? "Exact quote found in the client’s reply" : "Exact quote found"];
-  parts.push(item.reasons.includes("milestone condition") ? reasonLabel("milestone condition") : "no negation or hedging");
+  // Settled by you: what made the client's answer unclear is still shown, never "no hedging".
+  const unclear = item.settledByYou ? reasonLabels(item.reasons.filter((r) => r !== "settled by you" && !r.startsWith("stated as "))) : [];
+  if (unclear.length) parts.push(`client said it loosely: ${unclear.join(", ")}`);
+  else parts.push(item.reasons.includes("milestone condition") ? reasonLabel("milestone condition") : "no negation or hedging");
   // The AI review ran on the original request only; reply answers were accepted by you.
-  if (item.fromReply) parts.push("accepted by you");
+  if (item.settledByYou) parts.push("settled by you (the client's answer was not clear)");
+  else if (item.fromReply) parts.push("accepted by you");
   else if (review === "done") parts.push("AI check: no doubts");
   else if (review === "disabled") parts.push("AI check: off");
   if (item.parsedDate) parts.push(`date: ${formatIsoDate(item.parsedDate)}`);
@@ -193,6 +198,9 @@ function Trace({ result }: { result: AnalyzeResponse }) {
   const rejected = of("Rejected");
   const missing = rows("Missing");
   const dormant = rows("Dormant");
+  // "Share some sample designs": asked of you, kept apart from sentences with no requirement.
+  const askedYou = result.notUsed.filter((n) => n.askedYou);
+  const notUsed = result.notUsed.filter((n) => !n.askedYou);
   const nameOf = (row: ChecklistRow) => decisionName(row.decision, byId.get(row.itemIds[0] ?? "")?.label);
 
   return (
@@ -332,10 +340,34 @@ function Trace({ result }: { result: AnalyzeResponse }) {
         </Folded>
       )}
 
-      {result.notUsed.length > 0 && (
-        <Folded title="Sentences with no requirement" count={result.notUsed.length} ids={result.notUsed.map((n) => `sentence:${n.sentenceId}`)}>
+      {askedYou.length > 0 && (
+        <Folded title="Client asked you to" count={askedYou.length} ids={askedYou.map((n) => `sentence:${n.sentenceId}`)}>
           <ul className="flex flex-col gap-3">
-            {result.notUsed.map((n) => {
+            {askedYou.map((n) => {
+              const sentence = result.sentences.find((s) => s.id === n.sentenceId);
+              return (
+                <Card key={n.sentenceId} ids={[`sentence:${n.sentenceId}`]} className="border border-line bg-white px-5 py-4">
+                  <p className="flex flex-wrap items-center gap-x-1 text-[15px] text-ink">
+                    “{n.text}”
+                    <SourceButton
+                      sourceKey={`sentence:${n.sentenceId}`}
+                      spans={sentence ? [{ start: sentence.start, end: sentence.end }] : []}
+                      targets={[`sentence:${n.sentenceId}`]}
+                      label={n.sentenceId}
+                    />
+                  </p>
+                  <p className="text-[13px] text-muted">For you to do, not a requirement for the site.</p>
+                </Card>
+              );
+            })}
+          </ul>
+        </Folded>
+      )}
+
+      {notUsed.length > 0 && (
+        <Folded title="Sentences with no requirement" count={notUsed.length} ids={notUsed.map((n) => `sentence:${n.sentenceId}`)}>
+          <ul className="flex flex-col gap-3">
+            {notUsed.map((n) => {
               const sentence = result.sentences.find((s) => s.id === n.sentenceId);
               return (
                 <Card key={n.sentenceId} ids={[`sentence:${n.sentenceId}`]} className="border border-line bg-white px-5 py-4">

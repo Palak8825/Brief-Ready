@@ -1,5 +1,5 @@
 import { buildChecklist, CHECKLIST_DECISIONS, type ChecklistDecision, type ChecklistRow } from "./checklist";
-import { conditionAndFallback, hasCondition, isDelegatedReason, isFallbackClause, isUnknownReason, type Span } from "./clause";
+import { asksYou, conditionAndFallback, hasCondition, isDelegatedReason, isFallbackClause, isUnknownReason, SETTLED_BY_YOU_REASON, type Span } from "./clause";
 import { decisionName, featureTitle, formatIsoDate, isHumanLabel, reasonLabel } from "./copy";
 import { isFiller } from "./filler";
 import { styleChoice } from "./style";
@@ -153,6 +153,8 @@ export interface Proposal extends ProposalDraft {
    * earlier Confirmed item and adds to it. Accepting it replaces those items (kept as evidence, marked updated).
    */
   extends?: string[];
+  /** "Accept anyway" on an Ambiguous or Partial answer: settled by your click, never by code. */
+  settledByYou?: boolean;
 }
 
 export type UnverifiedReason = "unknown_question" | "sentence_not_found" | "quote_not_in_sentence";
@@ -190,8 +192,11 @@ export interface ReplyState {
   /** All reply sentences, R1…Rn across replies, in the shared offset space (after the request). */
   sentences: Sentence[];
   proposals: Proposal[];
-  /** Results of the latest reply only. `unused`: its sentences no verified match quotes. */
-  last: { round: number; unanswered: string[]; unverified: UnverifiedMatch[]; unused: string[] } | null;
+  /**
+   * Results of the latest reply only. `unused`: its sentences no verified match quotes.
+   * `askedYou`: "Share some sample designs": asked of you, nothing in the brief changes (absent in older saves).
+   */
+  last: { round: number; unanswered: string[]; unverified: UnverifiedMatch[]; unused: string[]; askedYou?: string[] } | null;
   /** Length of the reply log (replies joined by a blank line). */
   logLength: number;
   nextProposal: number;
@@ -226,7 +231,10 @@ export function addMatchResult(
   const shift = (s: Span): Span => ({ start: s.start + offset, end: s.end + offset });
   const round = state.texts.length + 1;
   const proposals: Proposal[] = [];
+  // "Share some sample designs": a request to you. Listed for you, never a change to the brief.
+  const askedYou = new Set(result.sentences.filter((s) => asksYou(s.text)).map((s) => s.id));
   for (const p of result.proposals) {
+    if (passagesOf(p).every((x) => askedYou.has(x.sentenceId) && asksYou(x.clause))) continue;
     const proposal: Proposal = {
       ...p,
       offsets: shift(p.offsets),
@@ -305,6 +313,9 @@ export function addMatchResult(
     proposal.label = delegationLabel(p) ?? replyLabel(p, [...conflicts, ...agrees, ...analysis.items]);
     // "Jan 28 is ideal, but Feb 5 is the absolute latest": one item, titled with both dates.
     if (proposal.launch?.target && !conflicts.length) proposal.label = launchLabel(proposal.launch);
+    // "In about 10 days": "Launch around 31 Dec 2026 ('about 10 days')".
+    const around = approximateLabel(proposal);
+    if (around) proposal.label = around;
     // "2" or "Warm and friendly, please": "Visual style: warm and friendly" in Review, Brief and exports.
     const style = styleTitle(proposal);
     if (style) proposal.label = style;
@@ -320,9 +331,10 @@ export function addMatchResult(
       unverified: result.unverified,
       // "Hi!" or "Thanks so much" is not an unmatched answer.
       unused: result.sentences
-        .filter((s) => !isFiller(s.text) && !result.none?.includes(s.id))
+        .filter((s) => !isFiller(s.text) && !result.none?.includes(s.id) && !askedYou.has(s.id))
         .map((s) => s.id)
         .filter((id) => !proposals.some((p) => passagesOf(p).some((x) => x.sentenceId === id))),
+      askedYou: [...askedYou].filter((id) => !proposals.some((p) => passagesOf(p).some((x) => x.sentenceId === id))),
     },
     logLength: state.logLength + gap + reply.length,
     nextProposal: state.nextProposal + proposals.length,
@@ -871,6 +883,18 @@ function withPartialReason(reasons: readonly string[], partial: boolean): string
  * one per passage, so a settled part is settled and an open one stays open.
  */
 export function proposalItems(p: Proposal): BriefItem[] {
+  const items = answerItems(p);
+  if (!p.settledByYou) return items;
+  // "Accept anyway": settled because you said so. The client's words and the reasons they were unclear stay visible.
+  return items.map((i) => ({
+    ...i,
+    status: i.status === "OutOfScope" ? "OutOfScope" : "Confirmed",
+    reasons: [SETTLED_BY_YOU_REASON, ...i.reasons.filter((r) => r !== PARTIAL_REASON)],
+    settledByYou: true,
+  }));
+}
+
+function answerItems(p: Proposal): BriefItem[] {
   const passages = passagesOf(p);
   const parts = partsOf(p);
   const statuses = passages.map((x) => acceptedStatus(p, x, parts));
@@ -1028,6 +1052,14 @@ export function narrowedLaunches(p: Proposal, items: readonly BriefItem[]): Brie
   );
 }
 
+/** "Launch around 31 Dec 2026 ('about 10 days')" for a launch counted loosely from today; null otherwise. */
+export function approximateLabel(p: Pick<ProposalDraft, "decision" | "parsedDate" | "reasons">): string | null {
+  if (p.decision !== "launch_date" || !p.parsedDate) return null;
+  const words = p.reasons.map((r) => /^approximate date: "(.+)"$/.exec(r)?.[1]).find(Boolean);
+  if (!words) return null;
+  return `Launch around ${formatIsoDate(p.parsedDate)} ('${words.replace(/^(?:in|within|after)\s+/i, "")}')`;
+}
+
 /** "Launch: 28 Jan 2027" or, with a hard limit, "Launch: target 28 Jan 2027 · latest 5 Feb 2027". */
 export function launchLabel(r: LaunchRange): string {
   if (r.target) return `Launch: target ${formatIsoDate(r.target)} · latest ${formatIsoDate(r.latest)}`;
@@ -1108,7 +1140,11 @@ export type ReplyAction =
   | { type: "useReply"; id: string }
   | { type: "keepOriginal"; id: string }
   /** The reply contradicts itself: keep this passage (index), drop the ones it disagrees with. */
-  | { type: "choose"; id: string; passage: number };
+  | { type: "choose"; id: string; passage: number }
+  /** An Ambiguous or Partial answer: settle it as the client said it ("Settled by you"). */
+  | { type: "acceptAnyway"; id: string }
+  /** Back to undecided: any accept, reject or keep, "Accept anyway" included. */
+  | { type: "undo"; id: string };
 
 /**
  * Pure reducer. Only pending proposals change, so a rejected proposal can never
@@ -1117,7 +1153,21 @@ export type ReplyAction =
  */
 export function applyReplyAction(state: ReplyState, analysis: AnalyzeResponse, action: ReplyAction): ReplyState {
   const p = state.proposals.find((x) => x.id === action.id);
-  if (!p || p.state !== "pending") return state;
+  if (!p) return state;
+  if (action.type === "undo") {
+    if (p.state === "pending" || p.state === "confirms") return state;
+    const undecided: Proposal = { ...p, state: "pending" };
+    delete undecided.supersedes;
+    delete undecided.settledByYou;
+    return replace(state, undecided);
+  }
+  if (p.state !== "pending") return state;
+  if (action.type === "acceptAnyway") {
+    // Only your click settles an unclear answer; a self-contradicting reply needs its choice first.
+    if (p.status === "Clear" || p.innerConflict?.length) return state;
+    const conflicts = findContradictions({ ...p, status: "Clear" }, withReplies(analysis, state).items);
+    return replace(state, { ...p, state: "accepted", settledByYou: true, ...(conflicts.length && { supersedes: conflicts.map((i) => i.id) }) });
+  }
   if (p.innerConflict?.length) {
     // Nothing applies until the freelancer picks which of the client's answers stands.
     if (action.type === "reject") return replace(state, { ...p, state: "rejected" });

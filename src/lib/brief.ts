@@ -1,4 +1,5 @@
 import { buildChecklist, type ChecklistRow, type Ratio } from "./checklist";
+import { asksYou } from "./clause";
 import { buildQuestions, type Question } from "./questions";
 import type { ModelOutput, VagueTerm } from "./schema";
 import { isFiller } from "./filler";
@@ -27,9 +28,12 @@ export interface NotUsedSentence {
   sentenceId: string;
   text: string;
   note: string;
+  /** "Share some sample designs": asked of you, not of the site. Listed under "Client asked you to". */
+  askedYou?: boolean;
 }
 
 export const NOT_USED_NOTE = "No requirement was extracted from this sentence — check it manually";
+export const ASKED_YOU_NOTE = "The client asked you to do this; it is not a requirement for the site";
 
 /**
  * Nothing from the request may silently disappear, except conversational
@@ -47,7 +51,7 @@ export function findNotUsed(
     sentences.some((o) => o.message === s.message && o.id !== s.id && usedSentenceIds.has(o.id));
   return sentences
     .filter((s) => !usedSentenceIds.has(s.id) && !isFiller(s.text) && !isFreelancerLine(s) && !answerCovered(s))
-    .map((s) => ({ sentenceId: s.id, text: s.text, note: NOT_USED_NOTE }));
+    .map((s) => (asksYou(s.text) ? { sentenceId: s.id, text: s.text, note: ASKED_YOU_NOTE, askedYou: true } : { sentenceId: s.id, text: s.text, note: NOT_USED_NOTE }));
 }
 
 /** Keep only vague terms that really occur (case-insensitively) in the cited sentence, never in the freelancer's lines. */
