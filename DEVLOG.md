@@ -1,5 +1,29 @@
 # DEVLOG
 
+## 2026-12-21: My briefs (browser-only, no accounts by design)
+
+Also in this round: a static brief preview on the landing page (65eaa19): three example rows with "Every item cites the client's exact words."
+
+**Done** (one commit each: a66a223, dac97f4, 7175fb8, 4871268)
+- **Storage v4.** localStorage holds a list of briefs ({id, title, createdAt, updatedAt, request, analysis, edits, replies, messageCopiedAt?, lastReplyAt?}), the open brief's id, and a request still being typed. The v3 (or v2) single draft migrates into the list: an analysed draft becomes the open brief, and an unanalysed request stays in the box. The old key is removed only after the new list is written. At most 20 briefs. A full or blocked storage shows a clear message.
+- **Dashboard at /briefs.** Cards are sorted by last update. Each shows the title, created/updated dates, last reply, Addressed and Settled, and a status chip derived from state. Actions: Open, Duplicate, Rename (inline) and Delete (with confirm). Search appears from 6 briefs; the empty state has both buttons; the footer says "Saved only in this browser. Nothing is stored on a server." Links: "My briefs (n)" in the header, "Your briefs (n) →" on the landing page.
+- **New request keeps the old brief.** Root cause of the data loss: it deleted the single draft, hence the confirm. It now starts a new brief and the confirm is gone. Delete on My briefs is the only destructive action.
+- **Example title.** "Try an example" creates "Example: Website for our bakery". This was already done by the storage commit's default title; 4871268 adds the test.
+
+**Decisions made during implementation**
+- There is no separate `decisions` field: your Accept/Reject decisions are each proposal's state inside `replies`, and storing them twice could make the copies disagree.
+- Status chip order: updates waiting → "N updates to review"; no open question → "Brief ready"; client message copied after the last reply → "Waiting for reply"; otherwise "Questions to send". This needed two timestamps (messageCopiedAt, lastReplyAt), which are saved with the brief.
+- A brief is created when an analysis succeeds, not while typing, so the list never fills with empty briefs. The request being typed is still saved.
+- Cap: the landing page names the brief untouched longest before an analysis replaces it, and Duplicate is disabled at 20, so duplicating never drops a brief. There is no modal: the warning shows as soon as you are at the cap.
+- Each save re-reads the list and changes only its own brief, so a second tab's briefs are kept.
+- The migrated draft gets a fixed id. Before the first successful write, every read migrates to the same brief, so autosave finds it. (A random id lost the first edits after an upgrade; caught before commit.)
+- Open, New request and Try the example go through /?brief=<id>, /?new and /?example. The main page reads them once with `useSearchParams` (inside its Suspense boundary) and resets the address to "/".
+- updatedAt changes only on a real change, so opening a brief doesn't move it to the top.
+
+**Checks**
+- 622 tests in 32 files; lint clean; build exit 0 (/briefs is a static route); no chrono in the client chunks.
+- Not checked in a browser (no browser in this session), at 390 or 1440: the dashboard grid (two columns from md), the card actions and inline rename, the delete confirm, the search box, the header with "My briefs (n)", "How it works" and New request side by side at 390 (it wraps), the landing link and cap warning, and the round trips through /?brief, /?new and /?example (including Back after the address reset).
+
 ## 2026-12-21: Follow-up batch (three tabs, style question, launch intervals)
 
 **Done** (one commit each: fc36628, cc34460, 3fac227 + fbc4fa8)

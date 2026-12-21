@@ -15,7 +15,7 @@ Built for the CodeUnited India 2026 hackathon (Round 2).
 5. The Evidence Lock ([src/lib/status.ts](src/lib/status.ts)) expands each quote to its clause ([src/lib/clause.ts](src/lib/clause.ts)) and assigns Confirmed / Unclear / OutOfScope from the wording: negation, tentative or conditional words, vague terms and concrete dates. The model's modality can only lower a status.
 6. The decision checklist ([src/lib/checklist.ts](src/lib/checklist.ts)) marks each website decision Settled, Unclear, Missing or "Not needed yet" (dormant), and computes two scores. **Addressed** counts the decisions the client mentioned at all; **Settled** counts those stated clearly enough to build from. Any sentence that produced nothing is listed under "Sentences with no requirement", so nothing disappears silently.
 7. Client questions ([src/lib/questions.ts](src/lib/questions.ts)) come from fixed templates, one per unresolved decision, ranked High → Low. There is no extra AI call. See [How decisions and questions are chosen](#how-decisions-and-questions-are-chosen).
-8. The editable brief ([src/lib/brief-doc.ts](src/lib/brief-doc.ts)) is rebuilt from the analysis plus your edits, so every line keeps its source. Edited client lines are tagged "edited", and your own lines "Added by you". Your own lines never count as Confirmed. The draft autosaves to localStorage ([src/lib/draft.ts](src/lib/draft.ts)).
+8. The editable brief ([src/lib/brief-doc.ts](src/lib/brief-doc.ts)) is rebuilt from the analysis plus your edits, so every line keeps its source. Edited client lines are tagged "edited", and your own lines "Added by you". Your own lines never count as Confirmed. Every brief autosaves to localStorage ([src/lib/briefs.ts](src/lib/briefs.ts)); see My briefs below.
 9. Corrections ("actually", "instead", "scratch that", …): a later item that disagrees with an earlier one on the same decision marks the earlier one Superseded. Superseded items are not counted.
 10. AI review ([src/lib/review.ts](src/lib/review.ts)): a second Gemini call checks each Confirmed item against the client's words. It can only lower a status: "doubtful" → Unclear. It gets one retry on a 503, 429 or timeout, inside its 25s cap. If extraction needed its invalid-output retry, too little time is left, or the review still fails, Confirmed items become Unclear "not reviewed".
 11. Client-reply matching ([src/lib/reply.ts](src/lib/reply.ts), [src/lib/reply-match.ts](src/lib/reply-match.ts)): paste the client's answer and one Gemini call proposes what it says about the brief, with an exact quote from the reply. Code then decides what can be offered (see [How replies update the brief](#how-replies-update-the-brief)):
@@ -31,7 +31,7 @@ Built for the CodeUnited India 2026 hackathon (Round 2).
     - If the decision already has a Confirmed or Out-of-scope item that the answer disagrees with (wanted vs ruled out, a different date, pickup vs delivery), code shows both quotes. You must choose "Use the reply", which supersedes the earlier item the same way corrections do, or "Keep the original".
     - Answered questions move to an Answered list and leave the client message. Questions the reply doesn't address stay open, unchanged. Reply sentences that match no open question are listed, so nothing is dropped. Addressed and Settled are recomputed.
 
-Status (Round 2, follow-up batch): paste a request and click Analyze. Three tabs follow the "What happens next" step bar. **Review** shows the source, "What the client said, sorted" with a status legend, and the ranked client questions; the top 5 go into "Copy client message" by default. **Client reply** has the paste box, the proposed updates and a compact source panel; its label shows how many updates are waiting ("Client reply · 2"). **Brief** is the editable document, with copy, PDF and Markdown export. "Match client reply" matches the client's answer as described above. Your work, including matched replies and your decisions on them, autosaves in this browser; "New request" clears it.
+Status (Round 2, follow-up batch): paste a request and click Analyze. Three tabs follow the "What happens next" step bar. **Review** shows the source, "What the client said, sorted" with a status legend, and the ranked client questions; the top 5 go into "Copy client message" by default. **Client reply** has the paste box, the proposed updates and a compact source panel; its label shows how many updates are waiting ("Client reply · 2"). **Brief** is the editable document, with copy, PDF and Markdown export. "Match client reply" matches the client's answer as described above. Your work, including matched replies and your decisions on them, autosaves in this browser. "New request" starts a new brief and keeps the current one on My briefs.
 
 ## How decisions and questions are chosen
 
@@ -105,6 +105,17 @@ A group is read as a whole, in order: it is "confirms" only when no later passag
 - **Plain labels.** A legend explains Confirmed, Unclear, Missing and Out of scope; the (i) beside Confirmed says it is not yet signed off by the client, and the (i) next to each score says what it counts. Evidence checks sit behind a "Why?" on each Confirmed card, secondary groups are folded with a count, and handled reply proposals fold into "Reviewed (n)".
 - **Getting the brief out.** On the Brief tab: Copy brief (paste into email, Google Docs or Notion), Download PDF (the browser's print dialog; a print stylesheet shows the brief alone) and Download .md. Once a reply update is accepted, the header reads "From the client's message and N client replies".
 
+## My briefs (browser-only, no accounts by design)
+
+Every analysed request is a saved brief, listed at [/briefs](src/app/briefs/page.tsx) ("My briefs (n)" in the header; "Your briefs (n) →" under the request box on the landing page).
+
+- **No login, no server storage.** Briefs live only in this browser's localStorage (`briefready:briefs:v4`). There are no accounts by design: a freelancer can try it in one click, and client messages never sit in a database. The page says so: "Saved only in this browser. Nothing is stored on a server." (The text still goes to Gemini for each analysis or reply match; see Privacy.)
+- **Each brief keeps everything:** the request, the analysis, your edits, matched replies with your Accept/Reject decisions, when the client message was last copied and when the last reply came in.
+- **Cards**, most recently updated first: title, created and updated dates, last reply, Addressed and Settled, and a status chip worked out from the brief: "Questions to send", "Waiting for reply" (the client message was copied after the last reply), "N updates to review", or "Brief ready" (no open questions). Open, Duplicate, Rename (inline) and Delete ("Delete this brief? This can't be undone."). Search by title appears from 6 briefs. With no briefs, the page offers "Paste a client message" and "Try the example".
+- **New request never deletes.** It starts a new brief; the current one stays on My briefs. Delete is the only destructive action. "Try an example" creates "Example: Website for our bakery", so one click gives a populated dashboard.
+- **Limits.** At most 20 briefs. Before an analysis would replace one, the landing page names the brief untouched longest; Duplicate is disabled at 20. If the browser's storage is full or blocked (private mode), a message says your changes aren't saved instead of failing silently.
+- **Upgrade.** The earlier single autosaved draft (v3, or v2) becomes the first brief on first load; the old key is removed only after the new list is saved.
+
 ## Known limitations
 
 From the Round 2 fixtures, four outputs are still short of the spec:
@@ -115,6 +126,8 @@ From the Round 2 fixtures, four outputs are still short of the spec:
 - The follow-up for a reopened decision is specific only for customer accounts reconsidered for order tracking. Other reopened decisions get the general "Earlier you said “…”, and now “…”. Should we keep it as it was, or change it?"
 
 - Launch intervals cover month names, "next month", early/mid/late/end of, first week and halves of a month, and exact dates. Quarters ("Q1"), seasons ("this summer") and relative spans ("in six weeks") are not read as intervals, so they are compared as before (single dates, or Unclear).
+
+- My briefs is per browser and per device: clearing site data deletes the briefs, and nothing syncs between devices. Two tabs editing the same brief: the last save wins (other briefs are never overwritten, because each save re-reads the list first).
 
 The fixtures use scripted model output, so whether Gemini returns the expected kinds, labels and groups is only checked by live runs.
 
@@ -168,7 +181,7 @@ The response is `{ sentences, proposals[], unverified[], unanswered[], meta: { m
 
 ## Privacy
 
-Request and reply text is sent to Google Gemini (free tier), and Google may use it to improve its products. Don't paste confidential details.
+Request and reply text is sent to Google Gemini (free tier), and Google may use it to improve its products. Don't paste confidential details. Saved briefs stay in your browser's localStorage; BriefReady has no database and no accounts.
 
 ## AI assistance disclosure
 
