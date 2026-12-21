@@ -231,7 +231,7 @@ export function duplicateBrief(store: BriefStore, id: string, now: Date = new Da
 }
 
 export type BriefStatus =
-  | { kind: "send"; label: "Questions to send" }
+  | { kind: "send"; label: "Questions to send" | "Follow-up questions to send" }
   | { kind: "waiting"; label: "Waiting for reply" }
   | { kind: "review"; label: string; pending: number }
   | { kind: "ready"; label: "Brief ready" };
@@ -239,7 +239,8 @@ export type BriefStatus =
 /**
  * Derived, never stored: updates waiting → "N updates to review"; no open
  * question left → "Brief ready"; questions copied after the last reply →
- * "Waiting for reply"; otherwise "Questions to send".
+ * "Waiting for reply"; otherwise "Questions to send", or "Follow-up
+ * questions to send" once a reply has been matched.
  */
 export function briefStatus(brief: SavedBrief): BriefStatus {
   const pending = brief.replies.proposals.filter((p) => p.state === "pending").length;
@@ -248,7 +249,8 @@ export function briefStatus(brief: SavedBrief): BriefStatus {
   if (!doc.questions.some((q) => !q.answeredIn)) return { kind: "ready", label: "Brief ready" };
   const copied = brief.messageCopiedAt;
   if (copied && (!brief.lastReplyAt || brief.lastReplyAt < copied)) return { kind: "waiting", label: "Waiting for reply" };
-  return { kind: "send", label: "Questions to send" };
+  // After a reply, what is still open is a follow-up.
+  return { kind: "send", label: brief.replies.texts.length > 0 ? "Follow-up questions to send" : "Questions to send" };
 }
 
 /** Addressed and Settled, with accepted reply updates included. */

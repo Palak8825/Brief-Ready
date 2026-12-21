@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildBrief } from "./brief";
 import { buildBriefDoc, EMPTY_EDITS } from "./brief-doc";
+import { briefStatus, createBrief, EMPTY_STORE } from "./briefs";
 import { reasonLabels } from "./copy";
 import { EXAMPLE_REQUEST, SAMPLE_REPLY } from "./example";
 import { retryTiming } from "./gemini";
@@ -108,6 +109,18 @@ describe("regression: the bakery example and its sample reply", () => {
     expect(findContradictions(payment, BAKERY.items).map((i) => i.quote)).toEqual(["We don't want online payments"]);
     expect(by("R6").some((p) => p.state === "confirms")).toBe(true);
     expect(state.last?.unused).toEqual(["R7"]);
+
+    // My briefs status chip on this state: before the reply "Questions to send"; with the reply's updates
+    // decided (launch date accepted, the rest rejected) and questions still open, "Follow-up questions to send".
+    const saved = createBrief(EMPTY_STORE, { request: EXAMPLE_REQUEST, analysis: BAKERY }, DAY, "bakery").brief;
+    expect(briefStatus(saved).label).toBe("Questions to send");
+    const launch = by("R1")[0].id;
+    const decided = state.proposals
+      .filter((p) => p.state === "pending")
+      .reduce((s, p) => applyReplyAction(s, BAKERY, { type: p.id === launch ? "accept" : "reject", id: p.id }), state);
+    expect(decided.proposals.some((p) => p.state === "pending")).toBe(false);
+    expect(briefStatus({ ...saved, replies: decided, lastReplyAt: DAY.toISOString() }).label).toBe("Follow-up questions to send");
+    expect(briefStatus({ ...saved, replies: state }).label).toMatch(/^\d+ updates to review$/);
   });
 
   it("the original analysis is unchanged: questions in order, the order-handling question uses notification wording", () => {

@@ -247,8 +247,9 @@ describe("dashboard status chip (derived, never stored)", () => {
 
   it("client message copied, no reply since: 'Waiting for reply'", () => {
     expect(briefStatus({ ...fresh(), messageCopiedAt: at(5).toISOString() }).label).toBe("Waiting for reply");
-    // A reply came in after the copy, and questions are still open: more to send.
-    expect(briefStatus({ ...fresh(), messageCopiedAt: at(5).toISOString(), lastReplyAt: at(9).toISOString() }).label).toBe("Questions to send");
+    // A reply came in after the copy, and questions are still open: follow-ups to send.
+    const replied = { ...fresh(), replies: { ...EMPTY_REPLIES, texts: ["r"] }, messageCopiedAt: at(5).toISOString(), lastReplyAt: at(9).toISOString() };
+    expect(briefStatus(replied).label).toBe("Follow-up questions to send");
   });
 
   it("pending updates: 'N updates to review' (singular for one), before anything else", () => {
