@@ -1,5 +1,24 @@
 # DEVLOG
 
+## 2026-12-21: Fixes from the live check
+
+**Done** (one commit each: dc63ff4, d3d29c4, fe44ebc, aa0858c, acedf00)
+- **My briefs "New request" opened the last brief.** Root cause: with `cacheComponents` on, Next 16 keeps routes alive with React `<Activity>` instead of unmounting them ("Preserving UI state" in the Next docs). Going from My briefs to `/?new` revealed the kept-alive main page with its old state, so `?new` was never read. Open (`/?brief=<id>`) and Try the example (`/?example`) had the same bug, and /briefs could show a stale list. Fix: the main page is keyed on `useRouter().bfcacheId`, so every link starts it fresh while Back/Forward keep its state. `openingState()` gives `/?new` and `/?example` a blank box, like the header button. /briefs re-reads localStorage each time it is shown.
+- **Status chip.** Once a reply has been matched, with nothing pending and questions still open, the chip reads "Follow-up questions to send". Before any reply it stays "Questions to send". The logic is unchanged. Tested on the bakery example with its sample reply.
+- **Visual-style titles.** An accepted answer is titled "Visual style: <answer>" in Review, the Brief, Copy brief, .md and PDF. A chosen option uses its name; otherwise the answer is used with only the first letter lower-cased. Recommendation requests keep "Visual style: recommendation requested".
+- **Landing steps.** 03 "Send the questions to the client."; new 05 "Copy the final brief · edit anything, then copy or download it."
+- **Header title.** At 1000–1100px the title shrank to nothing. It now keeps at least 14ch, with an ellipsis and the full name on hover, and is hidden below 768px. Below 1280px "How it works" is icon-only (it keeps its accessible name), and tab padding and gaps are tighter.
+
+**Decisions made during implementation**
+- `bfcacheId` is what the docs call a last resort; they prefer resetting in an event handler. Here the click happens on another route (/briefs), so no handler on the main page sees it. Nothing is lost by remounting, because the open brief autosaves.
+- Only the first letter of a style answer is lower-cased, so names stay as written ("Visual style: like the Apple website…").
+- The header fit at 1000px is an estimate (≈ 780px of fixed parts in ≈ 940px), not a measurement.
+
+**Checks**
+- 649 tests in 34 files; lint clean; build exit 0; client bundle still clean.
+- Not checked in a browser: the My briefs → New request / Open / Try the example round trips and Back after them, the header at 768–1280px, and the landing steps at 390.
+- Known edge: deleting a brief on My briefs and pressing Back into it shows it again, but its changes are no longer saved.
+
 ## 2026-12-21: Round 2 v1 additions (screenshot import, Hinglish cues)
 
 **Done** (55f5e1b, 67d2d20)
