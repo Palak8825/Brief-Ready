@@ -7,12 +7,22 @@
  * `input.slice(start, end) === text`.
  */
 
+/** Who wrote a chat line. "unknown" is treated as the client (the behaviour before chats were read). */
+export type Speaker = "client" | "freelancer" | "unknown";
+
 export interface Sentence {
   id: string;
   text: string;
   start: number;
   end: number;
+  /** Chat input only (see speakers.ts): who wrote it. Absent for a plain message. */
+  speaker?: Speaker;
+  /** Chat input only: the message it belongs to, counted from 0. */
+  message?: number;
 }
+
+/** The freelancer's own chat line: context only, never evidence. */
+export const isFreelancerLine = (s: Pick<Sentence, "speaker"> | undefined): boolean => s?.speaker === "freelancer";
 
 const TERMINATORS = ".!?";
 /** Closing marks that belong to the sentence they end, e.g. `He said "yes."` */

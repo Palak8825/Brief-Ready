@@ -10,7 +10,8 @@ import {
   reviewableItems,
   type ReviewStatus,
 } from "./review";
-import { splitSentences, type Sentence } from "./sentences";
+import type { Sentence } from "./sentences";
+import { splitRequest } from "./speakers";
 import type { BriefItem } from "./status";
 import type { AnalyzeResponse } from "./types";
 
@@ -109,24 +110,30 @@ async function runReview(
   }
 }
 
-/** `review` is null when the AI review is switched off (REVIEW_ENABLED=false). */
+/**
+ * `review` is null when the AI review is switched off (REVIEW_ENABLED=false).
+ * `you`: in a chat, the speaker name the freelancer picked ("Which one is you?").
+ */
 export async function analyzeRequest(
   text: string,
   call: ModelCall,
   model: string,
   referenceDate: Date = new Date(),
   review: ModelCall | null = null,
+  you: string | null = null,
 ): Promise<AnalyzeResponse> {
   const startedAt = performance.now();
   const deadline = startedAt + ANALYZE_BUDGET_MS;
   const retries: Retries = { count: 0 };
-  const sentences = splitSentences(text);
+  // A plain message is split exactly as before; a chat gets speakers (speakers.ts).
+  const { sentences, chat } = splitRequest(text, you);
   const { output, attempts } = await getValidOutput(call, formatSentences(sentences), deadline, retries);
   const assessed = assessItems(text, sentences, output, referenceDate);
   const reviewed = await runReview(review, sentences, assessed.items, attempts, deadline);
 
   return {
     sentences,
+    ...(chat && { chat }),
     ...finishBrief({ ...assessed, items: reviewed.items }, sentences),
     meta: {
       model,

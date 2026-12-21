@@ -1,5 +1,5 @@
 {
-  "promptVersion": "2f-8",
+  "promptVersion": "2g-1",
   "model": "gemini-3.5-flash-lite",
   "generatedAt": "2026-12-21T02:55:06.005Z",
   "request": "We need a modern website for our bakery ASAP. Customers should be able to order cakes online for pickup. Maybe a blog later. We don't want online payments, we'll take cash at the counter.",

@@ -15,7 +15,9 @@ export const SCREENSHOT_INSTRUCTION = `You copy text out of a screenshot of a ch
 Return ONLY the message text that is visible, in reading order, one message per entry.
 - Copy each message exactly as written: same words, spelling, language, emoji and punctuation. Do not translate, correct, summarise, interpret or add anything.
 - sender: the sender's name or label if it is visible next to the message (for example "Priya" or "You"); otherwise an empty string.
-- Leave out timestamps, read receipts, "typing…", app buttons, menus and the keyboard.
+- side: "right" for a bubble on the right (sent by the phone's owner), "left" for a bubble on the left, "unknown" when the layout has no sides (email, notes).
+- quoted: when a bubble shows a reply preview of an earlier message (a small embedded block with a name and a snippet), copy that preview here and NEVER into text; otherwise an empty string. text holds only the bubble's own new words.
+- Leave out timestamps, read ticks and receipts, "Edited" labels, date chips ("Today", "Yesterday", a date), "typing…", app buttons, menus and the keyboard.
 - status "chat" when the image shows messages; "not_chat" when it is a picture with no conversation or message (a photo, a design, a document page with no message); "unreadable" when there is text but it can't be read reliably. For "not_chat" and "unreadable", return no messages.`;
 
 export const geminiScreenshotSchema: Schema = {
@@ -28,9 +30,12 @@ export const geminiScreenshotSchema: Schema = {
         type: Type.OBJECT,
         properties: {
           sender: { type: Type.STRING },
+          side: { type: Type.STRING, format: "enum", enum: ["left", "right", "unknown"] },
+          quoted: { type: Type.STRING, description: "Reply preview inside the bubble, or empty" },
           text: { type: Type.STRING },
         },
-        required: ["sender", "text"],
+        required: ["sender", "side", "quoted", "text"],
+        propertyOrdering: ["sender", "side", "quoted", "text"],
       },
     },
   },
@@ -39,8 +44,18 @@ export const geminiScreenshotSchema: Schema = {
 
 const outputSchema = z.object({
   status: z.enum(["chat", "not_chat", "unreadable"]),
-  messages: z.array(z.object({ sender: z.string(), text: z.string() })),
+  messages: z.array(
+    z.object({
+      sender: z.string(),
+      // Absent or unexpected: read as before sides existed.
+      side: z.enum(["left", "right", "unknown"]).catch("unknown").default("unknown"),
+      quoted: z.string().catch("").default(""),
+      text: z.string(),
+    }),
+  ),
 });
+
+export type ScreenshotMessage = { sender: string; text: string; side?: "left" | "right" | "unknown"; quoted?: string };
 
 export const SCREENSHOT_PROMPT = "Copy the chat text from this screenshot.";
 /** One call plus one retry (503/429/timeout), like the analysis. */
@@ -60,10 +75,38 @@ export function sniffImage(bytes: Uint8Array): ScreenshotType | null {
   return null;
 }
 
+/** A date chip between messages: "Today", "Yesterday", a weekday or a date. Never a message. */
+const DATE_CHIP =
+  /^(?:today|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2}(?:st|nd|rd|th)? [a-z]{3,9},? \d{4}|[a-z]{3,9} \d{1,2}(?:st|nd|rd|th)?,? \d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})$/i;
+/** Labels and marks at the end of a bubble: "Edited", "(edited)", read ticks. */
+const TRAILING_MARKS = /(?:\s+(?:Edited|\(edited\))|\s*[✓✔√]+)\s*$/u;
+
+/**
+ * Only the bubble's own new words: no reply preview (even when the model
+ * copied it into the text as well), no "Edited" label or read ticks.
+ */
+export function bubbleText(m: ScreenshotMessage): string {
+  let text = m.text.replace(/\s*\n\s*/g, " ").trim();
+  const quoted = (m.quoted ?? "").replace(/\s*\n\s*/g, " ").trim();
+  if (quoted && text.startsWith(quoted)) text = text.slice(quoted.length).trim();
+  for (let before = ""; before !== text; ) {
+    before = text;
+    text = text.replace(TRAILING_MARKS, "").trim();
+  }
+  return DATE_CHIP.test(text) ? "" : text;
+}
+
+/** The name shown for a bubble: its visible sender, else "You" on the right and "Client" on the left. */
+function senderOf(m: ScreenshotMessage): string {
+  const visible = m.sender.replace(/\s+/g, " ").trim();
+  if (visible) return visible;
+  return m.side === "right" ? "You" : m.side === "left" ? "Client" : "";
+}
+
 /** "Priya: Hi" lines, cut at a line so the request box limit holds. */
-export function toRequestText(messages: readonly { sender: string; text: string }[]): ScreenshotResponse {
+export function toRequestText(messages: readonly ScreenshotMessage[]): ScreenshotResponse {
   const lines = messages
-    .map((m) => ({ sender: m.sender.replace(/\s+/g, " ").trim(), text: m.text.replace(/\s*\n\s*/g, " ").trim() }))
+    .map((m) => ({ sender: senderOf(m), text: bubbleText(m) }))
     .filter((m) => m.text)
     .map((m) => (m.sender ? `${m.sender}: ${m.text}` : m.text));
   let text = "";

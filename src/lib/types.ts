@@ -1,10 +1,13 @@
 import type { Brief } from "./brief";
 import type { ReviewStatus } from "./review";
 import type { Sentence } from "./sentences";
+import type { ChatInfo } from "./speakers";
 
 /** project, items, checklist, coverage, resolution and vagueTerms come from Brief. */
 export interface AnalyzeResponse extends Brief {
   sentences: Sentence[];
+  /** Present only for a two-sided chat: its speakers and which one is the freelancer. */
+  chat?: ChatInfo;
   meta: {
     model: string;
     /** Whole analysis, both calls. */

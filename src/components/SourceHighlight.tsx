@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { monoLabel } from "@/components/ui";
 import type { Span } from "@/lib/clause";
 import { segmentMarked, sentenceHit } from "@/lib/highlight";
-import type { Sentence } from "@/lib/sentences";
+import { isFreelancerLine, type Sentence } from "@/lib/sentences";
 
 /**
  * What is highlighted: quote spans in the Source panel (empty = "nothing
@@ -130,13 +130,20 @@ export function SourcePanel({
         const hit = sentenceHit(s, spans);
         const segments = segmentMarked(s, spans, wavy);
         const firstQuote = s.id === firstHitId ? segments.findIndex((seg) => seg.quote) : -1;
+        // A chat's freelancer line: context only, shown muted and labelled "You".
+        const own = isFreelancerLine(s);
         return (
           <li
             key={s.id}
-            className={`flex gap-3 rounded-lg px-3 leading-relaxed break-words ${compact ? "py-2 text-[15px]" : "py-3.5 text-[16px]"} ${hit ? "bg-source-active" : ""}`}
+            className={`flex gap-3 rounded-lg px-3 leading-relaxed break-words ${compact ? "py-2 text-[15px]" : "py-3.5 text-[16px]"} ${hit ? "bg-source-active" : ""} ${own ? "text-muted" : ""}`}
           >
             <span className={`shrink-0 font-mono text-[13px] leading-7 ${hit ? "font-medium text-teal" : "text-muted"}`}>
               {s.id}
+              {own && (
+                <span className="ml-1.5 font-sans text-[12px] tracking-normal" title="Your own line: context only, never a requirement">
+                  You
+                </span>
+              )}
             </span>
             <span className="min-w-0">
               {segments.map((seg, i) => {

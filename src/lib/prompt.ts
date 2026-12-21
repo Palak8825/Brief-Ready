@@ -1,4 +1,4 @@
-import type { Sentence } from "./sentences";
+import { isFreelancerLine, type Sentence } from "./sentences";
 
 export const SYSTEM_INSTRUCTION = `You extract website project requirements from a client's informal message.
 The message is given as numbered sentences (S1, S2, ...).
@@ -32,6 +32,13 @@ Rules:
 - List vague, unmeasurable words (e.g. "modern", "ASAP", "nice", "simple") in vagueTerms with their sentence id.
 - Never invent requirements that are not in the text. If there are none, return empty arrays.`;
 
+/** Leads the sentences only when a chat has freelancer lines, so a plain message's prompt is unchanged. */
+export const FREELANCER_NOTE =
+  "This is a chat. Sentences marked [freelancer, context] are the web developer's own words, shown only so the client's answers make sense. " +
+  "Never cite them, quote them or extract requirements from them; requirements come only from the client's sentences.";
+
+/** "S6 [freelancer, context]: …" for the freelancer's chat lines; every other sentence as before. */
 export function formatSentences(sentences: readonly Sentence[]): string {
-  return sentences.map((s) => `${s.id}: ${s.text}`).join("\n");
+  const lines = sentences.map((s) => (isFreelancerLine(s) ? `${s.id} [freelancer, context]: ${s.text}` : `${s.id}: ${s.text}`));
+  return (sentences.some(isFreelancerLine) ? [FREELANCER_NOTE, ...lines] : lines).join("\n");
 }

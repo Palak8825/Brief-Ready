@@ -1,5 +1,6 @@
 import { FULFILMENT_NOT_STATED, type ChecklistDecision, type ChecklistRow } from "./checklist";
 import type { Sentence } from "./sentences";
+import { confirmQuestion } from "./speakers";
 import { isDelegatedReason, isTentativeReason, isUnknownReason } from "./clause";
 import { decisionName } from "./copy";
 import { STYLE_OPTIONS_FOLLOW_UP, VISUAL_STYLE_QUESTION } from "./style";
@@ -18,6 +19,8 @@ export type QuestionKind =
   | "launch_missing"
   | "conflict"
   | "correction_confirm"
+  /** A chat's short answer ("Both") to the freelancer's question: "Just to confirm: …?". */
+  | "short_answer"
   | "fulfilment"
   | "order_handling"
   | "pages"
@@ -60,6 +63,7 @@ const KIND_RANK: readonly QuestionKind[] = [
   "pages",
   "payment",
   "correction_confirm",
+  "short_answer",
   "visual_vague",
   "visual_missing",
   "delivery_area",
@@ -264,7 +268,11 @@ function questionFor(
   sentences: readonly Sentence[],
 ): Draft | null {
   const { decision, state } = row;
-  const own = items.filter((i) => row.itemIds.includes(i.id));
+  // A short answer ("Both") gets its own "Just to confirm" question (buildQuestions), never this decision's template.
+  const all = items.filter((i) => row.itemIds.includes(i.id));
+  const own = all.filter((i) => !i.shortAnswer);
+  /** Only short answers leave this decision open: their own question covers it. */
+  const onlyShortAnswersOpen = own.length < all.length && !own.some((i) => i.status === "Unclear");
   const base = { decision, itemIds: row.itemIds };
 
   // A client correction replaces the conflict question with a gentle check.
@@ -285,7 +293,8 @@ function questionFor(
 
   if (state === "Settled") {
     // The note can carry more ("Corrected in R1 …") once a reply confirms ordering.
-    if (decision === "online_ordering" && row.note?.startsWith(FULFILMENT_NOT_STATED)) {
+    // A chat's short answer to "Pickup or delivery?" already gets "Just to confirm: pickup or delivery?".
+    if (decision === "online_ordering" && row.note?.startsWith(FULFILMENT_NOT_STATED) && own.length === all.length) {
       return { ...base, kind: "fulfilment", priority: "High", text: "Should customers pick up their orders, get them delivered, or both?" };
     }
     return null;
@@ -322,6 +331,7 @@ function questionFor(
   }
 
   // Unclear.
+  if (onlyShortAnswersOpen) return null;
   // Several vague words on one decision (S1 "modern", S5 "minimal"): one question names them all.
   const vague = vagueTermsOf(own);
   if (decision === "launch_date") {
@@ -428,6 +438,26 @@ export function buildQuestions(
   for (const row of rows) {
     const q = questionFor(row, rows, items, byId, sentences);
     if (q) drafts.push(q);
+  }
+  // Chat short answers: the freelancer's own question, asked again. Its words appear only here, never as evidence.
+  const byQuestion = new Map<string, Draft>();
+  for (const item of items) {
+    if (!item.shortAnswer || item.status !== "Unclear" || item.decision === "project") continue;
+    const asked = byQuestion.get(item.shortAnswer.questionSentenceId);
+    if (asked) {
+      asked.itemIds.push(item.id);
+      continue;
+    }
+    const draft: Draft = {
+      kind: "short_answer",
+      priority: "Medium",
+      text: confirmQuestion(item.shortAnswer.question),
+      decision: item.decision === "fulfilment" ? "online_ordering" : item.decision,
+      itemIds: [item.id],
+      sentenceId: item.sentenceId,
+    };
+    byQuestion.set(item.shortAnswer.questionSentenceId, draft);
+    drafts.push(draft);
   }
 
   drafts.sort(

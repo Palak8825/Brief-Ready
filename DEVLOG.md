@@ -1,5 +1,47 @@
 # DEVLOG
 
+## 2026-12-21: Speaker-aware input (two-sided chats)
+
+**Root causes**
+- The splitter had no idea who was speaking: every line of a pasted chat or screenshot was a client sentence. The prompt called the whole input "a client's informal message". `verifyQuote` only checked substrings, so a quote from the freelancer's own question or promise ("I'll host it on Vercel") could become a Confirmed requirement.
+- Screenshot import wrote "Name: " into the text and never recorded bubble sides. In 1:1 chats, where no names show, the two speakers were indistinguishable. Only the first sentence of each message carried the name, and the pleasantry check (anchored at the start) missed "Priya: Thanks!".
+- For short answers ("Both", "Yes"), meaning came only from the model's label: the Evidence Lock checks the quote's wording, never whether the label follows from it. A one-word quote with no hedge was Confirmed under a label the model inferred from the question.
+
+**Done**
+- `src/lib/speakers.ts`:
+  - Name prefixes, with optional WhatsApp timestamps (iOS and Android exports).
+  - Chat mode only when two names each start ≥2 lines, or "You"/"Me" starts one.
+  - Continuation lines keep the speaker; after a blank line they become `unknown` (read as the client's).
+  - Quote-marker lines (`> …`) are skipped.
+  - Sentences get `speaker` and `message` (chat only), with the prefix outside the sentence and offsets exact.
+  - Anything else goes through `splitSentences` unchanged: same objects, no new fields.
+- Code guarantee: `verifyCandidates` rejects any candidate citing a freelancer sentence ("Your own line (context only)"). Their vague terms are dropped, and they're left out of "Sentences with no requirement".
+- Prompt and review: `formatSentences` writes `S6 [freelancer, context]: …` after a one-line note, only when a chat has freelancer lines. A plain message's prompt is byte-identical (tested on the example). `PROMPT_VERSION` 2f-8 → 2g-1, and the note joins the prompt fingerprint.
+- Short-answer guard (`guardShortAnswers` in status.ts, keyed on the quote):
+  - An item quoting only an answer word, in a client message right after a freelancer question, becomes Unclear ("Short answer to your question (S6): couldn't confirm which option", `shortAnswer` set).
+  - It gets its own "Just to confirm: <the freelancer's question, first letter lower-cased>" question. The decision's template ignores it, and the online-ordering "pick up … or both?" question isn't added on top.
+  - Exception: a bare answer sentence followed in the same message by a sentence carrying the same decision is dropped, with no question (and isn't listed as unused).
+- "Which one is you?": `chat: { names, you, auto }` on the response. One selector above the source panel, only for a chat without You/Me. Choosing re-runs `/api/analyze` with `you` (validated, and in the cache key) and resets edits and replies, with a confirm when there are any. Freelancer lines show muted and labelled "You" in the source panel.
+- Screenshot import:
+  - `side` (left/right/unknown) and `quoted` (the reply preview) per bubble. With no visible name, right → "You:" and left → "Client:".
+  - Code drops the preview even if copied into the text, plus "Edited"/"(edited)", trailing read ticks and date-chip-only bubbles.
+  - Output without the new fields reads as before.
+
+**Decisions / limits**
+- The fixture: regenerating it live with 2g-1 did not reproduce the committed output (labels like "Bakery website" → "Website for bakery"; sample-reply quotes widened to whole sentences). The example's extraction prompt is byte-identical, and the reply-match input (questions) was identical too, yet the match output also changed. So it's run-to-run variation in Gemini's output, not this change. The committed fixture keeps its reviewed content, with only `promptVersion` updated. The regenerated output also passes every test.
+- Short answers are not resolved into options yet (Round 3): they stay Unclear and are asked again.
+- Trailing timestamps inside a bubble are left to the model ("Meet at 10:30" is real text); code doesn't strip times.
+
+**Checks**
+- 736 tests (50 new):
+  - chat thresholds, timestamped exports, You/Me, the selector path (analysis, API body, route validation, cache key, render);
+  - non-chat regression (identical splits for the example, the sample reply and plain text; no `chat` field; unchanged body);
+  - freelancer quotes Rejected; "I'll host it on Vercel" never Confirmed;
+  - "Pickup or delivery?" → "Both" Unclear and asked once; "Only COD" Confirmed;
+  - screenshot sides, previews, "Edited", ticks and date chips;
+  - golden chats N and S.
+- Lint clean, typecheck clean, `next build` exit 0. Not checked in a browser.
+
 ## 2026-12-21: Per-IP rate limit, CI
 
 **Done**

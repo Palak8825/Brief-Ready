@@ -139,6 +139,12 @@ const REASON_RULES: ReasonRule[] = [
   { match: "not mentioned", label: "Never mentioned" },
   { match: /^not mentioned: (domain|hosting)$/, label: (m) => `${m[1][0].toUpperCase()}${m[1].slice(1)} not mentioned yet` },
   { match: "quote not in sentence", label: "Quoted words not found in the message" },
+  // Chat input: the freelancer's own line is never evidence; an answer word alone is never Confirmed.
+  { match: "Your own line (context only)", label: "Your own line (context only)" },
+  {
+    match: /^Short answer to your question \((S\d+)\): couldn't confirm which option$/,
+    label: (m) => `Short answer to your question (${m[1]}): couldn't confirm which option`,
+  },
   { match: "sentence not found", label: "Cited sentence not found in the message" },
   { match: "milestone condition", label: "Starts at a project milestone" },
   { match: /^restated in ([SR]\d+(?:, [SR]\d+)*)$/, label: (m) => `Restated in ${m[1]}` },

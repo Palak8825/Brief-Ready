@@ -52,6 +52,18 @@ describe("POST /api/analyze result cache", () => {
     expect(calls.extract).toBe(2);
   });
 
+  it("the same chat with another \"Which one is you?\" choice → a new call; the same choice is cached", async () => {
+    const text = "Neha: We need a menu page.\nRahul: Pickup or delivery?\nNeha: Both.\nRahul: Noted.";
+    const send = (you?: string) =>
+      POST(new Request("http://localhost/api/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, you }) }));
+    await send();
+    const first = await (await send("Rahul")).json();
+    const again = await (await send("Rahul")).json();
+    expect(calls.extract).toBe(2);
+    expect(first.chat).toEqual({ names: ["Neha", "Rahul"], you: "Rahul", auto: false });
+    expect(again.meta.cached).toBe(true);
+  });
+
   it("a result whose AI review failed is not cached", async () => {
     reviewFails = true;
     const text = "We need a menu page for the bakery site, with prices.";
