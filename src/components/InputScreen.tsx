@@ -29,8 +29,9 @@ function LoadingStage() {
 const STEPS: [string, string, string][] = [
   ["01", "Paste", "the request exactly as it arrived."],
   ["02", "Review", "Confirmed, Unclear and Missing, each beside its source."],
-  ["03", "Send", "the questions, then edit and copy the brief."],
+  ["03", "Send", "the questions to the client."],
   ["04", "Match their reply", "· paste the client’s answer, accept updates one by one."],
+  ["05", "Copy the final brief", "· edit anything, then copy or download it."],
 ];
 
 const PRINCIPLES: [string, string][] = [

@@ -209,7 +209,7 @@ describe("example flow", () => {
     expect(previews[0]).toMatch(/class="flex lg:hidden /);
     expect(previews[1]).toMatch(/class="hidden lg:flex /);
     const text = textOf(html);
-    expect(text.indexOf("04 Match their reply")).toBeLessThan(text.indexOf("Preview · the bakery example"));
+    expect(text.indexOf("05 Copy the final brief")).toBeLessThan(text.indexOf("Preview · the bakery example"));
     expect(html.indexOf("hidden lg:flex")).toBeGreaterThan(html.indexOf("Analyze request"));
   });
 
@@ -231,11 +231,13 @@ describe("example flow", () => {
     expect(text).toContain("The image is sent to Google Gemini (free tier) to read the text, and is not stored.");
   });
 
-  it("the landing page lists four steps, the fourth: 04 Match their reply", () => {
+  it("the landing page lists five steps: 03 sends the questions, 05 copies the final brief", () => {
     const text = textOf(renderToStaticMarkup(createElement(InputScreen, {
       text: "", onTextChange: () => {}, onExample: () => {}, onAnalyze: () => {}, loading: false, error: null,
     })));
-    expect(text).toMatch(/01 Paste .* 02 Review .* 03 Send .* 04 Match their reply · paste the client’s answer, accept updates one by one\./);
+    expect(text).toMatch(
+      /01 Paste .* 02 Review .* 03 Send the questions to the client\. 04 Match their reply · paste the client’s answer, accept updates one by one\. 05 Copy the final brief · edit anything, then copy or download it\./,
+    );
   });
 
   it("'Try a sample reply' shows only for the exact example request", () => {
