@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildBrief } from "./brief";
-import { buildBriefDoc, EMPTY_EDITS } from "./brief-doc";
+import { briefToMarkdown, buildBriefDoc, EMPTY_EDITS } from "./brief-doc";
 import { briefStatus, createBrief, EMPTY_STORE } from "./briefs";
 import { reasonLabels } from "./copy";
 import { EXAMPLE_REQUEST, SAMPLE_REPLY } from "./example";
@@ -209,7 +209,7 @@ describe("visual-style question: multiple choice", () => {
 
   it("'2' answers it: Clear, titled with the option; accepted, the question is answered", async () => {
     const { state } = await run(CAFE, "2", [m(style(), "R1", "2", { label: "2", answer: "2" })]);
-    expect(state.proposals.map((p) => [p.status, p.label, p.answer])).toEqual([["Clear", "Warm and friendly", "Warm and friendly"]]);
+    expect(state.proposals.map((p) => [p.status, p.label, p.answer])).toEqual([["Clear", "Visual style: warm and friendly", "Warm and friendly"]]);
     const after = accept(CAFE, state, "P1");
     expect(rowOf(after, "visual_style")?.state).toBe("Settled");
     expect(openQuestions(after).some((q) => q.decision === "visual_style")).toBe(false);
@@ -232,6 +232,27 @@ describe("visual-style question: multiple choice", () => {
       const after = accept(CAFE, state, "P1");
       expect(openQuestions(after).find((q) => q.decision === "visual_style")?.text, reply).toBe(STYLE_OPTIONS_FOLLOW_UP);
     }
+  });
+
+  it("accepted answers are titled 'Visual style: <answer>' in Review, the Brief and the copied/downloaded Markdown", async () => {
+    for (const [reply, extra, title] of [
+      ["2", { label: "2", answer: "2" }, "Visual style: warm and friendly"],
+      ["Clean and minimal, please.", { label: "Clean and minimal style", answer: "Clean and minimal" }, "Visual style: clean and minimal"],
+      ["Like the Apple website, lots of white space.", { label: "Apple-like style", answer: "Like the Apple website, lots of white space" }, "Visual style: like the Apple website, lots of white space"],
+    ] as const) {
+      const { state } = await run(CAFE, reply, [m(style(), "R1", reply.replace(/[.!]$/, ""), extra)]);
+      expect(state.proposals[0].label, reply).toBe(title);
+      const after = accept(CAFE, state, "P1");
+      expect(after.items.filter((i) => i.decision === "visual_style").map((i) => i.label), reply).toEqual([title]);
+      const doc = buildBriefDoc(after, EMPTY_EDITS);
+      expect(doc.lines.some((l) => l.text === title), reply).toBe(true);
+      expect(briefToMarkdown(doc), reply).toContain(title);
+    }
+  });
+
+  it("a request for a recommendation keeps its own title", async () => {
+    const { state } = await run(CAFE, "You decide.", [m(style(), "R1", "You decide", { label: "Style left to you" })]);
+    expect(state.proposals[0].label).toBe("Visual style: recommendation requested");
   });
 
   it("a vague style word in a reply that names no option stays vague", async () => {

@@ -2,6 +2,7 @@ import { buildChecklist, CHECKLIST_DECISIONS, type ChecklistDecision, type Check
 import { conditionAndFallback, hasCondition, isDelegatedReason, isFallbackClause, isUnknownReason, type Span } from "./clause";
 import { decisionName, featureTitle, formatIsoDate, isHumanLabel, reasonLabel } from "./copy";
 import { isFiller } from "./filler";
+import { styleChoice } from "./style";
 import { compareLaunch, targetAndLatest, type LaunchRange } from "./launch-range";
 import { buildQuestions, followUpForItems, followUpQuestion, paymentMethodQuestion, type Priority, type Question } from "./questions";
 
@@ -294,6 +295,9 @@ export function addMatchResult(
     proposal.label = delegationLabel(p) ?? replyLabel(p, [...conflicts, ...agrees, ...analysis.items]);
     // "Jan 28 is ideal, but Feb 5 is the absolute latest": one item, titled with both dates.
     if (proposal.launch?.target && !conflicts.length) proposal.label = launchLabel(proposal.launch);
+    // "2" or "Warm and friendly, please": "Visual style: warm and friendly" in Review, Brief and exports.
+    const style = styleTitle(proposal);
+    if (style) proposal.label = style;
     proposals.push(proposal);
   }
   return {
@@ -313,6 +317,24 @@ export function addMatchResult(
     logLength: state.logLength + gap + reply.length,
     nextProposal: state.nextProposal + proposals.length,
   };
+}
+
+/**
+ * The title of a visual-style answer: "Visual style: <answer>", the answer
+ * lower-cased at the start ("warm and friendly"); a chosen option is named as
+ * the option. Not for a recommendation request, a deferral or a reopening.
+ */
+export function styleTitle(p: Pick<ProposalDraft, "decision" | "kind" | "answer" | "label" | "quote" | "reasons">): string | null {
+  if (p.decision !== "visual_style" || p.kind === "later" || p.kind === "reopens" || p.reasons.some(isDelegatedReason)) return null;
+  const choice = styleChoice(p.quote);
+  const answer = (choice?.kind === "option" ? choice.option : p.answer || p.label)
+    .trim()
+    .replace(/^visual\s+style\s*[:·-]\s*/i, "")
+    .replace(/[.!]+$/, "");
+  if (!answer) return null;
+  // Lower-case the first letter, but keep acronyms ("UI", "80s" stays as written).
+  const lowered = /^[A-Z][a-z]/.test(answer) ? answer[0].toLowerCase() + answer.slice(1) : answer;
+  return `Visual style: ${lowered}`;
 }
 
 /**
