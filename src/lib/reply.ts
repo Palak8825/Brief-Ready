@@ -1144,7 +1144,45 @@ export type ReplyAction =
   /** An Ambiguous or Partial answer: settle it as the client said it ("Settled by you"). */
   | { type: "acceptAnyway"; id: string }
   /** Back to undecided: any accept, reject or keep, "Accept anyway" included. */
-  | { type: "undo"; id: string };
+  | { type: "undo"; id: string }
+  /** "Accept all clear": every waiting proposal that `isClearToAccept`, one by one. */
+  | { type: "acceptClear" };
+
+/**
+ * What "Accept all clear" may accept: a waiting proposal marked Clear that
+ * contradicts nothing, neither the brief (code check), itself, nor (by the AI
+ * check) something said earlier. Ambiguous, Partial and every conflict are
+ * left for a decision of their own.
+ */
+export function isClearToAccept(p: Proposal, items: readonly BriefItem[]): boolean {
+  return (
+    p.state === "pending" &&
+    p.status === "Clear" &&
+    !p.innerConflict?.length &&
+    !p.aiContradiction &&
+    findContradictions(p, items).length === 0
+  );
+}
+
+/**
+ * The guided tour’s "Use the reply for me": on the first waiting conflict,
+ * "Use the reply"; when the reply contradicts itself, its latest answer.
+ * `effective` is the analysis with accepted answers applied. Null: no conflict waits.
+ */
+export function tourConflictAction(state: ReplyState, effective: AnalyzeResponse): ReplyAction | null {
+  for (const p of state.proposals) {
+    if (p.state !== "pending") continue;
+    if (p.innerConflict?.length) return { type: "choose", id: p.id, passage: Math.max(...p.innerConflict) };
+    if (p.status !== "Ambiguous" && findContradictions(p, effective.items).length > 0) return { type: "useReply", id: p.id };
+  }
+  return null;
+}
+
+/** The proposals "Accept all clear (N)" would accept now. */
+export function clearToAccept(state: ReplyState, analysis: AnalyzeResponse): Proposal[] {
+  const items = withReplies(analysis, state).items;
+  return state.proposals.filter((p) => isClearToAccept(p, items));
+}
 
 /**
  * Pure reducer. Only pending proposals change, so a rejected proposal can never
@@ -1152,6 +1190,16 @@ export type ReplyAction =
  * a contradiction needs an explicit "use the reply" or "keep the original".
  */
 export function applyReplyAction(state: ReplyState, analysis: AnalyzeResponse, action: ReplyAction): ReplyState {
+  if (action.type === "acceptClear") {
+    // One at a time, each checked against the brief as the ones before it left it:
+    // two clear answers that disagree with each other are never both accepted.
+    let next = state;
+    for (const { id } of clearToAccept(state, analysis)) {
+      const p = next.proposals.find((x) => x.id === id)!;
+      if (isClearToAccept(p, withReplies(analysis, next).items)) next = replace(next, { ...p, state: "accepted" });
+    }
+    return next;
+  }
   const p = state.proposals.find((x) => x.id === action.id);
   if (!p) return state;
   if (action.type === "undo") {

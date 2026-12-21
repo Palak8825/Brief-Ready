@@ -1,4 +1,4 @@
-import { reasonLabel } from "./copy";
+import { formatIsoDate, reasonLabel } from "./copy";
 import type { NotUsedSentence } from "./brief";
 import type { Span } from "./clause";
 import type { ChecklistDecision } from "./checklist";
@@ -143,7 +143,7 @@ function baseLines(analysis: AnalyzeResponse): Omit<DocLine, "edited" | "hidden"
   /** "Accept anyway": the client's words are still the evidence, and the line says who settled it. */
   const quoteOf = (i: (typeof analysis.items)[number]) => (i.settledByYou ? `settled by you, client said: "${i.quote}"` : `"${i.quote}"`);
   for (const i of analysis.items.filter((i) => i.status === "Confirmed")) {
-    const date = i.parsedDate ? ` (${i.parsedDate})` : "";
+    const date = i.parsedDate ? ` (${formatIsoDate(i.parsedDate)})` : "";
     line(
       { id: `item:${i.id}`, section: "deliverables", text: `${i.label}${date}`, detail: quoteOf(i), sources: sourcesOf(i), ...replacesOf(i), spans: spansOf([i]), checkable: true },
       !!i.fromReply,

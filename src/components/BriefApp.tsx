@@ -24,7 +24,7 @@ import {
 } from "@/lib/guided-tour";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction } from "@/lib/brief-doc";
 import { browserStorage } from "@/lib/draft";
-import { briefIdFor, capVictim, createBrief, defaultTitle, headerTitle, openingState, startNewRequest, readStore, SAVE_ERROR, updateBrief, updateStore, type SaveResult } from "@/lib/briefs";
+import { briefIdFor, capVictim, createBrief, defaultTitle, EXAMPLE_ID, headerTitle, openingState, startNewRequest, readStore, SAVE_ERROR, updateBrief, updateStore, type SaveResult } from "@/lib/briefs";
 import { EXAMPLE_REQUEST, isExampleRequest, SAMPLE_REPLY } from "@/lib/example";
 import { importScreenshot } from "@/lib/screenshot-client";
 import { dismissExampleBanner, showExampleBanner, startExample } from "@/lib/example-intro";
@@ -33,6 +33,7 @@ import {
   addMatchResult,
   applyReplyAction,
   EMPTY_REPLIES,
+  tourConflictAction,
   matchContext,
   withReplies,
   type ReplyAction,
@@ -140,6 +141,14 @@ export default function BriefApp() {
       case "match": {
         const kind = effect.type === "fillSample" ? "fill" : "match";
         setReplyCommand((prev) => ({ kind, n: (prev?.n ?? 0) + 1 }));
+        return;
+      }
+      case "acceptClear":
+        replyAction({ type: "acceptClear" });
+        return;
+      case "useReply": {
+        const action = effective && tourConflictAction(replies, effective);
+        if (action) replyAction(action);
         return;
       }
       case "navigate":
@@ -342,7 +351,12 @@ export default function BriefApp() {
 
   function replyAction(action: ReplyAction) {
     if (!result) return;
+    const changed = applyReplyAction(replies, result, action) !== replies;
     setReplies((prev) => applyReplyAction(prev, result, action));
+    // The guided tour waits on these two (clicked by the visitor, or by its own button).
+    if (!changed) return;
+    if (action.type === "acceptClear") sendTourEvent({ type: "acceptedClear" });
+    if (action.type === "useReply" || action.type === "keepOriginal" || action.type === "choose") sendTourEvent({ type: "conflictChosen" });
   }
 
   /** Copy client message: the questions went out (the dashboard then reads "Waiting for reply"). */
@@ -443,7 +457,7 @@ export default function BriefApp() {
               }}
             />
           )}
-          <StepBar active={step} onStep={onStep} />
+          <StepBar active={step} onStep={onStep} pending={pending} />
           {view === "review" && (
             <ReviewScreen
               result={effective}
@@ -474,6 +488,8 @@ export default function BriefApp() {
             <BriefScreen
               result={effective}
               doc={doc}
+              // The example: the same title as the header ("Example: Website for our bakery").
+              heading={currentId === EXAMPLE_ID ? headerTitle(currentId, briefTitle, doc) : undefined}
               dispatch={dispatch}
               pendingReplies={pending}
               acceptedReplies={acceptedReplyCount(replies)}

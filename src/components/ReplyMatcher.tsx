@@ -7,6 +7,7 @@ import { decisionName, formatIsoDate, primaryReason, reasonLabel, reasonLabels }
 import {
   findContradictions,
   followUpFor,
+  isClearToAccept,
   MAX_REPLY_CHARS,
   MIN_REPLY_CHARS,
   PART_NAMES,
@@ -377,6 +378,8 @@ export function ReplyMatcher({
     ...replies.proposals.filter((p) => p.round !== last?.round && p.state === "pending"),
   ];
   // One folded list: everything already accepted, rejected or kept, from every reply.
+  // "Accept all clear (N)": Clear answers with no conflict of any kind; the rest need their own decision.
+  const clearCount = replies.proposals.filter((p) => isClearToAccept(p, effective.items)).length;
   const reviewed = replies.proposals.filter((p) => !waiting.includes(p) && !(p.state === "confirms" && p.round !== last?.round));
   // Only open client questions, by their text: never a decision id, a dormant decision or the NEW entry.
   const stillOpen = (last?.unanswered ?? [])
@@ -514,10 +517,23 @@ export function ReplyMatcher({
 
       {last && (
         <div data-tour="reply-updates" className="flex flex-col gap-4 border-t border-line-soft pt-4">
-          <h3 className="font-display text-base font-bold text-ink">
-            Proposed updates from reply {last.round}
-            <span className="font-sans text-sm font-normal text-muted"> · review each one</span>
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="font-display text-base font-bold text-ink">
+              Proposed updates from reply {last.round}
+              <span className="font-sans text-sm font-normal text-muted"> · review each one</span>
+            </h3>
+            {clearCount > 0 && (
+              <button
+                type="button"
+                data-tour="accept-all-clear"
+                className={`${btnSecondary} min-h-11`}
+                title="Accepts only answers marked Clear. Conflicts, Ambiguous and Partial answers wait for you. Undo works on each one."
+                onClick={() => onAction({ type: "acceptClear" })}
+              >
+                Accept all clear ({clearCount})
+              </button>
+            )}
+          </div>
           {lastRound.length === 0 ? (
             <p className="text-body">No answers to open questions were found in this reply.</p>
           ) : waiting.length === 0 ? null : (

@@ -32,11 +32,11 @@ function openReason(line: DocLine, result: AnalyzeResponse): string | null {
 }
 
 /** The brief as copied: same names and reasons as on screen, no internal codes. */
-export function copyText(doc: BriefDoc, result: AnalyzeResponse): string {
+export function copyText(doc: BriefDoc, result: AnalyzeResponse, name: string = projectName(doc)): string {
   const lines = doc.lines.map((l) =>
     l.section === "tbc" ? { ...l, text: shownText(l, result), detail: l.detail && humanDetail(l.detail) } : l,
   );
-  return briefToMarkdown({ ...doc, lines }).replace(/^# Project brief/, `# ${projectName(doc)}`);
+  return briefToMarkdown({ ...doc, lines }).replace(/^# Project brief/, `# ${name}`);
 }
 
 function Section({
@@ -135,10 +135,13 @@ export function BriefScreen({
   acceptedReplies = 0,
   onMatchReply,
   onMessageCopied,
+  heading,
 }: {
   result: AnalyzeResponse;
   doc: BriefDoc;
   dispatch: Dispatch;
+  /** The example: the header’s title, until the project name is edited. */
+  heading?: string;
   /** Proposed updates from client replies still waiting for a decision. */
   pendingReplies?: number;
   /** Client replies with at least one accepted update: named in the header. */
@@ -150,6 +153,7 @@ export function BriefScreen({
 }) {
   const visible = (section: DocLine["section"]) => doc.lines.filter((l) => l.section === section && !l.hidden);
   const [title, ...moreOverview] = visible("overview");
+  const name = heading && title && !title.edited ? heading : projectName(doc);
   const deliverables = visible("deliverables");
   const tbc = visible("tbc");
   const outOfScope = visible("outOfScope");
@@ -181,7 +185,7 @@ export function BriefScreen({
             {title ? (
               <EditableText
                 as="h1"
-                value={title.text}
+                value={name}
                 label="Edit the project name"
                 onSave={edit(title)}
                 className="font-display text-[30px] leading-tight font-extrabold tracking-[-0.02em] text-ink sm:text-[38px]"
@@ -393,16 +397,16 @@ export function BriefScreen({
               <h2 id="export-heading" className={`${monoLabel} text-teal`}>
                 The brief
               </h2>
-              <CopyButton label="Copy brief" getText={() => copyText(doc, result)} toast={BRIEF_COPIED_TOAST} />
+              <CopyButton label="Copy brief" getText={() => copyText(doc, result, name)} toast={BRIEF_COPIED_TOAST} />
               <p className="text-sm text-muted">{BRIEF_COPY_HINT}</p>
               <div className="flex flex-wrap gap-2">
-                <button type="button" className={`${btnSecondary} min-h-11 px-4`} onClick={() => printBrief(projectName(doc))}>
+                <button type="button" className={`${btnSecondary} min-h-11 px-4`} onClick={() => printBrief(name)}>
                   Download PDF
                 </button>
                 <button
                   type="button"
                   className={`${btnSecondary} min-h-11 px-4`}
-                  onClick={() => downloadMarkdown(projectName(doc), copyText(doc, result))}
+                  onClick={() => downloadMarkdown(name, copyText(doc, result, name))}
                 >
                   Download .md
                 </button>

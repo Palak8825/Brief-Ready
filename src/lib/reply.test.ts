@@ -485,7 +485,7 @@ describe("acceptance", () => {
     expect(reply.clarifies).toEqual([BAKERY.items.find((i) => i.quote === "ASAP")!.id]);
     expect(state.texts).toEqual(["Launch on 15 January. Orders come by email to Anna."]);
     const md = briefToMarkdown(buildBriefDoc(after, EMPTY_EDITS));
-    expect(md).toContain('- [ ] Launch on 15 January (2027-01-15) — "Launch on 15 January" (R1; replaces S1) (clarified in reply)');
+    expect(md).toContain('- [ ] Launch on 15 January (15 Jan 2027) — "Launch on 15 January" (R1; replaces S1) (clarified in reply)');
   });
 
   it("18. contradictory evidence can't silently overwrite an earlier statement", async () => {

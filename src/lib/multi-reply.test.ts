@@ -107,13 +107,13 @@ it("every accepted update from replies 1, 2 and 3 reaches the brief, Review and 
 
   let s = acceptAll(base, await reply1(base, fetcher));
   const one = briefOf(base, s);
-  expect(one.deliverables).toEqual(expect.arrayContaining(["Launch date (2027-01-15) [R1]", "Pages [R3]"]));
+  expect(one.deliverables).toEqual(expect.arrayContaining(["Launch date (15 Jan 2027) [R1]", "Pages [R3]"]));
 
   s = acceptAll(base, await reply2(base, s));
   const two = briefOf(base, s);
   expect(s.proposals.filter((p) => p.round === 2).map((p) => p.state)).toEqual(["accepted", "accepted"]);
   // Reply 1's updates stay, reply 2's are added.
-  expect(two.deliverables).toEqual(expect.arrayContaining(["Launch date (2027-01-15) [R1]", "Pages [R3]", "Nephew writes the text [R9]"]));
+  expect(two.deliverables).toEqual(expect.arrayContaining(["Launch date (15 Jan 2027) [R1]", "Pages [R3]", "Nephew writes the text [R9]"]));
   expect(two.deliverables.some((l) => l.endsWith("[R8]"))).toBe(true);
   expect(two.effective.resolution.num).toBeGreaterThan(one.effective.resolution.num);
 
@@ -126,9 +126,9 @@ it("every accepted update from replies 1, 2 and 3 reaches the brief, Review and 
   const three = briefOf(base, s);
   expect(s.proposals.filter((p) => p.round === 3).map((p) => p.state)).toEqual(["accepted", "accepted"]);
   // Later replies win for the same decision; the earlier answers stay as evidence, marked replaced.
-  expect(three.deliverables).toContain("Launch on 1 February (2027-02-01) [R10]");
+  expect(three.deliverables).toContain("Launch on 1 February (1 Feb 2027) [R10]");
   expect(three.deliverables).toContain("Pages: home, menu, contact, gallery [R11]");
-  expect(three.deliverables.join("\n")).not.toMatch(/2027-01-15|Pages \[R3\]/);
+  expect(three.deliverables.join("\n")).not.toMatch(/15 Jan 2027|2027-01-15|Pages \[R3\]/);
   expect(three.effective.items.find((i) => i.id === "RP3")?.status).toBe("Superseded");
   expect(three.effective.items.find((i) => i.id === "RP1")?.status).toBe("Superseded");
   // Every reply's accepted updates are still there, in reply order.
