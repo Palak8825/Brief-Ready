@@ -11,8 +11,11 @@ import {
   deleteBrief,
   duplicateBrief,
   EMPTY_STORE,
+  EXAMPLE_ID,
   EXAMPLE_TITLE,
   MAX_BRIEFS,
+  mergeExampleCopies,
+  briefIdFor,
   MIGRATED_ID,
   readStore,
   openingState,
@@ -23,6 +26,7 @@ import {
   updateStore,
   writeStore,
   type BriefStore,
+  type SavedBrief,
 } from "./briefs";
 import { DRAFT_KEY, LEGACY_DRAFT_KEY, saveDraft } from "./draft";
 import { EXAMPLE_REQUEST } from "./example";
@@ -121,8 +125,9 @@ describe("storage v4: create, open, duplicate, rename, delete", () => {
   it("the example creates a brief titled 'Example: Website for our bakery'; its sample reply then updates that same brief", () => {
     const { store, brief } = createBrief(EMPTY_STORE, { request: EXAMPLE_REQUEST, analysis: ANALYSIS }, T0, "ex");
     expect(brief.title).toBe("Example: Website for our bakery");
-    const replied = updateBrief(store, "ex", { replies: { ...EMPTY_REPLIES, texts: ["We'd like it live by 15 January."] } }, at(1));
-    expect(replied.briefs.map((b) => [b.id, b.title, b.lastReplyAt])).toEqual([["ex", EXAMPLE_TITLE, at(1).toISOString()]]);
+    expect(brief.id).toBe(EXAMPLE_ID);
+    const replied = updateBrief(store, EXAMPLE_ID, { replies: { ...EMPTY_REPLIES, texts: ["We'd like it live by 15 January."] } }, at(1));
+    expect(replied.briefs.map((b) => [b.id, b.title, b.lastReplyAt])).toEqual([[EXAMPLE_ID, EXAMPLE_TITLE, at(1).toISOString()]]);
     // Any edit to the example's text makes it the user's own request, titled from the analysis.
     expect(createBrief(EMPTY_STORE, { request: EXAMPLE_REQUEST + " ", analysis: ANALYSIS }).brief.title).toBe("Untitled brief");
   });
@@ -285,5 +290,79 @@ describe("opening the main page (/?new, /?brief=<id>, /?example)", () => {
     expect(openingState(store, params("example"))).toMatchObject({ brief: null, text: "", intent: { example: true } });
     expect(openingState(store, params("brief=b1"))).toMatchObject({ brief: { id: "b1" }, text: "edited", restored: false });
     expect(openingState(store, params(""))).toMatchObject({ brief: { id: "b2" }, restored: true });
+  });
+});
+
+describe("'Try an example' never creates duplicates", () => {
+  const runExample = (store: BriefStore, minute: number) =>
+    createBrief(store, { request: EXAMPLE_REQUEST, analysis: ANALYSIS }, at(minute), briefIdFor(EXAMPLE_REQUEST)).store;
+  const examples = (store: BriefStore) => store.briefs.filter((b) => b.request === EXAMPLE_REQUEST);
+
+  it("run 3× → exactly one example brief, titled 'Example: Website for our bakery', open; other briefs untouched", () => {
+    const before = storeWith(2);
+    let store = before;
+    for (const minute of [10, 20, 30]) store = runExample(store, minute);
+    expect(examples(store).map((b) => [b.id, b.title])).toEqual([[EXAMPLE_ID, "Example: Website for our bakery"]]);
+    expect(store.currentId).toBe(EXAMPLE_ID);
+    expect(store.briefs).toHaveLength(3);
+    expect(store.briefs.filter((b) => b.id !== EXAMPLE_ID)).toEqual(before.briefs);
+  });
+
+  it("running it again resets the example to a fresh run: no edits, no replies, no copied message", () => {
+    let store = runExample(EMPTY_STORE, 1);
+    store = updateBrief(store, EXAMPLE_ID, { replies: { ...EMPTY_REPLIES, texts: ["15 January."] }, messageCopiedAt: at(2).toISOString() }, at(3));
+    store = runExample(store, 4);
+    expect(store.briefs).toHaveLength(1);
+    expect(store.briefs[0]).toMatchObject({ id: EXAMPLE_ID, edits: EMPTY_EDITS, replies: EMPTY_REPLIES, updatedAt: at(4).toISOString() });
+    expect(store.briefs[0].messageCopiedAt).toBeUndefined();
+  });
+
+  it("at the 20-brief cap, re-running the example replaces itself and drops nothing", () => {
+    const full = runExample(storeWith(MAX_BRIEFS - 1), 50);
+    const again = createBrief(full, { request: EXAMPLE_REQUEST, analysis: ANALYSIS }, at(60), briefIdFor(EXAMPLE_REQUEST));
+    expect(again.dropped).toBeNull();
+    expect(again.store.briefs).toHaveLength(MAX_BRIEFS);
+  });
+
+  it("migration: older example copies merge into the one example brief; untouched ones reset; other briefs and duplicates stay", () => {
+    const copy = (id: string, title: string, minute: number, extra: Partial<SavedBrief> = {}): SavedBrief => ({
+      id,
+      title,
+      createdAt: at(minute).toISOString(),
+      updatedAt: at(minute).toISOString(),
+      request: EXAMPLE_REQUEST,
+      analysis: ANALYSIS,
+      edits: EMPTY_EDITS,
+      replies: EMPTY_REPLIES,
+      ...extra,
+    });
+    const own = storeWith(1).briefs[0];
+    const duplicate = copy("dup", "Copy of Example: Website for our bakery", 1);
+    const legacy: BriefStore = {
+      version: 4,
+      currentId: "e2",
+      pendingRequest: "",
+      briefs: [copy("e1", "Website for bakery", 2), copy("e2", "Example: Website for our bakery", 5), copy("e3", "Example: Website for our bakery", 3), duplicate, own],
+    };
+    const merged = mergeExampleCopies(legacy);
+    expect(examples(merged).map((b) => b.id).sort()).toEqual(["dup", EXAMPLE_ID]);
+    expect(merged.briefs.find((b) => b.id === EXAMPLE_ID)).toMatchObject({ title: EXAMPLE_TITLE, updatedAt: at(5).toISOString(), replies: EMPTY_REPLIES });
+    expect(merged.currentId).toBe(EXAMPLE_ID);
+    expect(merged.briefs).toContainEqual(own);
+    expect(merged.briefs).toContainEqual(duplicate);
+    // Reading again changes nothing.
+    expect(mergeExampleCopies(merged)).toBe(merged);
+  });
+
+  it("migration keeps the latest copy's work when the user changed it", () => {
+    const storage = memoryStorage();
+    let store = createBrief(EMPTY_STORE, { request: EXAMPLE_REQUEST, analysis: ANALYSIS, title: EXAMPLE_TITLE }, at(1), "old").store;
+    // An example brief saved before the fixed id existed, with a matched reply.
+    store = { ...store, briefs: store.briefs.map((b) => ({ ...b, id: "old-copy" })), currentId: "old-copy" };
+    store = updateBrief(store, "old-copy", { replies: { ...EMPTY_REPLIES, texts: ["15 January."] } }, at(2));
+    storage.setItem(STORE_KEY, JSON.stringify(store));
+    const read = readStore(storage);
+    expect(read.briefs.map((b) => [b.id, b.replies.texts])).toEqual([[EXAMPLE_ID, ["15 January."]]]);
+    expect(read.currentId).toBe(EXAMPLE_ID);
   });
 });

@@ -15,7 +15,7 @@ import { activeStep, goToStep, type Step } from "@/lib/steps";
 import { HINT_TEXT, recordTourChoice, shouldOfferTour, takeHint, tourSelector, tourStepsFor, type Hint } from "@/lib/tour";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction } from "@/lib/brief-doc";
 import { browserStorage } from "@/lib/draft";
-import { capVictim, createBrief, newBriefId, openingState, startNewRequest, readStore, SAVE_ERROR, updateBrief, updateStore, type SaveResult } from "@/lib/briefs";
+import { briefIdFor, capVictim, createBrief, openingState, startNewRequest, readStore, SAVE_ERROR, updateBrief, updateStore, type SaveResult } from "@/lib/briefs";
 import { EXAMPLE_REQUEST, isExampleRequest, SAMPLE_REPLY } from "@/lib/example";
 import { importScreenshot } from "@/lib/screenshot-client";
 import { acceptedReplyCount } from "@/lib/export";
@@ -181,7 +181,8 @@ export default function BriefApp() {
       setImportNote(null);
       setImportError(null);
       // Each analysis is a new saved brief, and the open one.
-      const id = newBriefId();
+      // The example always reuses its one brief (reset to a fresh run); any other request gets a new one.
+      const id = briefIdFor(input);
       persist((s) => createBrief(s, { request: input, analysis }, new Date(), id).store);
       setCurrentId(id);
       setResult(analysis);

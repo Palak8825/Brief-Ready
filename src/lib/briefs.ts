@@ -41,6 +41,8 @@ export const MAX_BRIEFS = 20;
 export const EXAMPLE_TITLE = "Example: Website for our bakery";
 /** The id of the brief migrated from the v3 single draft. */
 export const MIGRATED_ID = "migrated-draft";
+/** The one example brief: "Try an example" always reuses it. */
+export const EXAMPLE_ID = "example-bakery";
 
 export const EMPTY_STORE: BriefStore = { version: 4, currentId: null, pendingRequest: "", briefs: [] };
 
@@ -106,7 +108,7 @@ function parseStore(raw: string | null | undefined): BriefStore | null {
 export function readStore(storage: DraftStorage | null, now: Date = new Date()): BriefStore {
   try {
     const stored = parseStore(storage?.getItem(STORE_KEY));
-    if (stored) return stored;
+    if (stored) return mergeExampleCopies(stored);
   } catch {
     // Unreadable: fall through to the old draft, never to data loss of the old draft.
   }
@@ -126,7 +128,7 @@ export function readStore(storage: DraftStorage | null, now: Date = new Date()):
     replies: draft.replies,
     ...(draft.replies.texts.length > 0 && { lastReplyAt: at }),
   };
-  return { version: 4, currentId: brief.id, pendingRequest: "", briefs: [brief] };
+  return mergeExampleCopies({ version: 4, currentId: brief.id, pendingRequest: "", briefs: [brief] });
 }
 
 const isQuota = (e: unknown) =>
@@ -176,7 +178,7 @@ export function createBrief(
 ): { store: BriefStore; brief: SavedBrief; dropped: SavedBrief | null } {
   const at = now.toISOString();
   const brief: SavedBrief = {
-    id,
+    id: isExampleRequest(input.request) ? EXAMPLE_ID : id,
     title: input.title ?? defaultTitle(input.request, input.analysis),
     createdAt: at,
     updatedAt: at,
@@ -185,9 +187,55 @@ export function createBrief(
     edits: EMPTY_EDITS,
     replies: EMPTY_REPLIES,
   };
+  // The example is one brief: running it again resets that brief to a fresh run (no edits, no replies).
+  if (brief.id === EXAMPLE_ID) {
+    const others = store.briefs.filter((b) => b.id !== EXAMPLE_ID);
+    const dropped = others.length < store.briefs.length ? null : capVictim(store);
+    const kept = dropped ? others.filter((b) => b.id !== dropped.id) : others;
+    return { store: { ...store, currentId: EXAMPLE_ID, pendingRequest: "", briefs: [brief, ...kept] }, brief, dropped };
+  }
   const dropped = capVictim(store);
   const kept = dropped ? store.briefs.filter((b) => b.id !== dropped.id) : store.briefs;
   return { store: { ...store, currentId: id, pendingRequest: "", briefs: [brief, ...kept] }, brief, dropped };
+}
+
+/** The id a new brief from this request gets: the example always has the same one. */
+export const briefIdFor = (request: string): string => (isExampleRequest(request) ? EXAMPLE_ID : newBriefId());
+
+/** Old example copies: the exact example text, titled as the example (or the example's project name). */
+const isExampleCopy = (b: SavedBrief) =>
+  b.id === EXAMPLE_ID || (isExampleRequest(b.request) && (/^example:/i.test(b.title) || /^website for (?:our )?bakery$/i.test(b.title)));
+
+/** Anything the user did to a brief: edits, a matched reply, or a copied client message. */
+const userChanged = (b: SavedBrief) =>
+  JSON.stringify(b.edits) !== JSON.stringify(EMPTY_EDITS) || b.replies.texts.length > 0 || Boolean(b.messageCopiedAt);
+
+/**
+ * Merges older example copies into the single example brief. The most
+ * recently updated copy wins: its work is kept if the user changed it,
+ * otherwise it is reset to a fresh run. Briefs that aren't example copies
+ * (including "Copy of …" duplicates and renamed ones) are never touched.
+ */
+export function mergeExampleCopies(store: BriefStore): BriefStore {
+  const copies = store.briefs.filter(isExampleCopy);
+  if (copies.length === 0 || (copies.length === 1 && copies[0].id === EXAMPLE_ID)) return store;
+  const latest = byUpdated(copies)[0];
+  const keep = userChanged(latest);
+  const merged: SavedBrief = {
+    ...latest,
+    id: EXAMPLE_ID,
+    title: latest.id === EXAMPLE_ID ? latest.title : EXAMPLE_TITLE,
+    edits: keep ? latest.edits : EMPTY_EDITS,
+    replies: keep ? latest.replies : EMPTY_REPLIES,
+  };
+  if (!keep) {
+    delete merged.messageCopiedAt;
+    delete merged.lastReplyAt;
+  }
+  const removed = new Set(copies.map((b) => b.id));
+  const briefs = [merged, ...store.briefs.filter((b) => !removed.has(b.id))];
+  const currentId = store.currentId && removed.has(store.currentId) ? EXAMPLE_ID : store.currentId;
+  return { ...store, currentId, briefs };
 }
 
 type BriefPatch = Partial<Pick<SavedBrief, "request" | "analysis" | "edits" | "replies" | "messageCopiedAt">>;
