@@ -4,6 +4,7 @@ import { createGeminiCall, DEFAULT_GEMINI_MODEL } from "@/lib/gemini";
 import { geminiReviewSchema, REVIEW_INSTRUCTION } from "@/lib/review";
 import { MAX_REQUEST_CHARS, MIN_REQUEST_CHARS } from "@/lib/limits";
 import { PROMPT_VERSION } from "@/lib/prompt-version";
+import { rateLimit } from "@/lib/rate-limit";
 import { cacheKey, ResultCache } from "@/lib/result-cache";
 import type { AnalyzeErrorResponse, AnalyzeResponse } from "@/lib/types";
 
@@ -31,6 +32,10 @@ function errorResponse(status: number, error: string): Response {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  // Per-IP limit first: a limited request reaches neither the cache nor Gemini.
+  const limited = rateLimit(request, "analyze");
+  if (limited) return limited;
+
   let body: unknown;
   try {
     body = await request.json();

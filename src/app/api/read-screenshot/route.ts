@@ -2,6 +2,7 @@ import { toPublicError } from "@/lib/analyze";
 import { createGeminiImageCall, DEFAULT_GEMINI_MODEL, type ModelCall } from "@/lib/gemini";
 import { geminiScreenshotSchema, readScreenshot, SCREENSHOT_INSTRUCTION, ScreenshotError, sniffImage } from "@/lib/screenshot";
 import { checkScreenshotFile, MAX_SCREENSHOT_BYTES, SCREENSHOT_ERRORS, type ScreenshotProblem, type ScreenshotResponse } from "@/lib/screenshot-limits";
+import { rateLimit } from "@/lib/rate-limit";
 import type { AnalyzeErrorResponse } from "@/lib/types";
 
 // One model call plus one retry, inside SCREENSHOT_BUDGET_MS (55s).
@@ -26,6 +27,10 @@ export const imageCall = {
  * image is only held in memory for this request.
  */
 export async function POST(request: Request): Promise<Response> {
+  // Per-IP limit first: a limited request is neither read nor sent to Gemini.
+  const limited = rateLimit(request, "read-screenshot");
+  if (limited) return limited;
+
   // Refuse an oversized body before reading it (the header can be absent; the file size is checked again below).
   const declared = Number(request.headers.get("content-length") ?? 0);
   if (declared > MAX_SCREENSHOT_BYTES + 64 * 1024) return problem("too_large");

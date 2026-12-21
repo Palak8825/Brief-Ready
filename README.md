@@ -1,5 +1,7 @@
 # BriefReady
 
+[![CI](https://github.com/Palak8825/Brief-Ready/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Palak8825/Brief-Ready/actions/workflows/ci.yml)
+
 An AI-assisted project briefing tool that turns vague client requests into structured, evidence-linked requirements, flags missing decisions, and helps freelancers create clearer project briefs.
 
 Built for the CodeUnited India 2026 hackathon (Round 2).
@@ -135,6 +137,7 @@ From the Round 2 fixtures, four outputs are still short of the spec:
 
 - Screenshot import reads one image at a time and only PNG or JPG. It has been tested with a scripted model only: how well Gemini reads real chat screenshots (dark mode, long threads, Hinglish, voice-note placeholders) is checked only by live runs.
 - My briefs is per browser and per device: clearing site data deletes the briefs, and nothing syncs between devices. Two tabs editing the same brief: the last save wins (other briefs are never overwritten, because each save re-reads the list first). Deleting a brief on My briefs and then pressing Back into it shows it again, but its changes are no longer saved.
+- Rate limit ([src/lib/rate-limit.ts](src/lib/rate-limit.ts)): per IP (the first hop of `x-forwarded-for`, else one shared "unknown" bucket), per route, sliding 10-minute window. The limits are 20 for /api/analyze, 30 for /api/match-reply and 10 for /api/read-screenshot. Over the limit, the route answers 429 `{ "error": "rate_limited", "retryAfterSec": N }` with `Retry-After` and makes no Gemini call; the page says "Too many requests from this network. Try again in N minutes." The precomputed example and sample reply send no request, so they never count. The counts live in memory **per server instance**: on serverless hosting each instance keeps its own, and a cold start resets them. It is a soft guard against one network burning the quota, not a hard quota. The header is only as trustworthy as the proxy in front: Vercel sets it, but a server exposed directly lets a client choose its own value. A shared store (e.g. KV) is the Round 3 fix.
 
 The fixtures use scripted model output, so whether Gemini returns the expected kinds, labels and groups is only checked by live runs.
 

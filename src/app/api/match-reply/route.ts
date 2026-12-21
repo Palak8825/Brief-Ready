@@ -4,6 +4,7 @@ import type { MatchErrorResponse, MatchResult } from "@/lib/reply";
 import { matchRequestSchema } from "@/lib/match-request";
 import { geminiMatchSchema, MATCH_INSTRUCTION, matchReply } from "@/lib/reply-match";
 import { PROMPT_VERSION } from "@/lib/prompt-version";
+import { rateLimit } from "@/lib/rate-limit";
 import { cacheKey, ResultCache } from "@/lib/result-cache";
 
 // One model call, plus one retry on 503/429/timeout, inside MATCH_BUDGET_MS (27s).
@@ -17,6 +18,10 @@ function errorResponse(status: number, error: string): Response {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  // Per-IP limit first: a limited request reaches neither the cache nor Gemini.
+  const limited = rateLimit(request, "match-reply");
+  if (limited) return limited;
+
   let body: unknown;
   try {
     body = await request.json();

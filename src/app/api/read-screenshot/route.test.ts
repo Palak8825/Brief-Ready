@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ModelCallError, retryTiming } from "@/lib/gemini";
+import { rateLimiter } from "@/lib/rate-limit";
 import { MAX_SCREENSHOT_BYTES, SCREENSHOT_ERRORS } from "@/lib/screenshot-limits";
 import { imageCall, POST } from "./route";
 
@@ -13,6 +14,8 @@ function post(files: File[]): Request {
 const png = (bytes: Uint8Array<ArrayBuffer> = PNG, type = "image/png") => new File([bytes], "chat.png", { type });
 
 beforeEach(() => {
+  // This file sends close to the per-IP limit; each test starts with an empty window.
+  rateLimiter.reset();
   vi.stubEnv("GEMINI_API_KEY", "test-key");
   vi.spyOn(retryTiming, "sleep").mockResolvedValue();
 });

@@ -1,6 +1,7 @@
 import { precomputedAnalysis, precomputedMatch } from "./example-precomputed";
-import type { MatchErrorResponse, MatchQuestion, MatchResult } from "./reply";
-import type { AnalyzeErrorResponse, AnalyzeResponse } from "./types";
+import { apiErrorMessage } from "./rate-limit-message";
+import type { MatchQuestion, MatchResult } from "./reply";
+import type { AnalyzeResponse } from "./types";
 
 /**
  * The browser's calls to the API. The example request and its sample reply
@@ -15,10 +16,8 @@ async function postJson<T>(fetcher: typeof fetch, url: string, body: unknown): P
     body: JSON.stringify(body),
   });
   const data: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const message = (data as AnalyzeErrorResponse | MatchErrorResponse | null)?.error;
-    throw new Error(message ?? `Request failed (${res.status}), try again`);
-  }
+  // The server's message, or "Too many requests from this network…" for the rate limit.
+  if (!res.ok) throw new Error(apiErrorMessage(data, res.status));
   return data as T;
 }
 

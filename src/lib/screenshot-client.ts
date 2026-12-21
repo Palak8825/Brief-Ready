@@ -1,3 +1,4 @@
+import { apiErrorMessage } from "./rate-limit-message";
 import { checkScreenshotFile, SCREENSHOT_ERRORS, SCREENSHOT_NOTE, type ScreenshotResponse } from "./screenshot-limits";
 
 /** Client-safe: uploads one screenshot and returns the text for the request box. Never analyses. */
@@ -21,10 +22,8 @@ export async function importScreenshot(file: File, fetcher: typeof fetch = fetch
     return { ok: false, error: "Couldn't reach the server. Check your connection and try again." };
   }
   const data: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const message = (data as { error?: string } | null)?.error;
-    return { ok: false, error: message ?? `Request failed (${res.status}), try again` };
-  }
+  // The server's message, or "Too many requests from this network…" for the rate limit.
+  if (!res.ok) return { ok: false, error: apiErrorMessage(data, res.status) };
   const { text, truncated } = data as ScreenshotResponse;
   const note = truncated ? `${SCREENSHOT_NOTE} The chat was longer than the box allows, so it stops at the last message that fits.` : SCREENSHOT_NOTE;
   return { ok: true, text, note };
