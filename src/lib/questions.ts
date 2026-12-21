@@ -126,7 +126,13 @@ export interface FollowUpSource {
   quote: string;
   reasons: readonly string[];
   part?: DecisionPart;
+  /** launch_date: the date the words name (YYYY-MM-DD). */
+  parsedDate?: string;
 }
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** "2027-01-28" → "28 January". */
+const dayMonth = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTH_NAMES[Number(iso.slice(5, 7)) - 1]}`;
 
 /**
  * The narrower question a partial answer leaves: it asks for what is missing,
@@ -142,6 +148,8 @@ export function followUpQuestion(decision: ChecklistDecision, label: string | un
   if (s.reasons.some(isUnknownReason)) return `${said} Shall I recommend an option for ${topic} and set it up?`;
   if (s.reasons.includes("no concrete date")) return `${said} Which exact date should we plan for?`;
   if (s.reasons.includes(PAYMENT_METHOD_MISSING)) return paymentMethodQuestion(s.quote);
+  // "January 28th should work": a date, softly agreed. Ask to lock it in.
+  if (decision === "launch_date" && s.parsedDate && s.reasons.some(isTentativeReason)) return `Shall I lock in ${dayMonth(s.parsedDate)} as the launch date?`;
   if (s.reasons.some(isTentativeReason)) return `${said} Is that a firm yes for this project?`;
   const fallback = s.reasons.map((r) => /^fallback: "(.+)"$/.exec(r)?.[1]).find(Boolean);
   if (label && s.reasons.some((r) => r.startsWith("condition: "))) {
@@ -200,7 +208,12 @@ export function followUpForItems(decision: ChecklistDecision, label: string | un
   }
   const pick = open.find((i) => i.reasons.some(isUnknownReason)) ?? open[0];
   if (!pick) return templateQuestion(decision);
-  return followUpQuestion(decision, label, { quote: pick.quote, reasons: pick.reasons, ...(pick.part && { part: pick.part }) });
+  return followUpQuestion(decision, label, {
+    quote: pick.quote,
+    reasons: pick.reasons,
+    ...(pick.part && { part: pick.part }),
+    ...(pick.parsedDate && { parsedDate: pick.parsedDate }),
+  });
 }
 
 /** "Blog" → "blog", but keeps acronyms like "SEO". */

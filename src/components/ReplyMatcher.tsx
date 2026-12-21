@@ -67,6 +67,18 @@ function afterText(effective: AnalyzeResponse, p: Proposal): { headline: string;
     };
   }
   if (p.status === "Ambiguous") return { headline: "No change · the question stays open" };
+  // "28 January" inside "by the end of January": the date becomes more specific.
+  if (p.narrows?.length) {
+    const earlier = p.narrows.map((id) => effective.items.find((i) => i.id === id)?.sentenceId).filter(Boolean).join(", ");
+    if (p.status === "Clear") {
+      return { headline: `Settled · ${p.label}`, detail: `The earlier wording (${earlier}) stays as evidence, marked clarified.` };
+    }
+    const followUp = followUpFor(p);
+    return {
+      headline: `Still to be confirmed · ${p.label} · ${earlier} stays as it is`,
+      ...(followUp && { detail: `Follow-up question: ${followUp}` }),
+    };
+  }
   if (p.kind === "refines") {
     return {
       headline: `New item${p.status === "Clear" ? "" : ", still to be confirmed"} · ${p.label}`,
@@ -196,6 +208,10 @@ function ProposalCard({
       ) : (
         <Evidence label="Client’s words" item={replyEvidence} />
       )}
+      {(p.narrows ?? []).map((id) => {
+        const earlier = effective.items.find((i) => i.id === id);
+        return earlier ? <Evidence key={id} label="Refines" item={earlier} /> : null;
+      })}
       <p className="text-[15px] text-ink">
         <span className="text-sm text-muted">Proposed answer (AI summary) </span>
         {p.answer || p.label}
@@ -545,7 +561,7 @@ export function ReplyMatcher({
 function targetTag(p: Proposal): string {
   if (p.kind === "later") return "POSSIBLE LATER";
   if (p.kind === "reopens") return "REOPENS A SETTLED DECISION";
-  if (p.kind === "refines") return "REFINES";
+  if (p.kind === "refines") return p.narrows?.length ? "REFINES AN EARLIER DATE" : "REFINES";
   if (p.settled) return "ALREADY SETTLED";
   if (p.questionId === NEW_TARGET) return "ADDED BY THE CLIENT";
   if (p.questionId.startsWith("D:")) return "NOT YET IN BRIEF";

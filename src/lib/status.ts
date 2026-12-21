@@ -1,4 +1,5 @@
-import * as chrono from "chrono-node";
+import { parseLaunch, compareLaunch, isWholeMonth, type LaunchRange } from "./launch";
+import { parseConcreteDate } from "./status-date";
 import {
   detectSignals,
   isTimingPhrase,
@@ -43,6 +44,8 @@ export interface BriefItem {
   clauseOffsets: Span | null;
   /** YYYY-MM-DD, launch_date items only. */
   parsedDate?: string;
+  /** launch_date only: the interval the words allow ("by the end of January" → today–31 Jan). */
+  launch?: LaunchRange;
   /** Ids of items this one conflicts with. */
   conflictsWith?: string[];
   /** The project item a vague-term item was derived from. */
@@ -149,22 +152,13 @@ function findTerm(text: string, term: string): Span[] {
   return [...text.matchAll(re)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
 }
 
-/** A date with a certain day (or weekday) and month, as YYYY-MM-DD. */
-export function parseConcreteDate(text: string, referenceDate: Date): string | null {
-  for (const result of chrono.parse(text, referenceDate, { forwardDate: true })) {
-    const c = result.start;
-    if (!c.isCertain("month") && !c.isCertain("weekday")) continue;
-    if (!c.isCertain("day") && !c.isCertain("weekday")) continue;
-    const pad = (n: number | null) => String(n ?? 0).padStart(2, "0");
-    return `${c.get("year")}-${pad(c.get("month"))}-${pad(c.get("day"))}`;
-  }
-  return null;
-}
+export { parseConcreteDate };
 
 export interface Evaluated {
   status: Exclude<ItemStatus, "Rejected">;
   reasons: string[];
   parsedDate?: string;
+  launch?: LaunchRange;
   /** Lowered for tentative wording: the words found, offsets into the sentence. */
   hedges?: Span[];
   /** Vague words left out of the reasons because the tentative reason covers them. Still lower the status. */
@@ -255,9 +249,14 @@ export function evaluate(
   if (decision === "payment" && !unclear && !PAYMENT_METHOD.test(clause)) lower(PAYMENT_METHOD_MISSING);
 
   let parsedDate: string | undefined;
+  let launch: LaunchRange | undefined;
   if (decision === "launch_date") {
-    parsedDate = parseConcreteDate(clause, referenceDate) ?? undefined;
-    if (!parsedDate) lower("no concrete date");
+    // "by the end of January", "mid June", "28 January": an interval to build to. "soon", "ASAP": none.
+    launch = parseLaunch(clause, referenceDate) ?? undefined;
+    parsedDate = launch?.target ?? parseConcreteDate(clause, referenceDate) ?? undefined;
+    // A whole month ("sometime in January", "next month") is still no date to plan for; it keeps its interval,
+    // so "28 January" can refine it. A deadline or a part of a month ("mid June") is.
+    if (!parsedDate && !(launch && !isWholeMonth(launch))) lower("no concrete date");
   }
 
   const hedges = [
@@ -269,6 +268,7 @@ export function evaluate(
     status: unclear ? "Unclear" : "Confirmed",
     reasons,
     ...(parsedDate && { parsedDate }),
+    ...(launch && { launch }),
     ...(hedges.length > 0 && { hedges }),
     ...(coveredVague.length > 0 && { coveredVague }),
   };
@@ -361,6 +361,8 @@ export function disagree(earlier: BriefItem, later: BriefItem, marker: string): 
   // "Actually, let's keep cash on delivery too": one more option, not a correction.
   if (isAdditive(later.clause ?? later.quote)) return false;
   // Both ask for something: a correction only when the values differ.
+  // Launch dates are intervals: 28 January is inside "by the end of January", so no contradiction.
+  if (earlier.launch && later.launch) return compareLaunch(earlier.launch, later.launch) === "conflict";
   if (earlier.parsedDate && later.parsedDate) return earlier.parsedDate !== later.parsedDate;
   if (earlier.fulfilment && later.fulfilment) return earlier.fulfilment.join() !== later.fulfilment.join();
   return marker.toLowerCase() === "instead";

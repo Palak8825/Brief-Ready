@@ -268,6 +268,7 @@ function checkPassages(
       reasons: evaluated.reasons,
       ...(hedges && { hedgeOffsets: shiftSpans(hedges, sentence.start) }),
       ...(evaluated.parsedDate && { parsedDate: evaluated.parsedDate }),
+      ...(evaluated.launch && { launch: evaluated.launch }),
       ...(modes.length > 0 && { fulfilment: modes }),
     };
   });

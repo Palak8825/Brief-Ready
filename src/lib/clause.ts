@@ -101,7 +101,7 @@ export function isTentativeReason(reason: string): boolean {
 
 /** Includes hedges: "I guess", "I think", "I suppose", "probably", "not sure". */
 export const TENTATIVE =
-  /\b(maybe|might|possibly|perhaps|could|later|eventually|if\s+possible|probably|not\s+sure|i\s+(?:guess|think|suppose))\b/i;
+  /\b(maybe|might|possibly|perhaps|could|later|eventually|if\s+possible|probably|not\s+sure|i\s+(?:guess|think|suppose)|should\s+(?:work|be\s+(?:fine|ok(?:ay)?|good|alright)))\b/i;
 /**
  * Uncertainty, not refusal: "I don't know (anything) about hosting", "no idea",
  * "not sure about/if/whether…", "unsure". The client hasn't decided; nothing is

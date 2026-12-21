@@ -1,7 +1,8 @@
 import { buildChecklist, CHECKLIST_DECISIONS, type ChecklistDecision, type ChecklistRow } from "./checklist";
 import { conditionAndFallback, hasCondition, isDelegatedReason, isFallbackClause, isUnknownReason, type Span } from "./clause";
-import { decisionName, featureTitle, isHumanLabel, reasonLabel } from "./copy";
+import { decisionName, featureTitle, formatIsoDate, isHumanLabel, reasonLabel } from "./copy";
 import { isFiller } from "./filler";
+import { compareLaunch, targetAndLatest, type LaunchRange } from "./launch";
 import { buildQuestions, followUpForItems, followUpQuestion, paymentMethodQuestion, type Priority, type Question } from "./questions";
 
 export { paymentMethodQuestion };
@@ -90,6 +91,8 @@ export interface ProposalDraft {
   offsets: Span;
   clauseOffsets: Span;
   parsedDate?: string;
+  /** launch_date: the interval the answer allows. */
+  launch?: LaunchRange;
   fulfilment?: FulfilmentMode[];
   /** The model thinks this disagrees with an earlier statement (a hint; code decides). */
   aiContradiction: boolean;
@@ -124,6 +127,8 @@ export interface Passage {
   reasons: string[];
   hedgeOffsets?: Span[];
   parsedDate?: string;
+  /** launch_date: the interval these words allow. */
+  launch?: LaunchRange;
   fulfilment?: FulfilmentMode[];
   /** domain_hosting: which part this clause answers. Unset: the decision as a whole. */
   part?: DecisionPart;
@@ -140,6 +145,8 @@ export interface Proposal extends ProposalDraft {
   supersedes?: string[];
   /** "confirms" proposals: the earlier evidence the reply agrees with. */
   agreesWith?: { sentenceId: string; quote: string }[];
+  /** A launch date inside an earlier interval: the earlier items it makes more specific ("Refines S7"). */
+  narrows?: string[];
 }
 
 export type UnverifiedReason = "unknown_question" | "sentence_not_found" | "quote_not_in_sentence";
@@ -251,6 +258,16 @@ export function addMatchResult(
       continue;
     }
     const conflicts = findContradictions(proposal, analysis.items);
+    // "January 28th" after "by the end of January": inside the earlier interval, so it makes the date more
+    // specific. Never a change, whatever the model said; both quotes stay in the trace.
+    const narrowed = conflicts.length ? [] : narrowedLaunches(proposal, analysis.items);
+    if (narrowed.length && proposal.launch) {
+      proposal.kind = "refines";
+      proposal.narrows = narrowed.map((i) => i.id);
+      proposal.label = launchLabel(proposal.launch);
+      proposals.push(proposal);
+      continue;
+    }
     // A refinement adds to an item; only a contradiction makes it a change.
     if (p.kind === "refines" && conflicts.length === 0) {
       proposal.label = replyLabel(p, analysis.items);
@@ -275,6 +292,8 @@ export function addMatchResult(
       proposal.agreesWith = agrees.map((i) => ({ sentenceId: i.sentenceId, quote: i.quote }));
     }
     proposal.label = delegationLabel(p) ?? replyLabel(p, [...conflicts, ...agrees, ...analysis.items]);
+    // "Jan 28 is ideal, but Feb 5 is the absolute latest": one item, titled with both dates.
+    if (proposal.launch?.target && !conflicts.length) proposal.label = launchLabel(proposal.launch);
     proposals.push(proposal);
   }
   return {
@@ -355,6 +374,7 @@ export function passagesOf(p: ProposalDraft): Passage[] {
       reasons: p.reasons,
       ...(p.hedgeOffsets && { hedgeOffsets: p.hedgeOffsets }),
       ...(p.parsedDate && { parsedDate: p.parsedDate }),
+      ...(p.launch && { launch: p.launch }),
       ...(p.fulfilment && { fulfilment: p.fulfilment }),
     },
   ];
@@ -447,7 +467,16 @@ const hedged = (x: Passage) => x.reasons.some((r) => r.startsWith("tentative wor
  */
 function isReopening(d: ProposalDraft): boolean {
   if (!d.settled || d.kind === "later") return false;
-  return d.kind === "reopens" || passagesOf(d).some((x) => hedged(x) || DEFER.test(x.clause));
+  return d.kind === "reopens" || passagesOf(d).some((x) => (hedged(x) && !softDateAgreement(d, x)) || DEFER.test(x.clause));
+}
+
+/**
+ * "January 28th should work for launch": a date, softly agreed. Code compares it with the settled
+ * interval instead (refines or conflicts); "maybe February" still reopens the decision.
+ */
+function softDateAgreement(d: ProposalDraft, x: Passage): boolean {
+  const tentative = x.reasons.filter((r) => r.startsWith("tentative wording"));
+  return d.decision === "launch_date" && !!x.launch && tentative.length > 0 && tentative.every((r) => /^tentative wording: "should\b/i.test(r));
 }
 
 /**
@@ -620,10 +649,11 @@ export function combinedStatus(passages: readonly Passage[]): MatchStatus {
 
 /** The fields a proposal shows for the answer as a whole, from its passages. */
 export function summarise(passages: readonly Passage[]): Pick<ProposalDraft, "status" | "itemStatus" | "reasons"> &
-  Partial<Pick<ProposalDraft, "hedgeOffsets" | "parsedDate" | "fulfilment">> {
+  Partial<Pick<ProposalDraft, "hedgeOffsets" | "parsedDate" | "launch" | "fulfilment">> {
   const hedges = passages.flatMap((x) => x.hedgeOffsets ?? []);
   const modes = [...new Set(passages.flatMap((x) => x.fulfilment ?? []))];
   const parsedDate = passages.find((x) => x.parsedDate)?.parsedDate;
+  const launch = launchOf(passages);
   return {
     status: combinedStatus(passages),
     itemStatus: passages.every((x) => x.itemStatus === "OutOfScope")
@@ -636,8 +666,21 @@ export function summarise(passages: readonly Passage[]): Pick<ProposalDraft, "st
     reasons: [...new Set(passages.flatMap((x) => x.reasons))],
     ...(hedges.length > 0 && { hedgeOffsets: hedges }),
     ...(parsedDate && { parsedDate }),
+    ...(launch && { launch }),
     ...(modes.length > 0 && { fulfilment: modes }),
   };
+}
+
+/**
+ * The launch interval of an answer: "Jan 28 is ideal, but Feb 5 is the absolute
+ * latest" over two passages is one interval with its target; otherwise the
+ * first passage's.
+ */
+function launchOf(passages: readonly Passage[]): LaunchRange | undefined {
+  const ranges = passages.flatMap((x) => (x.launch ? [x.launch] : []));
+  const both = targetAndLatest(ranges);
+  if (both) return { earliest: ranges.find((r) => r.latest === both.latest)!.earliest, latest: both.latest, kind: "hard_limit", target: both.target };
+  return ranges[0];
 }
 
 /** The answer rebuilt from (a subset of) its passages: summary fields and the first passage's place. */
@@ -655,6 +698,7 @@ export function rebuild<T extends ProposalDraft>(p: T, passages: readonly Passag
   };
   if (!passages.some((x) => x.hedgeOffsets)) delete next.hedgeOffsets;
   if (!passages.some((x) => x.parsedDate)) delete next.parsedDate;
+  if (!passages.some((x) => x.launch)) delete next.launch;
   if (!passages.some((x) => x.fulfilment)) delete next.fulfilment;
   delete next.innerConflict;
   if (single) delete next.passages;
@@ -677,6 +721,7 @@ function asItem(decision: ChecklistDecision, x: Passage, i: number): BriefItem {
     offsets: x.offsets,
     clauseOffsets: x.clauseOffsets,
     ...(x.parsedDate && { parsedDate: x.parsedDate }),
+    ...(x.launch && { launch: x.launch }),
     ...(x.fulfilment && { fulfilment: x.fulfilment }),
     ...(x.part && { part: x.part }),
   };
@@ -801,7 +846,9 @@ export function proposalItems(p: Proposal): BriefItem[] {
   const covered = passages.every((x) => x.offsets.start >= p.offsets.start && x.offsets.end <= p.offsets.end);
   // One item: a condition with its fallback (never a deliverable of its own), and a refinement or
   // new requirement told over several sentences ("Instagram link (@lensandlight) in the footer").
-  const single = conditionSummary(p.reasons) !== null || p.kind === "refines" || p.kind === "reopens" || p.questionId === NEW_TARGET;
+  // A launch target with its hard limit ("Jan 28 is ideal, but Feb 5 is the absolute latest") is one item too.
+  const single =
+    conditionSummary(p.reasons) !== null || p.kind === "refines" || p.kind === "reopens" || p.questionId === NEW_TARGET || !!p.launch?.target;
   if (parts.length === 0 && (single || (covered && statuses.every((s) => s === statuses[0])))) {
     return [
       {
@@ -818,6 +865,7 @@ export function proposalItems(p: Proposal): BriefItem[] {
         clauseOffsets: p.clauseOffsets,
         ...(p.hedgeOffsets && { hedgeOffsets: p.hedgeOffsets }),
         ...(p.parsedDate && { parsedDate: p.parsedDate }),
+        ...(p.launch && { launch: p.launch }),
         ...(p.fulfilment?.length && { fulfilment: p.fulfilment }),
         fromReply: true,
       },
@@ -839,6 +887,7 @@ export function proposalItems(p: Proposal): BriefItem[] {
       clauseOffsets: x.clauseOffsets,
       ...(x.hedgeOffsets && { hedgeOffsets: x.hedgeOffsets }),
       ...(x.parsedDate && { parsedDate: x.parsedDate }),
+      ...(x.launch && { launch: x.launch }),
       ...(x.fulfilment?.length && { fulfilment: x.fulfilment }),
       ...(x.part && { part: x.part }),
       fromReply: true,
@@ -932,6 +981,29 @@ function contradicts(earlier: BriefItem, answer: BriefItem): boolean {
 }
 
 /**
+ * Launch items (settled, or a whole month still open) whose interval holds the answer's narrower one
+ * ("28 January" inside "end of January"). An equal or wider answer agrees instead.
+ */
+export function narrowedLaunches(p: Proposal, items: readonly BriefItem[]): BriefItem[] {
+  if (p.decision !== "launch_date" || !p.launch || p.status === "Ambiguous") return [];
+  const answer = p.launch;
+  return items.filter(
+    (i) =>
+      i.decision === "launch_date" &&
+      (i.status === "Confirmed" || i.status === "Unclear") &&
+      !!i.launch &&
+      compareLaunch(i.launch, answer) === "inside",
+  );
+}
+
+/** "Launch: 28 Jan 2027" or, with a hard limit, "Launch: target 28 Jan 2027 · latest 5 Feb 2027". */
+export function launchLabel(r: LaunchRange): string {
+  if (r.target) return `Launch: target ${formatIsoDate(r.target)} · latest ${formatIsoDate(r.latest)}`;
+  if (r.earliest === r.latest) return `Launch: ${formatIsoDate(r.latest)}`;
+  return `Launch: by ${formatIsoDate(r.latest)}`;
+}
+
+/**
  * A clear answer that restates a settled decision: same side (wanted / ruled
  * out) and the same date, or the same thing in the same words.
  */
@@ -943,6 +1015,8 @@ export function findAgreements(p: Proposal, items: readonly BriefItem[]): BriefI
     if (!inRow(earlier, p.decision)) return false;
     return answers.some((answer) => {
       if ((earlier.status === "OutOfScope") !== (answer.status === "OutOfScope")) return false;
+      // A vaguer reply ("sometime in January") agrees with "28 January"; a narrower one refines it.
+      if (earlier.launch && answer.launch) return ["same", "contains"].includes(compareLaunch(earlier.launch, answer.launch));
       if (earlier.parsedDate && answer.parsedDate) return earlier.parsedDate === answer.parsedDate;
       // The item's own words must recur: items split from one clause ("courses, faculty profiles and
       // contact information") share that clause, but a reply about courses doesn't agree with contact information.
@@ -1027,7 +1101,7 @@ function replace(state: ReplyState, p: Proposal): ReplyState {
 const words = (text: string, n: number) => text.trim().split(/\s+/).slice(0, n).join(" ");
 
 /** The narrower question a Partial answer leaves behind. With a part, it asks about that part only. */
-export function followUpText(p: Pick<Proposal, "quote" | "reasons" | "decision" | "label"> & { part?: DecisionPart }): string {
+export function followUpText(p: Pick<Proposal, "quote" | "reasons" | "decision" | "label" | "parsedDate"> & { part?: DecisionPart }): string {
   return followUpQuestion(p.decision, p.label, p);
 }
 
@@ -1075,9 +1149,22 @@ export function withReplies(analysis: AnalyzeResponse, state: ReplyState): Analy
       earlier.reasons.push(`corrected by the client in ${p.sentenceId}`);
       item.supersedes = [...(item.supersedes ?? []), id];
     }
+    // "28 January" refines "by the end of January": once clear, the earlier date is kept as evidence, marked clarified.
+    if (p.narrows?.length && p.status === "Clear") {
+      for (const id of p.narrows) {
+        const earlier = byId.get(id);
+        if (!earlier || earlier.status === "Superseded") continue;
+        earlier.status = "Superseded";
+        earlier.supersededBy = item.id;
+        earlier.correctionMarker = words(p.quote, 3);
+        earlier.reasons.push(`clarified by the client in ${p.sentenceId}`);
+        item.supersedes = [...(item.supersedes ?? []), id];
+      }
+    }
     // A clear answer settles the decision: the open statements it answers are kept as evidence, marked clarified.
     // An answer that leaves a part open (hosting) settles nothing earlier; a refinement leaves the item it refines untouched.
-    if (p.kind !== "refines" && added.every((a) => a.status !== "Unclear")) {
+    const narrowsOrAnswers = p.kind !== "refines" || !!p.narrows?.length;
+    if (narrowsOrAnswers && added.every((a) => a.status !== "Unclear")) {
       for (const earlier of items.filter((i) => inRow(i, p.decision) && i.status === "Unclear")) {
         earlier.status = "Superseded";
         earlier.supersededBy = item.id;
@@ -1090,13 +1177,27 @@ export function withReplies(analysis: AnalyzeResponse, state: ReplyState): Analy
       items.push(a);
       byId.set(a.id, a);
     }
-    if (p.kind !== "refines" && !answered.has(p.questionId)) answered.set(p.questionId, p.sentenceId);
+    if (narrowsOrAnswers && !answered.has(p.questionId)) answered.set(p.questionId, p.sentenceId);
     latest.set(p.decision, p);
   }
 
   const { rows, coverage, resolution } = buildChecklist(items);
   const fresh = buildQuestions(items, rows, analysis.sentences).filter((q) => !q.decision || !deferred.has(q.decision) || latest.has(q.decision));
   const questions = recomputeQuestions(analysis, fresh, answered, latest);
+  // "28 January should work" inside "by the end of January": the deadline stays settled; ask to lock in the date.
+  const tentativeDate = latest.get("launch_date");
+  if (tentativeDate?.narrows?.length && tentativeDate.status === "Partial" && !questions.some((q) => q.decision === "launch_date" && !q.answeredIn)) {
+    const launchItem = items.find((i) => i.sentenceId === tentativeDate.sentenceId && i.decision === "launch_date");
+    questions.push({
+      id: `F${tentativeDate.id}`,
+      kind: "launch_vague",
+      priority: questions.find((q) => q.decision === "launch_date")?.priority ?? "High",
+      text: followUpText(tentativeDate),
+      decision: "launch_date",
+      itemIds: launchItem ? [launchItem.id] : [],
+      defaultIncluded: true,
+    });
+  }
   return { ...analysis, items, checklist: rows, coverage, resolution, questions };
 }
 

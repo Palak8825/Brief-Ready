@@ -646,6 +646,28 @@ describe("client reply (2E)", () => {
     expect(text).not.toMatch(/\bAccept\b/);
   });
 
+  it("a launch date inside the earlier window shows 'Refines S2' with both quotes and no conflict", async () => {
+    const text0 = "We need a website for our bakery. We'd like to launch by the end of January.";
+    const sentences = splitSentences(text0);
+    const brief = buildBrief(text0, sentences, {
+      candidates: [
+        { label: "Bakery website", decision: "project", modality: "required", sentenceId: "S1", quote: "We need a website for our bakery" },
+        { label: "Launch", decision: "launch_date", modality: "required", sentenceId: "S2", quote: "We'd like to launch by the end of January" },
+      ],
+      vagueTerms: [],
+    }, new Date(2026, 11, 20));
+    const a: AnalyzeResponse = { ...brief, sentences, meta: { model: "m", ms: 1, reviewMs: null, reviewStatus: "disabled" } };
+    const call = async () =>
+      JSON.stringify({ matches: [{ questionId: "D:launch_date", sentenceId: "R1", quote: "January 28th should work for launch", answer: "28 January", label: "Launch date", modality: "required", status: "clear", contradicts: true, kind: "changes", vagueTerms: [] }] });
+    const result = await matchReply("January 28th should work for launch.", matchContext(a, () => undefined), call, "m", 1, new Date(2026, 11, 20));
+    const text = review(a, addMatchResult(EMPTY_REPLIES, a, "January 28th should work for launch.", result));
+    expect(text).toContain("LAUNCH DATE · REFINES AN EARLIER DATE");
+    expect(text).toContain("Client’s words “January 28th should work for launch” R1");
+    expect(text).toContain("Refines “We'd like to launch by the end of January” S2");
+    expect(text).toContain("Follow-up question: Shall I lock in 28 January as the launch date?");
+    expect(text).not.toContain("This contradicts what the client said earlier.");
+  });
+
   it("a reply that restates a settled decision shows 'Confirms existing decision' with no actions", async () => {
     const a = bakery();
     const call = async () =>

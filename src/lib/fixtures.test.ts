@@ -643,3 +643,94 @@ describe("'Agrees with' lists only items the reply's words overlap", () => {
     expect(p.agreesWith?.map((e) => e.quote)).toEqual(["courses", "faculty profiles"]);
   });
 });
+
+describe("launch dates as intervals: refines, not a false conflict", () => {
+  const site = (launch: string) =>
+    analysisOf(`We need a website for our bakery. ${launch}`, [
+      ["Bakery website", "project", "required", "S1", "We need a website for our bakery"],
+      ["Launch", "launch_date", "required", "S2", launch.replace(/\.$/, "")],
+    ]);
+  const answer = (a: AnalyzeResponse, reply: string, extra: Partial<Match> = {}) =>
+    run(a, reply, [m(qid(a, "launch_date") ?? "D:launch_date", "R1", reply.replace(/\.$/, ""), { label: "Launch date", ...extra })]);
+
+  it("repro: 'by the end of January' then 'January 28th should work for launch': refines S2, Partial, asks to lock it in", async () => {
+    const a = site("We'd like to launch by the end of January.");
+    expect(a.items.find((i) => i.decision === "launch_date")?.status).toBe("Confirmed");
+    const { state } = await answer(a, "January 28th should work for launch.", { kind: "changes", contradicts: true });
+    const [p] = state.proposals;
+    expect([p.kind, p.state, p.status, p.label, p.parsedDate]).toEqual(["refines", "pending", "Partial", "Launch: 28 Jan 2027", "2027-01-28"]);
+    expect(p.narrows).toEqual([a.items.find((i) => i.sentenceId === "S2")!.id]);
+    expect(findContradictions(p, a.items)).toEqual([]);
+    expect(reasonLabels(p.reasons)).toContain('Tentative ("should work")');
+    expect(followUpFor(p)).toBe("Shall I lock in 28 January as the launch date?");
+    // Accepted while tentative: the earlier date stays as it is, and the lock-in question is asked.
+    const after = accept(a, state, "P1");
+    expect(after.items.find((i) => i.sentenceId === "S2")?.status).toBe("Confirmed");
+    expect(openQuestions(after).find((q) => q.decision === "launch_date")?.text).toBe("Shall I lock in 28 January as the launch date?");
+  });
+
+  it("'end of January', 'sometime in January', 'by January 31' + 'January 28th it is': refines; accepted, both quotes kept", async () => {
+    for (const launch of ["We'd like to launch by the end of January.", "We want to launch sometime in January.", "We need to launch by January 31."]) {
+      const a = site(launch);
+      const { state } = await answer(a, "January 28th it is.", { kind: "changes" });
+      const [p] = state.proposals;
+      expect([p.kind, p.status, p.label], launch).toEqual(["refines", "Clear", "Launch: 28 Jan 2027"]);
+      const after = accept(a, state, "P1");
+      const launchItems = after.items.filter((i) => i.decision === "launch_date");
+      expect(launchItems.map((i) => [i.sentenceId, i.status]), launch).toEqual([
+        ["S2", "Superseded"],
+        ["R1", "Confirmed"],
+      ]);
+      expect(launchItems[0].reasons, launch).toContain("clarified by the client in R1");
+      expect(launchItems[1].parsedDate, launch).toBe("2027-01-28");
+      expect(rowOf(after, "launch_date")?.state, launch).toBe("Settled");
+    }
+  });
+
+  it("mid June + June 15 refines; mid June + June 25 is a conflict", async () => {
+    const a = site("We plan to launch in mid June.");
+    expect(a.items.find((i) => i.decision === "launch_date")?.status).toBe("Confirmed");
+    const inside = (await answer(a, "June 15 works.")).state.proposals[0];
+    expect([inside.kind, findContradictions(inside, a.items).length]).toEqual(["refines", 0]);
+    const outside = (await answer(a, "Let's launch on June 25.")).state.proposals[0];
+    expect(outside.kind).toBe("changes");
+    expect(findContradictions(outside, a.items).map((i) => i.sentenceId)).toEqual(["S2"]);
+  });
+
+  it("no overlap stays a conflict: 'January 28' then 'February 15'; a date after an earlier deadline", async () => {
+    for (const [launch, reply] of [
+      ["We want to launch on January 28.", "Let's launch on February 15."],
+      ["We need to launch by the end of January.", "Let's launch on February 15."],
+    ]) {
+      const { state } = await answer(site(launch), reply, { kind: "refines" });
+      expect([state.proposals[0].kind, state.proposals[0].narrows], launch).toEqual(["changes", undefined]);
+    }
+  });
+
+  it("a preference and a hard limit in one passage are one item: target 28 Jan · latest 5 Feb, no conflict", async () => {
+    const quote = "January 28 is ideal, but February 5 is the absolute latest";
+    const a = site(`${quote}.`);
+    const items = a.items.filter((i) => i.decision === "launch_date");
+    expect(items.map((i) => [i.status, i.parsedDate, i.launch?.target, i.launch?.latest])).toEqual([["Confirmed", "2027-01-28", "2027-01-28", "2027-02-05"]]);
+    const OPEN = analysisOf("We need a website for our bakery.", [["Bakery website", "project", "required", "S1", "We need a website for our bakery"]]);
+    const { state } = await answer(OPEN, `${quote}.`);
+    expect(state.proposals.map((p) => [p.status, p.label])).toEqual([["Clear", "Launch: target 28 Jan 2027 · latest 5 Feb 2027"]]);
+    const after = accept(OPEN, state, "P1");
+    expect(after.items.filter((i) => i.decision === "launch_date").length).toBe(1);
+  });
+
+  it("vague wording is unchanged: 'soon' stays Unclear", () => {
+    const a = site("We want to launch soon.");
+    expect(a.items.find((i) => i.decision === "launch_date")).toMatchObject({ status: "Unclear", reasons: expect.arrayContaining(["no concrete date"]) });
+  });
+
+  it("plain 'should' is not a hedge: 'Customers should be able to order cakes online' stays Confirmed", () => {
+    const a = analysisOf("Customers should be able to order cakes online.", [["Online ordering", "online_ordering", "required", "S1", "Customers should be able to order cakes online"]]);
+    expect(a.items[0].status).toBe("Confirmed");
+  });
+
+  it("a December analysis reads 'January' as next year", () => {
+    const a = site("We'd like to launch by the end of January.");
+    expect(a.items.find((i) => i.decision === "launch_date")?.launch?.latest).toBe("2027-01-31");
+  });
+});
