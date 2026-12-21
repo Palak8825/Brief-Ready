@@ -4,28 +4,14 @@
  * reference is the analysis date.
  */
 
-import { parseConcreteDate } from "./status-date";
+import { targetAndLatest, type LaunchKind, type LaunchRange } from "./launch-range";
 
-/**
- * deadline: "by / no later than / end of X" · window: "in / sometime in X",
- * "mid June" · point: an exact date · preference: "ideally / we'd prefer" ·
- * hard_limit: "absolute latest / at the latest / hard deadline".
- */
-export type LaunchKind = "deadline" | "window" | "point" | "preference" | "hard_limit";
-
-export interface LaunchRange {
-  earliest: string;
-  latest: string;
-  kind: LaunchKind;
-  /** "Jan 28 is ideal, but Feb 5 is the absolute latest": the target inside the limit. */
-  target?: string;
-}
+export { compareLaunch, isWholeMonth, targetAndLatest, type LaunchKind, type LaunchRange } from "./launch-range";
 
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-const MONTH = `(${MONTHS.join("|")}|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\\.?`;
-/** "early", "mid", "end of", "first week of", "second half of", … before a month or "next month". */
-const PART = "(early|beginning\\s+of|start\\s+of|mid|middle\\s+of|late|end\\s+of|first\\s+week\\s+of|first\\s+half\\s+of|second\\s+half\\s+of)";
-const MONTH_PHRASE = new RegExp(`\\b(?:${PART}[\\s-]+)?(?:the\\s+)?(?:${MONTH}(?:\\s+(\\d{4}))?|(next\\s+month))\\b`, "i");
+/** A month ("January", "Sept.") or "next month", after an optional part ("early", "end of", "first week of"). A literal, so the module has no side effects. */
+const MONTH_PHRASE =
+  /\b(?:(early|beginning\s+of|start\s+of|mid|middle\s+of|late|end\s+of|first\s+week\s+of|first\s+half\s+of|second\s+half\s+of)[\s-]+)?(?:the\s+)?(?:(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\.?(?:\s+(\d{4}))?|(next\s+month))\b/i;
 
 const HARD = /\babsolute(?:ly)?\s+latest\b|\bat\s+the\s+(?:very\s+)?latest\b|\bhard\s+deadline\b/i;
 const PREFERENCE = /\bideal(?:ly)?\b|\bprefer(?:ably|red)?\b|\bwould\s+love\b/i;
@@ -59,16 +45,19 @@ function monthYear(token: string | undefined, year: string | undefined, nextMont
   return [m < ref.getMonth() ? ref.getFullYear() + 1 : ref.getFullYear(), m];
 }
 
+/** An exact date in the words, as YYYY-MM-DD (status.ts passes its chrono parser; this module never imports chrono). */
+export type ExactDate = (text: string) => string | null;
+
 /**
  * The launch interval one statement gives, or null for vague wording ("soon",
  * "ASAP"). Deadlines and hard limits run from the analysis date.
  */
-export function parseLaunch(text: string, ref: Date): LaunchRange | null {
+export function parseLaunch(text: string, ref: Date, exactDate: ExactDate): LaunchRange | null {
   // A target and a hard limit in one statement: one interval with its target.
   if (HARD.test(text) && PREFERENCE.test(text)) {
     const pieces = text.split(/\bbut\b|;|,/i).filter((p) => p.trim());
     if (pieces.length > 1) {
-      const both = targetAndLatest(pieces.map((p) => parseLaunch(p, ref)).filter((r) => r !== null));
+      const both = targetAndLatest(pieces.map((p) => parseLaunch(p, ref, exactDate)).filter((r) => r !== null));
       if (both) return { earliest: isoOf(ref), latest: both.latest, kind: "hard_limit", target: both.target };
     }
   }
@@ -79,45 +68,14 @@ export function parseLaunch(text: string, ref: Date): LaunchRange | null {
 
   const phrase = text.match(MONTH_PHRASE);
   // "end of January" is a part of a month, even though chrono reads it as the 31st.
-  if (phrase && (phrase[1] || !parseConcreteDate(text, ref))) {
+  if (phrase && (phrase[1] || !exactDate(text))) {
     const [y, m] = monthYear(phrase[2], phrase[3], Boolean(phrase[4]), ref);
     const [from, to] = daysOf(phrase[1], y, m);
     const kind = kindOf("window");
     if (kind === "deadline" || kind === "hard_limit") return { earliest: isoOf(ref), latest: iso(y, m, to), kind };
     return { earliest: iso(y, m, from), latest: iso(y, m, to), kind: kind === "preference" ? "window" : kind };
   }
-  const exact = parseConcreteDate(text, ref);
+  const exact = exactDate(text);
   if (exact) return fromToday(exact, kindOf("point"));
   return null;
-}
-
-/**
- * How a later launch statement relates to an earlier one: the same interval,
- * inside it (more specific: a refinement), containing it (vaguer: agrees), or
- * a conflict (outside it, or only partly inside).
- */
-export function compareLaunch(earlier: LaunchRange, later: LaunchRange): "same" | "inside" | "contains" | "conflict" {
-  if (earlier.earliest === later.earliest && earlier.latest === later.latest) return "same";
-  // "by 15 January", then "by 1 February": the deadline moved. Never a refinement or an agreement.
-  if (isLimit(earlier) && isLimit(later) && earlier.latest !== later.latest) return "conflict";
-  if (later.earliest >= earlier.earliest && later.latest <= earlier.latest) return "inside";
-  if (earlier.earliest >= later.earliest && earlier.latest <= later.latest) return "contains";
-  return "conflict";
-}
-
-const isLimit = (r: LaunchRange) => r.kind === "deadline" || r.kind === "hard_limit";
-
-/** "Jan 28 is ideal, but Feb 5 is the absolute latest": a target date inside a hard limit. */
-export function targetAndLatest(ranges: readonly LaunchRange[]): { target: string; latest: string } | null {
-  const limit = ranges.find((r) => r.kind === "hard_limit" || r.kind === "deadline");
-  const target = ranges.find((r) => (r.kind === "preference" || r.kind === "point") && r.earliest === r.latest);
-  if (!limit || !target || compareLaunch(limit, target) !== "inside" || target.latest === limit.latest) return null;
-  return { target: target.latest, latest: limit.latest };
-}
-
-/** "sometime in January", "next month": a window over more than half a month. */
-export function isWholeMonth(r: LaunchRange): boolean {
-  if (r.kind !== "window") return false;
-  const days = (Date.parse(r.latest) - Date.parse(r.earliest)) / 86_400_000 + 1;
-  return days > 16;
 }

@@ -2,7 +2,7 @@ import { buildChecklist, CHECKLIST_DECISIONS, type ChecklistDecision, type Check
 import { conditionAndFallback, hasCondition, isDelegatedReason, isFallbackClause, isUnknownReason, type Span } from "./clause";
 import { decisionName, featureTitle, formatIsoDate, isHumanLabel, reasonLabel } from "./copy";
 import { isFiller } from "./filler";
-import { compareLaunch, targetAndLatest, type LaunchRange } from "./launch";
+import { compareLaunch, targetAndLatest, type LaunchRange } from "./launch-range";
 import { buildQuestions, followUpForItems, followUpQuestion, paymentMethodQuestion, type Priority, type Question } from "./questions";
 
 export { paymentMethodQuestion };

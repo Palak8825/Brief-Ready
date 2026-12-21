@@ -1,5 +1,6 @@
-import { parseLaunch, compareLaunch, isWholeMonth, type LaunchRange } from "./launch";
-import { parseConcreteDate } from "./status-date";
+import * as chrono from "chrono-node";
+import { parseLaunch } from "./launch";
+import { compareLaunch, isWholeMonth, type LaunchRange } from "./launch-range";
 import {
   detectSignals,
   isTimingPhrase,
@@ -152,7 +153,17 @@ function findTerm(text: string, term: string): Span[] {
   return [...text.matchAll(re)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
 }
 
-export { parseConcreteDate };
+/** A date with a certain day (or weekday) and month, as YYYY-MM-DD. */
+export function parseConcreteDate(text: string, referenceDate: Date): string | null {
+  for (const result of chrono.parse(text, referenceDate, { forwardDate: true })) {
+    const c = result.start;
+    if (!c.isCertain("month") && !c.isCertain("weekday")) continue;
+    if (!c.isCertain("day") && !c.isCertain("weekday")) continue;
+    const pad = (n: number | null) => String(n ?? 0).padStart(2, "0");
+    return `${c.get("year")}-${pad(c.get("month"))}-${pad(c.get("day"))}`;
+  }
+  return null;
+}
 
 export interface Evaluated {
   status: Exclude<ItemStatus, "Rejected">;
@@ -252,7 +263,7 @@ export function evaluate(
   let launch: LaunchRange | undefined;
   if (decision === "launch_date") {
     // "by the end of January", "mid June", "28 January": an interval to build to. "soon", "ASAP": none.
-    launch = parseLaunch(clause, referenceDate) ?? undefined;
+    launch = parseLaunch(clause, referenceDate, (t) => parseConcreteDate(t, referenceDate)) ?? undefined;
     parsedDate = launch?.target ?? parseConcreteDate(clause, referenceDate) ?? undefined;
     // A whole month ("sometime in January", "next month") is still no date to plan for; it keeps its interval,
     // so "28 January" can refine it. A deadline or a part of a month ("mid June") is.
