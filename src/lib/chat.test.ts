@@ -477,7 +477,8 @@ describe("golden chat S, continued (bakery): deferred, awaited and approximate a
   it("\"Budget abhi final nahi hai. I'll confirm after discussing with my partner.\": Awaiting the client, no question", () => {
     const budget = at("S17", "Budget abhi final nahi hai");
     expect(budget.status).toBe("Unclear");
-    expect(reasonLabels(budget.reasons)).toEqual(["Client will confirm ('I'll confirm')", 'Not decided yet ("final nahi")']);
+    // Shown alone: the promise explains why it's open.
+    expect(reasonLabels(budget.reasons)).toEqual(["Client will confirm ('I'll confirm')"]);
     expect(brief.questions.filter((q) => q.itemIds.includes(budget.id))).toEqual([]);
   });
 
