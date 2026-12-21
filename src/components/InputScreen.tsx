@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { btnPrimary, btnSecondary, monoLabel, Wordmark } from "@/components/ui";
+import { btnPrimary, btnSecondary, monoLabel, Pill, Wordmark, type Tone } from "@/components/ui";
 import { MAX_REQUEST_CHARS, MIN_REQUEST_CHARS } from "@/lib/limits";
 
 const STAGES = ["Extracting requirements…", "Checking evidence…", "Reviewing…", "Preparing brief…"];
@@ -35,6 +35,38 @@ const PRINCIPLES: [string, string][] = [
   ["Gaps made visible", "A website checklist lists the decisions the client never mentioned."],
   ["You stay in control", "Edit anything. Your additions are tagged, never shown as the client’s."],
 ];
+
+/**
+ * The landing preview: three rows of the bakery example's brief. Static and
+ * decorative (aria-hidden); quotes are exact words of EXAMPLE_REQUEST.
+ */
+export const PREVIEW_ROWS: { tone: Tone; status: string; text: string; quote: string; sentenceId: string }[] = [
+  { tone: "confirmed", status: "Confirmed", text: "“…order cakes online for pickup”", quote: "order cakes online for pickup", sentenceId: "S2" },
+  { tone: "unclear", status: "Unclear", text: "Launch date · Vague: “ASAP”", quote: "ASAP", sentenceId: "S1" },
+  { tone: "out", status: "Out of scope", text: "Online payments", quote: "We don't want online payments", sentenceId: "S4" },
+];
+
+function BriefPreview({ className }: { className: string }) {
+  return (
+    <figure
+      aria-hidden
+      data-brief-preview
+      className={`${className} pointer-events-none flex-col gap-3 rounded-xl border border-line bg-white p-4 select-none sm:p-5`}
+    >
+      <p className={`${monoLabel} text-muted`}>Preview · the bakery example</p>
+      <ul className="flex flex-col divide-y divide-line-soft">
+        {PREVIEW_ROWS.map((row) => (
+          <li key={row.sentenceId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
+            <Pill tone={row.tone}>{row.status}</Pill>
+            <span className="min-w-0 flex-[1_1_9rem] text-[15px] text-ink">{row.text}</span>
+            <span className="ml-auto font-mono text-[13px] font-medium text-teal">{row.sentenceId}</span>
+          </li>
+        ))}
+      </ul>
+      <figcaption className="text-sm text-muted">Every item cites the client’s exact words.</figcaption>
+    </figure>
+  );
+}
 
 export function InputScreen({
   text,
@@ -86,6 +118,8 @@ export function InputScreen({
               </li>
             ))}
           </ol>
+          {/* Phone and narrow screens: under the steps. */}
+          <BriefPreview className="flex lg:hidden" />
         </section>
 
         <section className="flex min-w-0 flex-[1.25_1_460px] flex-col gap-4">
@@ -138,6 +172,8 @@ export function InputScreen({
               </button>
             </div>
           )}
+          {/* Desktop: right column, under the request box. */}
+          <BriefPreview className="hidden lg:flex" />
         </section>
       </div>
 

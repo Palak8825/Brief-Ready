@@ -8,7 +8,7 @@ import { BriefScreen, copyText } from "@/components/BriefScreen";
 import { CONFIRMED_MEANS, ReviewScreen, scoreTip } from "@/components/ReviewScreen";
 import { ReplyScreen, type ReplyProps } from "@/components/ReplyScreen";
 import { StepBar } from "@/components/StepBar";
-import { InputScreen } from "@/components/InputScreen";
+import { InputScreen, PREVIEW_ROWS } from "@/components/InputScreen";
 import { AppHeader } from "@/components/AppHeader";
 import { TourOffer } from "@/components/TourOffer";
 import { EXAMPLE_REQUEST, isExampleRequest, SAMPLE_REPLY } from "@/lib/example";
@@ -191,6 +191,31 @@ describe("example flow", () => {
     const text = textOf(html);
     expect(text).toContain("Try an example");
     expect(text.indexOf("See a real client message turned into a brief in about 3 seconds.")).toBeGreaterThan(text.indexOf("Try an example"));
+  });
+
+  it("the landing page shows a static, decorative brief preview: three rows, the caption, under the steps (phone) and the request box (desktop)", () => {
+    const html = renderToStaticMarkup(createElement(InputScreen, {
+      text: "", onTextChange: () => {}, onExample: () => {}, onAnalyze: () => {}, loading: false, error: null,
+    }));
+    const previews = html.match(/<figure[^>]*data-brief-preview[^>]*>[\s\S]*?<\/figure>/g) ?? [];
+    expect(previews).toHaveLength(2);
+    for (const p of previews) {
+      expect(p).toMatch(/^<figure[^>]*aria-hidden="true"/);
+      expect(p).not.toMatch(/<(button|a|input|textarea)\b|tabindex/i);
+      expect(textOf(p)).toMatch(/Confirmed\s+“…order cakes online for pickup”\s+S2\s+Unclear\s+Launch date · Vague: “ASAP”\s+S1\s+Out of scope\s+Online payments\s+S4\s+Every item cites the client’s exact words\./);
+    }
+    expect(previews[0]).toMatch(/class="flex lg:hidden /);
+    expect(previews[1]).toMatch(/class="hidden lg:flex /);
+    const text = textOf(html);
+    expect(text.indexOf("04 Match their reply")).toBeLessThan(text.indexOf("Preview · the bakery example"));
+    expect(html.indexOf("hidden lg:flex")).toBeGreaterThan(html.indexOf("Analyze request"));
+  });
+
+  it("the preview's quotes are the example's exact words, in the sentence they cite", () => {
+    const sentences = splitSentences(EXAMPLE_REQUEST);
+    for (const row of PREVIEW_ROWS) {
+      expect(sentences.find((s) => s.id === row.sentenceId)?.text, row.status).toContain(row.quote);
+    }
   });
 
   it("the landing page lists four steps, the fourth: 04 Match their reply", () => {
