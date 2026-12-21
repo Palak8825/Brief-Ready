@@ -13,7 +13,8 @@ import { StepBar } from "@/components/StepBar";
 import { activeStep, goToStep, type Step } from "@/lib/steps";
 import { HINT_TEXT, recordTourChoice, shouldOfferTour, takeHint, tourSelector, tourStepsFor, type Hint } from "@/lib/tour";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction } from "@/lib/brief-doc";
-import { browserStorage, clearDraft, loadDraft, saveDraft } from "@/lib/draft";
+import { browserStorage } from "@/lib/draft";
+import { capVictim, createBrief, deleteBrief, newBriefId, readStore, SAVE_ERROR, updateBrief, updateStore, type SaveResult } from "@/lib/briefs";
 import { EXAMPLE_REQUEST, isExampleRequest, SAMPLE_REPLY } from "@/lib/example";
 import { acceptedReplyCount } from "@/lib/export";
 import {
@@ -62,12 +63,25 @@ async function requestMatch(reply: string, questions: MatchQuestion[], firstSent
 export default function BriefApp() {
   use(browser("The draft is restored from localStorage."));
 
-  const [initial] = useState(() => loadDraft(browserStorage()));
-  const [text, setText] = useState(initial?.request ?? "");
+  // The saved briefs (v4; a v3 draft is migrated on first read). The open brief is restored.
+  const [store] = useState(() => readStore(browserStorage()));
+  const initial = store.briefs.find((b) => b.id === store.currentId) ?? null;
+  const [currentId, setCurrentId] = useState<string | null>(initial?.id ?? null);
+  const [text, setText] = useState(initial?.request ?? store.pendingRequest);
   const [result, setResult] = useState<AnalyzeResponse | null>(initial?.analysis ?? null);
   const [edits, setEdits] = useState<BriefEdits>(initial?.edits ?? EMPTY_EDITS);
   const [replies, setReplies] = useState<ReplyState>(initial?.replies ?? EMPTY_REPLIES);
-  const [restored, setRestored] = useState(Boolean(initial && (initial.request || initial.analysis)));
+  const [restored, setRestored] = useState(Boolean(initial || store.pendingRequest));
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [atCap, setAtCap] = useState(() => capVictim(store));
+
+  /** Every write goes through the latest saved list; a failure shows a clear message instead of failing silently. */
+  function persist(change: Parameters<typeof updateStore>[1]): SaveResult {
+    const { store: next, result: saved } = updateStore(browserStorage(), change);
+    setSaveError(saved.ok ? null : SAVE_ERROR[saved.reason]);
+    setAtCap(capVictim(next));
+    return saved;
+  }
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>("review");
@@ -118,10 +132,14 @@ export default function BriefApp() {
     if (view === "brief") hintOnce("brief");
   }, [view]);
 
-  // Autosave: localStorage is the external system being synchronised.
+  // Autosave the open brief (or the request being written): localStorage is the external system being synchronised.
+  // persist() records the write's outcome (saved, full, blocked) in state: the external system reporting back.
+  // React bails out when the outcome is unchanged, so this does not cascade.
   useEffect(() => {
-    saveDraft(browserStorage(), { request: text, analysis: result, edits, replies });
-  }, [text, result, edits, replies]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (currentId && result) persist((s) => updateBrief(s, currentId, { request: text, analysis: result, edits, replies }));
+    else persist((s) => ({ ...s, currentId: null, pendingRequest: text }));
+  }, [currentId, text, result, edits, replies]);
 
   // The analysis plus accepted reply answers: what both screens and the brief show.
   const effective = useMemo(() => (result ? withReplies(result, replies) : null), [result, replies]);
@@ -138,6 +156,10 @@ export default function BriefApp() {
     setError(null);
     try {
       const analysis = await requestAnalysis(input);
+      // Each analysis is a new saved brief, and the open one.
+      const id = newBriefId();
+      persist((s) => createBrief(s, { request: input, analysis }, new Date(), id).store);
+      setCurrentId(id);
       setResult(analysis);
       setEdits(EMPTY_EDITS);
       setReplies(EMPTY_REPLIES);
@@ -174,8 +196,15 @@ export default function BriefApp() {
     setReplies((prev) => applyReplyAction(prev, result, action));
   }
 
+  /** Copy client message: the questions went out (the dashboard then reads "Waiting for reply"). */
+  function messageWasCopied() {
+    setMessageCopied(true);
+    if (currentId) persist((s) => updateBrief(s, currentId, { messageCopiedAt: new Date().toISOString() }));
+  }
+
   function startOver() {
-    clearDraft(browserStorage());
+    if (currentId) persist((s) => deleteBrief(s, currentId));
+    setCurrentId(null);
     setText("");
     setResult(null);
     setEdits(EMPTY_EDITS);
@@ -197,6 +226,12 @@ export default function BriefApp() {
     </p>
   );
 
+  const saveNotice = saveError && (
+    <p role="alert" className="mt-6 self-start rounded-xl border border-out-line bg-out-card px-4 py-3 text-out-fg print:hidden">
+      {saveError}
+    </p>
+  );
+
   if (!result || !effective || !doc) {
     return (
       <InputScreen
@@ -210,7 +245,13 @@ export default function BriefApp() {
         onAnalyze={() => void analyze()}
         loading={loading}
         error={error}
-        notice={restoredNotice}
+        notice={
+          <>
+            {saveNotice}
+            {restoredNotice}
+          </>
+        }
+        capWarning={atCap ? { title: atCap.title, updatedAt: atCap.updatedAt } : null}
       />
     );
   }
@@ -238,6 +279,7 @@ export default function BriefApp() {
     <div className="flex flex-1 flex-col">
       <AppHeader project={projectName(doc)} view={view} onView={showView} hasEdits={hasEdits} onNewRequest={startOver} onHowItWorks={requestTour} pendingReplies={pending} />
       <div className="mx-auto flex w-full max-w-[1360px] flex-col px-[3%] pb-16 break-words">
+        {saveNotice}
         {restoredNotice}
         <div className="flex flex-col gap-8 pt-6">
           {/* The step bar leads every tab; each step opens its own tab. */}
@@ -248,7 +290,7 @@ export default function BriefApp() {
               doc={doc}
               dispatch={dispatch}
               replySentences={replies.sentences}
-              onMessageCopied={() => setMessageCopied(true)}
+              onMessageCopied={messageWasCopied}
             />
           )}
           {view === "reply" && (
@@ -276,7 +318,7 @@ export default function BriefApp() {
                 setView("reply");
                 setReplyOpen(true);
               }}
-              onMessageCopied={() => setMessageCopied(true)}
+              onMessageCopied={messageWasCopied}
             />
           )}
         </div>

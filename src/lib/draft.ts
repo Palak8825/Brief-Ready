@@ -16,11 +16,11 @@ export const DRAFT_KEY = "briefready:draft:v3";
 /** v2 (2C–2D): same as v3 without replies. Migrated on load, removed on the next save. */
 export const LEGACY_DRAFT_KEY = "briefready:draft:v2";
 
-type DraftStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+export type DraftStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
-function looksLikeEdits(v: unknown): v is BriefEdits {
+export function looksLikeEdits(v: unknown): v is BriefEdits {
   return (
     isObject(v) &&
     isObject(v.text) &&
@@ -35,7 +35,7 @@ function looksLikeEdits(v: unknown): v is BriefEdits {
   );
 }
 
-function looksLikeAnalysis(v: unknown): v is AnalyzeResponse {
+export function looksLikeAnalysis(v: unknown): v is AnalyzeResponse {
   return (
     isObject(v) &&
     Array.isArray(v.items) &&
@@ -46,7 +46,7 @@ function looksLikeAnalysis(v: unknown): v is AnalyzeResponse {
   );
 }
 
-function looksLikeReplies(v: unknown): v is ReplyState {
+export function looksLikeReplies(v: unknown): v is ReplyState {
   return (
     isObject(v) &&
     Array.isArray(v.texts) &&
@@ -64,7 +64,7 @@ function looksLikeReplies(v: unknown): v is ReplyState {
  * Drafts saved before questions stopped being built from unused sentences
  * still hold "Could you clarify: …" questions with no decision: dropped.
  */
-function withoutNotUsedQuestions(analysis: AnalyzeResponse): AnalyzeResponse {
+export function withoutNotUsedQuestions(analysis: AnalyzeResponse): AnalyzeResponse {
   const questions = analysis.questions.filter((q) => q.kind !== "not_used");
   return questions.length === analysis.questions.length ? analysis : { ...analysis, questions };
 }

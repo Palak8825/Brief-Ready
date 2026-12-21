@@ -2,15 +2,12 @@
 
 import { useState } from "react";
 import { Wordmark } from "@/components/ui";
-import type { BriefDoc } from "@/lib/brief-doc";
+import { projectName } from "@/lib/brief-doc";
+
+export { projectName };
 import type { View } from "@/lib/steps";
 
 export type { View };
-
-/** The project's name: the first project overview line, as the user may have edited it. */
-export function projectName(doc: BriefDoc): string {
-  return doc.lines.find((l) => l.section === "overview" && !l.hidden)?.text ?? "Untitled project";
-}
 
 /** The three tabs, in step-bar order. */
 const TABS: [View, string][] = [

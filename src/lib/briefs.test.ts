@@ -1,0 +1,198 @@
+import { describe, expect, it } from "vitest";
+import { applyEdit, buildBriefDoc, EMPTY_EDITS } from "./brief-doc";
+import {
+  byUpdated,
+  capVictim,
+  createBrief,
+  deleteBrief,
+  duplicateBrief,
+  EMPTY_STORE,
+  EXAMPLE_TITLE,
+  MAX_BRIEFS,
+  MIGRATED_ID,
+  readStore,
+  renameBrief,
+  STORE_KEY,
+  updateBrief,
+  updateStore,
+  writeStore,
+  type BriefStore,
+} from "./briefs";
+import { DRAFT_KEY, LEGACY_DRAFT_KEY, saveDraft } from "./draft";
+import { EXAMPLE_REQUEST } from "./example";
+import { EMPTY_REPLIES } from "./reply";
+import type { AnalyzeResponse } from "./types";
+
+function memoryStorage() {
+  const data = new Map<string, string>();
+  return {
+    data,
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => void data.set(k, v),
+    removeItem: (k: string) => void data.delete(k),
+  };
+}
+
+const ANALYSIS = {
+  sentences: [],
+  project: [],
+  items: [],
+  checklist: [],
+  coverage: { num: 0, den: 6 },
+  resolution: { num: 0, den: 6 },
+  vagueTerms: [],
+  notUsed: [],
+  questions: [],
+  meta: { model: "m", ms: 1, reviewMs: null, reviewStatus: "disabled" },
+} satisfies AnalyzeResponse;
+
+const T0 = new Date("2026-12-21T09:00:00Z");
+const at = (minutes: number) => new Date(T0.getTime() + minutes * 60_000);
+
+/** A store with `n` briefs, b1 the oldest. */
+function storeWith(n: number): BriefStore {
+  let store = EMPTY_STORE;
+  for (let i = 1; i <= n; i++) store = createBrief(store, { request: `Request ${i}`, analysis: ANALYSIS, title: `Brief ${i}` }, at(i), `b${i}`).store;
+  return store;
+}
+
+describe("storage v4: v3 → v4 migration", () => {
+  it("an analysed v3 draft becomes the first brief, still open, with edits and replies intact; nothing is lost before the write", () => {
+    const storage = memoryStorage();
+    const edits = applyEdit(EMPTY_EDITS, buildBriefDoc(ANALYSIS, EMPTY_EDITS), { type: "addLine", text: "Logo" });
+    saveDraft(storage, { request: "We need a site.", analysis: ANALYSIS, edits, replies: EMPTY_REPLIES });
+    const store = readStore(storage, T0);
+    expect(store.currentId).toBe(MIGRATED_ID);
+    // Read again before any write (the autosave's read-change-write): the same brief, so the open one is found.
+    expect(readStore(storage, at(1)).briefs[0].id).toBe(MIGRATED_ID);
+    expect(store.briefs).toHaveLength(1);
+    expect(store.briefs[0]).toMatchObject({ id: MIGRATED_ID, title: "Untitled brief", request: "We need a site.", analysis: ANALYSIS, edits, replies: EMPTY_REPLIES });
+    // Reading migrates nothing on disk: the v3 draft is still there until the new store is written.
+    expect(storage.data.has(DRAFT_KEY)).toBe(true);
+    expect(writeStore(storage, store)).toEqual({ ok: true });
+    expect(storage.data.has(DRAFT_KEY)).toBe(false);
+    expect(readStore(storage)).toEqual(store);
+  });
+
+  it("a v3 draft with no analysis yet stays in the request box; a v2 draft migrates too", () => {
+    const storage = memoryStorage();
+    saveDraft(storage, { request: "half typed", analysis: null, edits: EMPTY_EDITS, replies: EMPTY_REPLIES });
+    expect(readStore(storage)).toEqual({ ...EMPTY_STORE, pendingRequest: "half typed" });
+    const legacy = memoryStorage();
+    legacy.setItem(LEGACY_DRAFT_KEY, JSON.stringify({ version: 2, request: "Old one", analysis: ANALYSIS, edits: EMPTY_EDITS }));
+    expect(readStore(legacy, T0).briefs.map((b) => b.request)).toEqual(["Old one"]);
+  });
+
+  it("the example draft migrates with the example's title", () => {
+    const storage = memoryStorage();
+    saveDraft(storage, { request: EXAMPLE_REQUEST, analysis: ANALYSIS, edits: EMPTY_EDITS, replies: EMPTY_REPLIES });
+    expect(readStore(storage).briefs[0].title).toBe(EXAMPLE_TITLE);
+  });
+
+  it("a corrupt v4 store falls back to the old draft; nothing at all gives an empty store", () => {
+    const storage = memoryStorage();
+    expect(readStore(storage)).toEqual(EMPTY_STORE);
+    storage.setItem(STORE_KEY, "{not json");
+    saveDraft(storage, { request: "kept", analysis: ANALYSIS, edits: EMPTY_EDITS, replies: EMPTY_REPLIES });
+    expect(readStore(storage).briefs.map((b) => b.request)).toEqual(["kept"]);
+  });
+
+  it("drops malformed briefs and a dangling currentId", () => {
+    const storage = memoryStorage();
+    const good = storeWith(1).briefs[0];
+    storage.setItem(STORE_KEY, JSON.stringify({ version: 4, currentId: "gone", pendingRequest: "", briefs: [good, { id: "x", title: "no analysis" }] }));
+    expect(readStore(storage)).toEqual({ ...EMPTY_STORE, briefs: [good] });
+  });
+});
+
+describe("storage v4: create, open, duplicate, rename, delete", () => {
+  it("create: a new brief opens and goes first; the request box empties", () => {
+    const { store, brief, dropped } = createBrief({ ...EMPTY_STORE, pendingRequest: "Request" }, { request: "Request", analysis: ANALYSIS }, T0, "n1");
+    expect([store.currentId, store.pendingRequest, store.briefs.map((b) => b.id), dropped]).toEqual(["n1", "", ["n1"], null]);
+    expect(brief).toMatchObject({ title: "Untitled brief", createdAt: T0.toISOString(), updatedAt: T0.toISOString(), edits: EMPTY_EDITS, replies: EMPTY_REPLIES });
+  });
+
+  it("autosave: updatedAt moves only on a real change; a new matched reply sets lastReplyAt", () => {
+    const store = storeWith(1);
+    const reopened = updateBrief(store, "b1", { request: "Request 1", analysis: ANALYSIS, edits: EMPTY_EDITS, replies: EMPTY_REPLIES }, at(60));
+    expect(reopened.briefs[0].updatedAt).toBe(at(1).toISOString());
+    const edited = updateBrief(store, "b1", { request: "Request 1 (edited)" }, at(61));
+    expect(edited.briefs[0]).toMatchObject({ request: "Request 1 (edited)", updatedAt: at(61).toISOString() });
+    expect(edited.briefs[0].lastReplyAt).toBeUndefined();
+    const replied = updateBrief(edited, "b1", { replies: { ...EMPTY_REPLIES, texts: ["15 January works."] } }, at(62));
+    expect(replied.briefs[0].lastReplyAt).toBe(at(62).toISOString());
+  });
+
+  it("rename: trimmed, never empty", () => {
+    const store = storeWith(1);
+    expect(renameBrief(store, "b1", "  Bakery   site ", at(5)).briefs[0]).toMatchObject({ title: "Bakery site", updatedAt: at(5).toISOString() });
+    expect(renameBrief(store, "b1", "   ")).toBe(store);
+  });
+
+  it("duplicate: 'Copy of …' with the same work, first in the list; the original is untouched", () => {
+    let store = storeWith(1);
+    store = updateBrief(store, "b1", { replies: { ...EMPTY_REPLIES, texts: ["Yes."] } }, at(2));
+    const copy = duplicateBrief(store, "b1", at(3), "c1")!;
+    expect(copy.briefs.map((b) => [b.id, b.title])).toEqual([
+      ["c1", "Copy of Brief 1"],
+      ["b1", "Brief 1"],
+    ]);
+    expect(copy.briefs[0]).toMatchObject({ request: "Request 1", replies: { texts: ["Yes."] }, createdAt: at(3).toISOString() });
+    expect(copy.briefs[0].replies).not.toBe(store.briefs[0].replies);
+    expect(copy.currentId).toBe(store.currentId);
+  });
+
+  it("delete: removes only that brief; deleting the open one closes it", () => {
+    const store = storeWith(2);
+    expect(store.currentId).toBe("b2");
+    expect(deleteBrief(store, "b1")).toMatchObject({ currentId: "b2", briefs: [{ id: "b2" }] });
+    expect(deleteBrief(store, "b2")).toMatchObject({ currentId: null, briefs: [{ id: "b1" }] });
+  });
+
+  it("sorted by most recently updated", () => {
+    const store = updateBrief(storeWith(3), "b1", { request: "touched" }, at(10));
+    expect(byUpdated(store.briefs).map((b) => b.id)).toEqual(["b1", "b3", "b2"]);
+  });
+
+  it("read-change-write keeps another tab's briefs", () => {
+    const storage = memoryStorage();
+    writeStore(storage, storeWith(1));
+    // Another tab adds a brief meanwhile.
+    writeStore(storage, createBrief(readStore(storage), { request: "Other tab", analysis: ANALYSIS }, at(5), "t2").store);
+    const { store } = updateStore(storage, (s) => updateBrief(s, "b1", { request: "edited here" }, at(6)));
+    expect(store.briefs.map((b) => b.id).sort()).toEqual(["b1", "t2"]);
+  });
+});
+
+describe("storage v4: the 20-brief cap and storage errors", () => {
+  it("below the cap nothing is at risk; at the cap the longest-untouched brief is named first, then replaced", () => {
+    expect(capVictim(storeWith(MAX_BRIEFS - 1))).toBeNull();
+    const full = updateBrief(storeWith(MAX_BRIEFS), "b1", { request: "recently edited" }, at(100));
+    expect(capVictim(full)?.id).toBe("b2");
+    const { store, dropped } = createBrief(full, { request: "New", analysis: ANALYSIS }, at(101), "new");
+    expect(dropped?.id).toBe("b2");
+    expect(store.briefs).toHaveLength(MAX_BRIEFS);
+    expect(store.briefs.map((b) => b.id)).toContain("b1");
+    expect(store.briefs[0].id).toBe("new");
+  });
+
+  it("duplicating at the cap is refused: it never drops a brief", () => {
+    expect(duplicateBrief(storeWith(MAX_BRIEFS), "b3")).toBeNull();
+  });
+
+  it("a full storage reports 'quota'; missing or blocked storage reports 'unavailable'; the old draft is kept", () => {
+    const full = memoryStorage();
+    saveDraft(full, { request: "keep me", analysis: ANALYSIS, edits: EMPTY_EDITS, replies: EMPTY_REPLIES });
+    full.setItem = () => {
+      throw Object.assign(new Error("The quota has been exceeded."), { name: "QuotaExceededError" });
+    };
+    expect(writeStore(full, storeWith(1))).toEqual({ ok: false, reason: "quota" });
+    expect(full.data.has(DRAFT_KEY)).toBe(true);
+    expect(writeStore(null, storeWith(1))).toEqual({ ok: false, reason: "unavailable" });
+    const blocked = memoryStorage();
+    blocked.setItem = () => {
+      throw new Error("SecurityError: access denied");
+    };
+    expect(writeStore(blocked, storeWith(1))).toEqual({ ok: false, reason: "unavailable" });
+  });
+});

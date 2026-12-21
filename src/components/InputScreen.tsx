@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { btnPrimary, btnSecondary, monoLabel, Pill, Wordmark, type Tone } from "@/components/ui";
 import { MAX_REQUEST_CHARS, MIN_REQUEST_CHARS } from "@/lib/limits";
+import { formatDay, MAX_BRIEFS } from "@/lib/briefs";
 
 const STAGES = ["Extracting requirements…", "Checking evidence…", "Reviewing…", "Preparing brief…"];
 /** When each stage starts, in ms. Time-based: the API reports nothing until it is done. */
@@ -76,6 +77,7 @@ export function InputScreen({
   loading,
   error,
   notice,
+  capWarning = null,
 }: {
   text: string;
   onTextChange: (text: string) => void;
@@ -84,6 +86,8 @@ export function InputScreen({
   loading: boolean;
   error: string | null;
   notice?: ReactNode;
+  /** At the 20-brief cap: the brief that analysing this request would remove. */
+  capWarning?: { title: string; updatedAt: string } | null;
 }) {
   const length = text.trim().length;
   const tooShort = length > 0 && length < MIN_REQUEST_CHARS;
@@ -154,6 +158,12 @@ export function InputScreen({
             <p className="-mt-2 text-sm text-muted sm:text-right">
               See a real client message turned into a brief in about 3 seconds.
             </p>
+            {capWarning && (
+              <p role="status" data-cap-warning className="rounded-lg border border-unclear-line bg-unclear-bg px-4 py-3 text-sm leading-relaxed text-unclear-fg">
+                You have {MAX_BRIEFS} saved briefs, the most this browser keeps. Analyzing this request removes the one untouched
+                longest: “{capWarning.title}” (last changed {formatDay(capWarning.updatedAt)}). Delete briefs on My briefs to keep it.
+              </p>
+            )}
             {loading && <LoadingStage />}
             <p id="request-privacy" className="border-t border-line-soft pt-4 text-sm leading-relaxed text-muted">
               Your text is sent to Google Gemini (free tier) for processing and may be used by Google to improve its
