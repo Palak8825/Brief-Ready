@@ -1,9 +1,10 @@
+import { briefMarkdown } from "./brief-document";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ReplyScreen, type ReplyProps } from "@/components/ReplyScreen";
 import { ReviewScreen } from "@/components/ReviewScreen";
-import { briefToMarkdown, buildBriefDoc, EMPTY_EDITS } from "./brief-doc";
+import { buildBriefDoc, EMPTY_EDITS } from "./brief-doc";
 import { asksYou } from "./clause";
 import { buildBrief } from "./brief";
 import { retryTiming } from "./gemini";
@@ -118,7 +119,7 @@ function views(base: AnalyzeResponse, s: ReplyState) {
   const review = text(renderToStaticMarkup(createElement(ReviewScreen, { result: effective, doc, dispatch: () => {} })));
   const replyProps: ReplyProps = { replies: s, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} };
   const replyTab = text(renderToStaticMarkup(createElement(ReplyScreen, { result: effective, reply: replyProps })));
-  return { effective, doc, markdown: briefToMarkdown(doc), review, replyTab };
+  return { effective, doc, markdown: briefMarkdown(effective, doc), review, replyTab };
 }
 
 describe("B. Accept anyway", () => {
@@ -143,7 +144,8 @@ describe("B. Accept anyway", () => {
     expect(v.effective.checklist.find((r) => r.decision === "visual_style")?.state).toBe("Settled");
     const line = v.doc.lines.find((l) => l.id === "item:RP1")!;
     expect([line.section, line.detail]).toEqual(["deliverables", 'settled by you, client said: "Something with a cutesy theme"']);
-    expect(v.markdown).toContain('settled by you, client said: "Something with a cutesy theme"');
+    // A decision: its row in Key decisions, with the client's words kept.
+    expect(v.markdown).toMatch(/- Visual style: .* — Settled by you · client said: “Something with a cutesy theme” \(R1; replaces S3\)/);
     expect(v.review).toContain("FROM CLIENT REPLY · R1 · SETTLED BY YOU");
     expect(v.review).toContain("settled by you (the client's answer was not clear)");
     expect(v.replyTab).toContain("Settled by you · applied to the brief");
@@ -216,7 +218,8 @@ describe("C. Client asked you to", () => {
     expect(a.notUsed.map((n) => [n.sentenceId, Boolean(n.askedYou)])).toEqual([["S2", true], ["S3", false]]);
     const v = views(a, EMPTY_REPLIES);
     expect(v.review).toContain("Client asked you to (1)");
-    expect(v.markdown).toContain('## Client asked you to\n- S2: "Please send me a quote."');
-    expect(v.markdown).toContain('## Sentences with no requirement\n- S3: "Our cat is called Biscuit."');
+    expect(v.markdown).toContain("### Client asked you to\n- “Please send me a quote.” (S2)");
+    // Not a requirement: no list of its own, but the whole request is in the document, word for word.
+    expect(v.markdown).toContain("## Original request\nS1 We need a website for our bakery.\nS2 Please send me a quote.\nS3 Our cat is called Biscuit.");
   });
 });

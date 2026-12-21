@@ -56,8 +56,10 @@ describe("one guided tour across the tabs", () => {
       "reply:accept-all-clear",
       "reply:conflict-card",
       "reply:tab-brief",
+      "brief:brief-summary",
+      "brief:brief-decisions",
       "brief:brief-deliverables",
-      "brief:brief-tbc",
+      "brief:brief-questions",
       "brief:brief-send",
     ]);
     expect(steps.map((s) => s.description).slice(6, 11)).toEqual([
@@ -75,7 +77,7 @@ describe("one guided tour across the tabs", () => {
     expect(NEXT_TO_REPLY).toBe("Next: the client replies. Let’s see how BriefReady handles that →");
     expect(steps[11].action).toEqual({ kind: "tab", to: "brief", label: NEXT_TO_BRIEF });
     expect(NEXT_TO_BRIEF).toBe("Next: the final brief →");
-    expect(steps[14].action).toEqual({ kind: "finish", label: FINISH_LABEL, href: "/?new", closeLabel: "Close" });
+    expect(steps[16].action).toEqual({ kind: "finish", label: FINISH_LABEL, href: "/?new", closeLabel: "Close" });
     expect(FINISH_LABEL).toBe("Done. Try your own request →");
     // Only those steps switch: every other step's button is a plain Next (or waits).
     const reviewToReply = play(start(example), nexts(6));
@@ -119,9 +121,19 @@ describe("one guided tour across the tabs", () => {
 
   it("then the Brief tab, and the last step: 'Done. Try your own request →' opens /?new", () => {
     const atBrief = play(start(example), [...nexts(6), "sampleFilled", "matched", "primary", "acceptedClear", "conflictChosen", "primary"]);
-    expect(atBrief.anchor).toBe("brief-deliverables");
+    expect(atBrief.anchor).toBe("brief-summary");
     expect(atBrief.effects.at(-1)).toEqual({ type: "switchTab", to: "brief" });
-    const done = play(atBrief.state!, ["primary", "primary", "primary"]);
+    const brief = guidedSteps(example).filter((s) => s.tab === "brief");
+    expect(brief.map((s) => [s.title, s.description])).toEqual([
+      ["Summary", "A short summary built only from what’s settled. Edit it if you like."],
+      ["Key decisions", "Each decision with its status and source. Unclear and Missing ones are still open."],
+      ["Deliverables", "What you’ll build, with the client’s words. Tick when delivered."],
+      ["Questions for the client", "The questions still open. Edit them, then Copy client message."],
+      ["Copy brief / PDF / .md", "Copy or download the whole brief. Your edits are marked as yours."],
+    ]);
+    // Next on the first four; the last keeps "Done. Try your own request →" and Close.
+    expect(brief.slice(0, 4).every((s) => s.action.kind === "next")).toBe(true);
+    const done = play(atBrief.state!, ["primary", "primary", "primary", "primary", "primary"]);
     expect(done.state).toBeNull();
     expect(done.effects).toEqual([{ type: "ended", completed: true }, { type: "navigate", href: FINISH_HREF }]);
   });
@@ -188,7 +200,7 @@ describe("'How it works' starts the full tour from the current tab", () => {
     const steps = guidedSteps(example);
     expect(steps[startIndexFor(steps, "review")].anchor).toBe("scores");
     expect(steps[startIndexFor(steps, "reply")].anchor).toBe("sample-reply");
-    expect(steps[startIndexFor(steps, "brief")].anchor).toBe("brief-deliverables");
+    expect(steps[startIndexFor(steps, "brief")].anchor).toBe("brief-summary");
   });
 });
 

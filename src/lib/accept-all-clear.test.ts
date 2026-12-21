@@ -1,11 +1,12 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { BriefScreen, copyText } from "@/components/BriefScreen";
+import { BriefScreen, type BriefScreenProps } from "@/components/BriefScreen";
+import { briefMarkdown } from "./brief-document";
 import { ReplyScreen } from "@/components/ReplyScreen";
 import { StepBar } from "@/components/StepBar";
 import { analyzeText, matchText } from "./api-client";
-import { buildBriefDoc, EMPTY_EDITS } from "./brief-doc";
+import { buildBriefDoc, EMPTY_EDITS, type BriefDoc } from "./brief-doc";
 import { EXAMPLE_ID, EXAMPLE_TITLE, headerTitle } from "./briefs";
 import { EXAMPLE_REQUEST, SAMPLE_REPLY } from "./example";
 import { ACCEPT_CLEAR_LABEL, advanceTour, guidedSteps, NEXT_TO_BRIEF, USE_REPLY_LABEL, type TourEffect, type TourState } from "./guided-tour";
@@ -25,6 +26,16 @@ import { activeStep, stepDisplay } from "./steps";
 import type { AnalyzeResponse } from "./types";
 
 /** "Accept all clear (N)", the tour steps that wait on it and on the conflict, the step bar's step 3, the example's Brief heading. */
+
+const briefProps = (result: AnalyzeResponse, doc: BriefDoc, title: string, replies: ReplyState = EMPTY_REPLIES): BriefScreenProps => ({
+  result,
+  doc,
+  edits: EMPTY_EDITS,
+  dispatch: () => {},
+  title,
+  date: new Date(2026, 11, 21),
+  replies,
+});
 
 const textOf = (html: string) =>
   html
@@ -268,25 +279,30 @@ describe("the example's Brief after the tour", () => {
     t.send({ type: "primary" }); // Accept them for me
     t.send({ type: "primary" }); // Use the reply for me
     t.send({ type: "primary" }); // Next: the final brief →
-    expect(t.anchor).toBe("brief-deliverables");
+    expect(t.anchor).toBe("brief-summary");
     expect(t.effects.at(-1)).toEqual({ type: "switchTab", to: "brief" });
+    t.send({ type: "primary" }); // Brief step 2: Key decisions
+    expect(t.anchor).toBe("brief-decisions");
 
     const effective = withReplies(analysis, t.replies);
     const doc = buildBriefDoc(effective, EMPTY_EDITS);
     const heading = headerTitle(EXAMPLE_ID, EXAMPLE_TITLE, doc);
-    const md = copyText(doc, effective, heading);
-    const deliverables = md.slice(md.indexOf("## Confirmed deliverables"), md.indexOf("\n## ", md.indexOf("## Confirmed deliverables") + 5));
-    expect(deliverables).toContain("Launch date (15 Jan 2027)");
-    expect(deliverables).toMatch(/home, menu,? (and )?contact/i);
-    expect(deliverables).toMatch(/WhatsApp/);
-    expect(deliverables).toMatch(/online payments/i);
+    const md = briefMarkdown(effective, doc, { title: heading, replies: t.replies });
+    const decisions = md.slice(md.indexOf("## Key decisions"), md.indexOf("## Deliverables"));
+    expect(decisions).toContain("- Launch date: 15 Jan 2027 — Settled (R1; replaces S1)");
+    expect(decisions).toContain("- Pages: home, menu, contact — Settled (R3)");
+    expect(decisions).toContain("- Order handling: Orders can come on WhatsApp — Settled (R2)");
+    expect(decisions).toMatch(/- Payment: .*Online payments — Settled/);
     // "No online payments" is no longer in the brief as out of scope.
-    const outOfScope = md.includes("## Out of scope") ? md.slice(md.indexOf("## Out of scope")) : "";
-    expect(outOfScope.split("\n## ")[0]).not.toMatch(/online payments/i);
+    const outOfScope = md.slice(md.indexOf("### Out of scope"), md.indexOf("### Later"));
+    expect(outOfScope).not.toMatch(/online payments/i);
     // The Ambiguous visual style is still open.
-    expect(md).toMatch(/## To be confirmed[\s\S]*(style|look)/i);
+    expect(decisions).toContain("- Visual style: modern — Unclear");
 
-    const html = renderToStaticMarkup(createElement(BriefScreen, { result: effective, doc, dispatch: () => {}, heading }));
+    const html = renderToStaticMarkup(createElement(BriefScreen, briefProps(effective, doc, heading, t.replies)));
+    // What step 2 highlights: launch date 15 Jan 2027, Settled, from R1.
+    const step2 = html.slice(html.indexOf('data-tour="brief-decisions"'), html.indexOf('data-tour="brief-deliverables"'));
+    expect(textOf(step2)).toContain("Launch date 15 Jan 2027 Edit Settled (R1; replaces S1)");
     expect(html).toMatch(/<h1[^>]*>Example: Website for our bakery<\/h1>|Example: Website for our bakery<\/span>/);
     expect(textOf(html)).toMatch(/15 Jan(uary)? 2027/);
     expect(md.startsWith("# Example: Website for our bakery\n")).toBe(true);
@@ -295,19 +311,15 @@ describe("the example's Brief after the tour", () => {
 });
 
 describe("Brief heading on the example", () => {
-  it("uses the header's title; any other brief keeps its project name; an edited name wins", async () => {
+  it("uses the header's title: the stored brief title, for the example and any other brief", async () => {
     const { analysis } = await example();
     const doc = buildBriefDoc(analysis, EMPTY_EDITS);
     const heading = headerTitle(EXAMPLE_ID, EXAMPLE_TITLE, doc);
     expect(heading).toBe("Example: Website for our bakery");
     const h1 = (html: string) => textOf(html.match(/<h1[\s\S]*?<\/h1>/)?.[0] ?? "");
-    expect(h1(renderToStaticMarkup(createElement(BriefScreen, { result: analysis, doc, dispatch: () => {}, heading })))).toBe(heading);
-    const own = h1(renderToStaticMarkup(createElement(BriefScreen, { result: analysis, doc, dispatch: () => {} })));
-    expect(own).not.toBe(heading);
-    expect(own.length).toBeGreaterThan(0);
-    const titleId = doc.lines.find((l) => l.section === "overview")!.id;
-    const edited = buildBriefDoc(analysis, { ...EMPTY_EDITS, text: { [titleId]: "Rosie’s Bakes" } });
-    expect(h1(renderToStaticMarkup(createElement(BriefScreen, { result: analysis, doc: edited, dispatch: () => {}, heading })))).toBe("Rosie’s Bakes");
+    expect(h1(renderToStaticMarkup(createElement(BriefScreen, briefProps(analysis, doc, heading))))).toBe(heading);
+    const renamed = headerTitle("b1", "Rosie’s Bakes", doc);
+    expect(h1(renderToStaticMarkup(createElement(BriefScreen, briefProps(analysis, doc, renamed))))).toBe("Rosie’s Bakes");
   });
 });
 

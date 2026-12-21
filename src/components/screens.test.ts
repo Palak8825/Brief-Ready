@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
-import { acceptedReplyCount } from "@/lib/export";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { BriefScreen, copyText } from "@/components/BriefScreen";
+import { BriefScreen, type BriefScreenProps } from "@/components/BriefScreen";
+import { briefMarkdown } from "@/lib/brief-document";
+import { guidedSteps } from "@/lib/guided-tour";
 import { CONFIRMED_MEANS, ReviewScreen, scoreTip } from "@/components/ReviewScreen";
 import { ReplyScreen, type ReplyProps } from "@/components/ReplyScreen";
 import { StepBar } from "@/components/StepBar";
@@ -15,7 +16,7 @@ import { precomputedAnalysis } from "@/lib/example-precomputed";
 import { AppHeader } from "@/components/AppHeader";
 import { EXAMPLE_REQUEST, isExampleRequest, SAMPLE_REPLY } from "@/lib/example";
 import { buildBrief } from "@/lib/brief";
-import { applyEdit, buildBriefDoc, clientMessage, EMPTY_EDITS, type BriefEdits } from "@/lib/brief-doc";
+import { applyEdit, buildBriefDoc, clientMessage, EMPTY_EDITS, projectName, type BriefDoc, type BriefEdits } from "@/lib/brief-doc";
 import { addMatchResult, applyReplyAction, EMPTY_REPLIES, matchContext, withReplies, type ReplyState } from "@/lib/reply";
 import { matchReply } from "@/lib/reply-match";
 import { DECISIONS, type Candidate } from "@/lib/schema";
@@ -54,6 +55,18 @@ function analysis(reviewStatus: AnalyzeResponse["meta"]["reviewStatus"] = "done"
 }
 
 /** Visible text only. */
+/** The Brief tab's props for a brief state; Copy brief is `briefMarkdown` of the same state. */
+const briefProps = (result: AnalyzeResponse, doc: BriefDoc, extra: Partial<BriefScreenProps> = {}): BriefScreenProps => ({
+  result,
+  doc,
+  edits: EMPTY_EDITS,
+  dispatch: () => {},
+  title: projectName(doc),
+  date: new Date(2026, 11, 21),
+  replies: EMPTY_REPLIES,
+  ...extra,
+});
+
 const textOf = (html: string) =>
   html
     .replace(/<[^>]+>/g, " ")
@@ -134,8 +147,8 @@ describe("review screen", () => {
     const doc = buildBriefDoc(result, EMPTY_EDITS);
     const shown = [
       renderReview(),
-      textOf(renderToStaticMarkup(createElement(BriefScreen, { result, doc, dispatch: () => {} }))),
-      copyText(doc, result),
+      textOf(renderToStaticMarkup(createElement(BriefScreen, briefProps(result, doc)))),
+      briefMarkdown(result, doc),
     ].join("\n");
     for (const old of ["Requirement trace", "Coverage", "Resolution", "Dormant", "Not used in the brief", "decisions fully settled", "decisions the client addressed"]) {
       expect(shown).not.toContain(old);
@@ -312,21 +325,22 @@ describe("guided tour", () => {
   it("hint anchors: the Accept button after a match, the Brief tab's header line", async () => {
     const result = analysis();
     const doc = buildBriefDoc(result, EMPTY_EDITS);
-    expect(renderToStaticMarkup(createElement(BriefScreen, { result, doc, dispatch: () => {} }))).toContain('data-tour="brief"');
+    expect(renderToStaticMarkup(createElement(BriefScreen, briefProps(result, doc)))).toContain('data-tour="brief"');
   });
 
-  it("export: Copy brief with its hint and toast, Download PDF and Download .md; print shows the brief alone", () => {
+  it("export: Copy brief, Download PDF and Download .md at the top, with the hint and toast; print shows the document alone", () => {
     const result = analysis();
-    const html = renderToStaticMarkup(createElement(BriefScreen, { result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {}, onMatchReply: () => {} }));
-    expect(textOf(html)).toMatch(/Copy brief Paste into email, Google Docs or Notion\. Download PDF Download \.md/);
+    const html = renderToStaticMarkup(createElement(BriefScreen, briefProps(result, buildBriefDoc(result, EMPTY_EDITS), { onMatchReply: () => {} })));
+    expect(textOf(html)).toMatch(/^\s*Copy brief Download PDF Download \.md Paste into email, Google Docs or Notion\./);
+    expect(html.indexOf("Download .md")).toBeLessThan(html.indexOf("<article"));
     // The toast's live region is in the page, empty until the copy.
     expect(html).toMatch(/<p aria-live="polite" data-toast="true" class="fixed [^"]*print:hidden"><\/p>/);
-    // Print: the article alone. The intro line and the side cards are hidden; inside the brief, so are
-    // the tick boxes, the helper lines and the "Hidden by you" list (buttons and inputs go by CSS).
-    expect(html).toMatch(/<article data-print-brief="true" class="[^"]*print:border-0/);
-    expect(html).toMatch(/<aside class="[^"]*print:hidden/);
-    expect(html).toMatch(/data-tour="brief" class="[^"]*print:hidden/);
-    expect(html).not.toMatch(/<label class="(?![^"]*print:hidden)[^"]*size-11/);
+    // Print: the article alone; no side panels. The toolbar is hidden; inside the document, buttons and
+    // inputs go by CSS, and a tick box prints as ☐/☑.
+    expect(html).toMatch(/<article data-print-brief="true" data-tour="brief" class="[^"]*print:border-0/);
+    expect(html).not.toContain("<aside");
+    expect(html).toMatch(/<div data-tour="brief-send" class="[^"]*print:hidden/);
+    expect(html).toContain('<span aria-hidden="true" class="hidden print:inline">☐</span>');
     const header = textOf(renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "brief", onView: () => {}, onNewRequest: () => {} })));
     expect(header).toContain("New request");
     expect(renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "brief", onView: () => {}, onNewRequest: () => {} }))).toMatch(/^<header class="[^"]*print:hidden/);
@@ -334,17 +348,20 @@ describe("guided tour", () => {
     expect(css).toMatch(/@media print \{[\s\S]*\[data-print-brief\] :is\(button, form, input, textarea, \[data-row-actions\]\)[\s\S]*display: none !important/);
   });
 
-  it("the Brief tour's anchors are on the Brief screen; the last one holds the client message and Copy brief", () => {
+  it("every Brief tour step's highlighted element is on the Brief screen, once, and is the section it describes", () => {
     const result = analysis();
-    const html = renderToStaticMarkup(createElement(BriefScreen, { result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {} }));
-    for (const anchor of ["brief-deliverables", "brief-tbc", "brief-send"]) {
+    const html = renderToStaticMarkup(createElement(BriefScreen, briefProps(result, buildBriefDoc(result, EMPTY_EDITS))));
+    const anchors = guidedSteps({ sampleAvailable: true, hasReply: false, isExample: true }).filter((s) => s.tab === "brief").map((s) => s.anchor);
+    expect(anchors).toEqual(["brief-summary", "brief-decisions", "brief-deliverables", "brief-questions", "brief-send"]);
+    for (const anchor of anchors) {
       expect(html.match(new RegExp(`data-tour="${anchor}"`, "g")), anchor).toHaveLength(1);
     }
     const section = (anchor: string) => textOf(html.slice(html.indexOf(`data-tour="${anchor}"`)));
-    expect(section("brief-deliverables")).toMatch(/^[^<]*Confirmed deliverables/);
-    expect(section("brief-tbc")).toMatch(/^[^<]*To be confirmed/);
-    const send = section("brief-send");
-    expect(send).toMatch(/Client message · Ready to copy.*Copy client message.*Copy brief/);
+    expect(section("brief-summary")).toMatch(/^[^<]*Summary/);
+    expect(section("brief-decisions")).toMatch(/^[^<]*Key decisions/);
+    expect(section("brief-deliverables")).toMatch(/^[^<]*Deliverables/);
+    expect(section("brief-questions")).toMatch(/^[^<]*Questions for the client .*Copy client message Your notes/);
+    expect(section("brief-send")).toMatch(/^[^<]*Copy brief Download PDF Download \.md/);
   });
 });
 
@@ -433,41 +450,43 @@ describe("three tabs", () => {
 describe("brief screen", () => {
   function renderBrief(result: AnalyzeResponse, edits: BriefEdits = EMPTY_EDITS) {
     const doc = buildBriefDoc(result, edits);
-    return { doc, text: textOf(renderToStaticMarkup(createElement(BriefScreen, { result, doc, dispatch: () => {} }))) };
+    return { doc, text: textOf(renderToStaticMarkup(createElement(BriefScreen, briefProps(result, doc, { edits })))) };
   }
 
-  it("renders the document sections and the client message card", () => {
+  it("renders one document: header, then the seven sections in order; Copy client message sits with the questions", () => {
     const { text } = renderBrief(analysis());
-    for (const s of ["Project brief · Draft 01 · Editable", "Website for bakery", "Confirmed deliverables", "To be confirmed", "Out of scope", "Added by you", "Client message · Ready to copy", "Saved in this browser"]) {
-      expect(text).toContain(s);
-    }
-    expect(text).toContain("This is what you send or keep: confirmed items, open questions, and your edits, marked as yours.");
-    expect(text).toContain("Hi! A few quick questions before we start:");
-    expect(text).toMatch(/\d more questions? (?:is|are) unticked on the Review tab\./);
-    // The deferred blog has its own section; the empty Waiting and Notes sections are not shown.
-    expect(text).toContain("Later / future phase");
-    expect(text).not.toContain("Waiting on the client");
+    expect(text).toMatch(/Project brief Website for bakery 21 Dec 2026 · \d+ of \d+ decisions settled · \d+ questions open/);
+    const order = ["Summary", "Key decisions", "Deliverables", "Scope and pending items", "Questions for the client", "Your notes", "Original request"].map((s) => text.indexOf(` ${s} `));
+    expect(order.every((at) => at > 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(text.indexOf("Copy client message")).toBeGreaterThan(text.indexOf("Questions for the client"));
+    expect(text.indexOf("Copy client message")).toBeLessThan(text.indexOf("Your notes"));
+    expect(text).toMatch(/\d more open questions? (?:is|are) unticked on the Review tab\./);
+    // Scope always shows its three parts.
+    for (const s of ["Out of scope", "Later / future phase", "Waiting on the client"]) expect(text).toContain(s);
+    // The side panels are gone.
+    for (const s of ["Client message · Ready to copy", "Saved in this browser", "Client replied?"]) expect(text).not.toContain(s);
     for (const re of INTERNAL) expect(text).not.toMatch(re);
   });
 
   it("shows one reason per open decision", () => {
     const { text } = renderBrief(analysis());
     expect(text).toContain("Vague: “modern”");
-    expect(text).toContain("Never mentioned");
+    expect(text).toContain("Not mentioned");
     expect(text).not.toContain("Vague: “modern”; ");
   });
 
-  it("marks edits with YOUR EDIT and the original wording, and lists hidden lines", () => {
+  it("marks your values 'Set by you', your lines 'Added by you', and lists hidden lines", () => {
     const result = analysis();
     const doc = buildBriefDoc(result, EMPTY_EDITS);
-    let edits = applyEdit(EMPTY_EDITS, doc, { type: "editLine", id: "tbc:order_handling", text: "Order handling via WhatsApp" });
-    edits = applyEdit(edits, buildBriefDoc(result, edits), { type: "hideLine", id: "tbc:content_owner" });
+    let edits = applyEdit(EMPTY_EDITS, doc, { type: "setDecision", decision: "order_handling", text: "WhatsApp to the owner", original: null });
+    const deliverable = doc.lines.find((l) => l.section === "deliverables")!;
+    edits = applyEdit(edits, buildBriefDoc(result, edits), { type: "hideLine", id: deliverable.id });
     edits = applyEdit(edits, buildBriefDoc(result, edits), { type: "addLine", text: "Mobile-friendly layout" });
     const { text } = renderBrief(result, edits);
-    expect(text).toContain("YOUR EDIT");
-    expect(text).toContain("Was “Order handling”.");
+    expect(text).toMatch(/Order handling WhatsApp to the owner Edit · Reset Set by you the client said nothing about this/);
     expect(text).toContain("Hidden by you");
-    expect(text).toContain("Mobile-friendly layout");
+    expect(text).toMatch(/Mobile-friendly layout Edit Added by you/);
   });
 
   it("names an open 'other' decision after the item, on screen and in the copied brief", () => {
@@ -483,7 +502,7 @@ describe("brief screen", () => {
     expect(shown).toContain("Newsletter");
     expect(shown).toContain('Tentative ("maybe")');
     for (const re of INTERNAL) expect(shown).not.toMatch(re);
-    const copied = copyText(doc, result);
+    const copied = briefMarkdown(result, doc);
     expect(copied).toMatch(/^# Yoga studio website/);
     expect(copied).toContain("Newsletter");
     for (const re of INTERNAL) expect(copied).not.toMatch(re);
@@ -884,7 +903,7 @@ describe("client reply (2E)", () => {
       result: effective, doc, dispatch: () => {},
       reply: { replies: done, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
     });
-    const briefHtml = renderToStaticMarkup(createElement(BriefScreen, { result: effective, doc, dispatch: () => {}, onMatchReply: () => {} }));
+    const briefHtml = renderToStaticMarkup(createElement(BriefScreen, briefProps(effective, doc, { onMatchReply: () => {} })));
     expect(effective.items.filter((i) => i.fromReply).map((i) => i.label)).toEqual(["Launch date", "Online payments"]);
     for (const html of [reviewHtml, briefHtml]) {
       expect(html).not.toMatch(BARE_ID);
@@ -903,11 +922,11 @@ describe("client reply (2E)", () => {
     const doc = buildBriefDoc(effective, EMPTY_EDITS);
     const line = doc.lines.find((l) => l.id === "tbc:launch_date")!;
     expect([line.sources, line.replaces]).toEqual([["R1"], ["S1"]]);
-    const md = copyText(doc, effective);
-    expect(md).toMatch(/^- Launch date — .*\(R1; replaces S1\)/m);
+    const md = briefMarkdown(effective, doc);
+    expect(md).toMatch(/^- Launch date: .* — Unclear · .*\(R1; replaces S1\)$/m);
     expect(md).not.toMatch(/S1, R1|R1, S1/);
-    const brief = renderToStaticMarkup(createElement(BriefScreen, { result: effective, doc, dispatch: () => {} }));
-    expect(brief).toContain('<span class="font-mono text-[13px] text-teal">R1</span><span class="ml-2 font-mono text-xs text-muted">replaces S1</span>');
+    const brief = renderToStaticMarkup(createElement(BriefScreen, briefProps(effective, doc)));
+    expect(brief).toContain('<span class="font-mono text-[13px] text-teal">(R1; replaces S1)</span>');
   });
 
   it("after Accept: the question moves to Answered, the trace marks the reply evidence, the brief says clarified", async () => {
@@ -922,13 +941,11 @@ describe("client reply (2E)", () => {
 
     const effective = withReplies(a, accepted);
     const doc = buildBriefDoc(effective, EMPTY_EDITS);
-    const brief = textOf(renderToStaticMarkup(createElement(BriefScreen, { result: effective, doc, dispatch: () => {}, onMatchReply: () => {} })));
-    expect(brief).toContain("R1 replaces S1 CLARIFIED IN REPLY");
-    expect(brief).toContain("From the client’s message · Addressed");
-    const named = textOf(renderToStaticMarkup(createElement(BriefScreen, { result: effective, doc, dispatch: () => {}, acceptedReplies: acceptedReplyCount(accepted) })));
-    expect(named).toContain("From the client’s message and 1 client reply · Addressed");
-    expect(brief).toContain("Client replied?");
-    expect(copyText(doc, effective)).toContain("(R1; replaces S1) (clarified in reply)");
+    const brief = textOf(renderToStaticMarkup(createElement(BriefScreen, briefProps(effective, doc, { onMatchReply: () => {}, replies: accepted }))));
+    expect(brief).toMatch(/Launch date 15 Jan 2027 Edit Settled \(R1; replaces S1\)/);
+    // The reply is part of the document's original text.
+    expect(brief).toMatch(/Client reply 1 R1 15 January works for us\./);
+    expect(briefMarkdown(effective, doc, { replies: accepted })).toContain("- Launch date: 15 Jan 2027 — Settled (R1; replaces S1)");
     expect(clientMessage(doc)).not.toContain("ASAP");
   });
 });

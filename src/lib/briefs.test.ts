@@ -369,10 +369,11 @@ describe("'Try an example' never creates duplicates", () => {
 });
 
 describe("the open brief's header title", () => {
-  it("the example shows its stored title, not the model's project name; other briefs show the project name", () => {
+  it("every brief shows its stored title (the Brief tab's heading too), not the model's project name; without one, the project name", () => {
     const doc = { lines: [{ section: "overview", hidden: false, text: "Website for bakery" }], questions: [], notUsed: [] } as unknown as Parameters<typeof headerTitle>[2];
     expect(headerTitle(EXAMPLE_ID, EXAMPLE_TITLE, doc)).toBe("Example: Website for our bakery");
     expect(headerTitle(EXAMPLE_ID, null, doc)).toBe("Example: Website for our bakery");
-    expect(headerTitle("b1", "Brief 1", doc)).toBe("Website for bakery");
+    expect(headerTitle("b1", "Brief 1", doc)).toBe("Brief 1");
+    expect(headerTitle("b1", null, doc)).toBe("Website for bakery");
   });
 });

@@ -1,8 +1,9 @@
+import { briefMarkdown } from "./brief-document";
 import { describe, expect, it, vi } from "vitest";
 import { analyzeRequest } from "./analyze";
 import { analyzeText } from "./api-client";
 import { buildBrief, type Brief } from "./brief";
-import { briefToMarkdown, buildBriefDoc, EMPTY_EDITS } from "./brief-doc";
+import { buildBriefDoc, EMPTY_EDITS } from "./brief-doc";
 import { reasonLabels } from "./copy";
 import { formatSentences, FREELANCER_NOTE } from "./prompt";
 import { formatReviewInput } from "./review";
@@ -284,12 +285,12 @@ describe("golden chat N (online clothing store)", () => {
 
   it("the brief lists them in Later / future phase, Waiting on the client and Notes", () => {
     const doc = buildBriefDoc(asResponse(brief, sentences), EMPTY_EDITS);
-    const md = briefToMarkdown(doc);
+    const md = briefMarkdown(asResponse(brief, sentences), doc);
     expect(doc.lines.filter((l) => l.section === "later").map((l) => l.text)).toEqual(["Automatic WhatsApp order updates", "International shipping"]);
     expect(doc.lines.filter((l) => l.section === "waiting").map((l) => l.text)).toEqual(["Refund policy from the client"]);
-    expect(md).toContain("## Later / future phase");
-    expect(md).toContain("## Waiting on the client\n- Refund policy from the client — \"I'll send the exact refund policy\" (S13)");
-    expect(md).toContain("## Notes\n- Approximate quantity ('Around 40 products initially') — \"Around 40 products initially\" (S2)");
+    expect(md).toContain("### Later / future phase");
+    expect(md).toContain("### Waiting on the client\n- Refund policy from the client — “I'll send the exact refund policy” (S13)");
+    expect(md).toContain("### Context from the client\n- Approximate quantity ('Around 40 products initially') — “Around 40 products initially” (S2)");
     // Never "to be confirmed": the client answered for now.
     expect(doc.lines.filter((l) => l.section === "tbc").map((l) => l.text)).not.toContain("Content owner");
   });
@@ -500,11 +501,11 @@ describe("golden chat S, continued (bakery): deferred, awaited and approximate a
     expect(section("waiting")).toEqual(["Budget"]);
     expect(section("notes")).toEqual(["Total page count approximate ('around 5')"]);
     expect(section("tbc")).not.toContain("Online ordering");
-    const md = briefToMarkdown(doc);
-    expect(md.indexOf("## To be confirmed")).toBeLessThan(md.indexOf("## Later / future phase"));
-    expect(md).toContain("## Later / future phase\n- Online ordering — \"Maybe later\" (S5)");
-    expect(md).toContain("## Waiting on the client\n- Budget — \"Budget abhi final nahi hai\" (S17)");
-    expect(md).toContain("## Notes\n- Total page count approximate ('around 5') — \"We need around 5 pages\" (S8)");
+    const md = briefMarkdown(asResponse(brief, sentences), doc);
+    expect(md.indexOf("## Key decisions")).toBeLessThan(md.indexOf("### Later / future phase"));
+    expect(md).toContain("### Later / future phase\n- Online ordering — “Maybe later” (S5)");
+    expect(md).toContain("### Waiting on the client\n- Budget — “Budget abhi final nahi hai” (S17)");
+    expect(md).toContain("### Context from the client\n- Total page count approximate ('around 5') — “We need around 5 pages” (S8)");
   });
 });
 

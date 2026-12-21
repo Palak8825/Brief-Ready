@@ -345,11 +345,11 @@ export function openingState(
 }
 
 /**
- * The open brief's name in the header: the example shows its stored title
- * ("Example: Website for our bakery"); any other brief shows the project name
- * from the brief (which the user can edit).
+ * The open brief's name, in the header and as the Brief tab's heading: its
+ * stored title (renamed on the Brief or on My briefs). Without one, the
+ * example's title or the project name.
  */
 export function headerTitle(id: string | null, storedTitle: string | null, doc: BriefDoc): string {
-  if (id === EXAMPLE_ID) return storedTitle ?? EXAMPLE_TITLE;
-  return projectName(doc);
+  if (storedTitle) return storedTitle;
+  return id === EXAMPLE_ID ? EXAMPLE_TITLE : projectName(doc);
 }

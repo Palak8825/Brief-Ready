@@ -2,13 +2,13 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { analyzeRequest } from "./analyze";
 import {
   applyEdit,
-  briefToMarkdown,
   buildBriefDoc,
   clientMessage,
   EMPTY_EDITS,
   type BriefEdits,
   type EditAction,
 } from "./brief-doc";
+import { briefMarkdown } from "./brief-document";
 import type { AnalyzeResponse } from "./types";
 
 const BAKERY =
@@ -65,10 +65,10 @@ describe("buildBriefDoc", () => {
     expect(section(doc, "outOfScope")).toEqual([["Online payments", '"We don\'t want online payments"', ["S4"]]]);
     expect(section(doc, "added")).toEqual([]);
     expect(doc.questions).toHaveLength(6);
-    const md = briefToMarkdown(doc);
-    expect(md).toContain("## Later / future phase\n- Blog — \"Maybe a blog later\" (S3)");
-    expect(md).not.toContain("## Waiting on the client");
-    expect(md).not.toContain("## Notes");
+    const md = briefMarkdown(analysis, doc);
+    expect(md).toContain("### Later / future phase\n- Blog — “Maybe a blog later” (S3)");
+    expect(md).toContain("### Waiting on the client\n- None");
+    expect(md).not.toContain("### Context from the client");
   });
 });
 
@@ -131,26 +131,20 @@ describe("editing keeps provenance", () => {
 });
 
 describe("copy", () => {
-  it("brief markdown has headings, source refs and tags, and leaves hidden lines out", () => {
-    const { doc } = run(
+  it("brief markdown has headings, source refs and labels, and leaves hidden lines out", () => {
+    const { doc, edits } = run(
       { type: "editLine", id: "item:I2", text: "Online cake orders" },
-      { type: "toggleLine", id: "item:I5" },
+      { type: "toggleLine", id: "item:I2" },
       { type: "hideLine", id: "item:I4" },
       { type: "addLine", text: "Instagram feed" },
     );
-    const md = briefToMarkdown(doc);
-    expect(md).toContain("# Project brief\n\n## Project overview\n- Website for bakery");
-    expect(md).toContain('- [ ] Online cake orders — "Customers should be able to order cakes online for pickup" (S2) [edited]');
-    expect(md).toContain("- [x] Cash payment at the counter");
-    expect(md).toContain('- Visual style — vague: "modern" (S1) [To be confirmed]');
-    expect(md).toContain("## Out of scope\n- None");
-    expect(md).toContain("## Added by you\n- [ ] Instagram feed [Added by you]");
-    expect(md).toContain('## Client questions\n1. [High] What date does "ASAP" mean for you?');
-  });
-
-  it("lists sentences not used in the brief", () => {
-    const md = briefToMarkdown({ lines: [], questions: [], notUsed: [{ sentenceId: "S2", text: "Add online payments.", note: "check it" }] });
-    expect(md).toContain('## Sentences with no requirement\n- S2: "Add online payments." — check it');
+    const md = briefMarkdown(analysis, doc, { edits });
+    expect(md).toMatch(/^# Website for bakery\n\n\d+ \w+ \d{4} · 2 of 9 decisions settled · 6 questions open\n\n## Summary\n/);
+    expect(md).toContain('- [x] Online cake orders — client said: “Customers should be able to order cakes online for pickup” (S2) [Set by you]');
+    expect(md).toContain("- Visual style: modern — Unclear · Vague: “modern” (S1)");
+    expect(md).toContain("### Out of scope\n- None");
+    expect(md).toContain("- [ ] Instagram feed [Added by you]");
+    expect(md).toContain('## Questions for the client\n1. What date does "ASAP" mean for you?');
   });
 
   it("client message lists the included questions, in rank order, without tags", () => {
@@ -200,8 +194,12 @@ describe("question cap", () => {
     expect(clientMessage(excluded.doc)).not.toContain("logo");
   });
 
-  it("the brief marks questions left out of the client message", () => {
-    expect(briefToMarkdown(run().doc)).toContain("6. [Medium] Do you already have a domain and hosting, or should I set them up? [not in client message]");
+  it("the brief lists only the questions ticked for the client message; the header counts every open one", () => {
+    const md = briefMarkdown(analysis, run().doc);
+    expect(md).toContain("· 6 questions open");
+    const questions = md.slice(md.indexOf("## Questions for the client"), md.indexOf("## Your notes"));
+    expect(questions.match(/^\d+\. /gm)).toHaveLength(5);
+    expect(questions).not.toContain("domain and hosting");
   });
 });
 
@@ -238,6 +236,7 @@ describe("sentences not used", () => {
     const doc = buildBriefDoc(a, EMPTY_EDITS);
     expect(doc.notUsed.map((n) => n.text)).toEqual(["Maybe a blog later."]);
     expect(doc.questions.some((x) => x.text.startsWith("Could you clarify"))).toBe(false);
-    expect(briefToMarkdown(doc)).toContain("## Sentences with no requirement");
+    // Not a requirement, so not listed as one; the whole request is still in the document, word for word.
+    expect(briefMarkdown(a, doc)).toContain("\nS3 Maybe a blog later.\n");
   });
 });

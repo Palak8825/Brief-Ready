@@ -24,11 +24,10 @@ import {
 } from "@/lib/guided-tour";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction } from "@/lib/brief-doc";
 import { browserStorage } from "@/lib/draft";
-import { briefIdFor, capVictim, createBrief, defaultTitle, EXAMPLE_ID, headerTitle, openingState, startNewRequest, readStore, SAVE_ERROR, updateBrief, updateStore, type SaveResult } from "@/lib/briefs";
+import { briefIdFor, capVictim, createBrief, defaultTitle, headerTitle, renameBrief, openingState, startNewRequest, readStore, SAVE_ERROR, updateBrief, updateStore, type SaveResult } from "@/lib/briefs";
 import { EXAMPLE_REQUEST, isExampleRequest, SAMPLE_REPLY } from "@/lib/example";
 import { importScreenshot } from "@/lib/screenshot-client";
 import { dismissExampleBanner, showExampleBanner, startExample } from "@/lib/example-intro";
-import { acceptedReplyCount } from "@/lib/export";
 import {
   addMatchResult,
   applyReplyAction,
@@ -359,6 +358,14 @@ export default function BriefApp() {
     if (action.type === "useReply" || action.type === "keepOriginal" || action.type === "choose") sendTourEvent({ type: "conflictChosen" });
   }
 
+  /** The Brief's heading: the saved brief's title, as on My briefs. */
+  function renameOpenBrief(title: string) {
+    if (!currentId) return;
+    persist((s) => renameBrief(s, currentId, title));
+    const clean = title.trim().replace(/\s+/g, " ").slice(0, 120);
+    if (clean) setBriefTitle(clean);
+  }
+
   /** Copy client message: the questions went out (the dashboard then reads "Waiting for reply"). */
   function messageWasCopied() {
     setMessageCopied(true);
@@ -488,11 +495,14 @@ export default function BriefApp() {
             <BriefScreen
               result={effective}
               doc={doc}
-              // The example: the same title as the header ("Example: Website for our bakery").
-              heading={currentId === EXAMPLE_ID ? headerTitle(currentId, briefTitle, doc) : undefined}
+              edits={edits}
               dispatch={dispatch}
+              // The same title as the header; renaming it here renames the saved brief (My briefs too).
+              title={headerTitle(currentId, briefTitle, doc)}
+              onRename={renameOpenBrief}
+              date={new Date()}
+              replies={replies}
               pendingReplies={pending}
-              acceptedReplies={acceptedReplyCount(replies)}
               onMatchReply={() => {
                 setView("reply");
                 setReplyOpen(true);
