@@ -3,7 +3,7 @@
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import { browser } from "react-dom";
 import { useSearchParams } from "next/navigation";
-import { AppHeader, projectName, type View } from "@/components/AppHeader";
+import { AppHeader, type View } from "@/components/AppHeader";
 import { BriefScreen } from "@/components/BriefScreen";
 import { InputScreen } from "@/components/InputScreen";
 import { showHint, startTour } from "@/components/tour";
@@ -15,7 +15,7 @@ import { activeStep, goToStep, type Step } from "@/lib/steps";
 import { HINT_TEXT, recordTourChoice, shouldOfferTour, takeHint, tourSelector, tourStepsFor, type Hint } from "@/lib/tour";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction } from "@/lib/brief-doc";
 import { browserStorage } from "@/lib/draft";
-import { briefIdFor, capVictim, createBrief, openingState, startNewRequest, readStore, SAVE_ERROR, updateBrief, updateStore, type SaveResult } from "@/lib/briefs";
+import { briefIdFor, capVictim, createBrief, defaultTitle, headerTitle, openingState, startNewRequest, readStore, SAVE_ERROR, updateBrief, updateStore, type SaveResult } from "@/lib/briefs";
 import { EXAMPLE_REQUEST, isExampleRequest, SAMPLE_REPLY } from "@/lib/example";
 import { importScreenshot } from "@/lib/screenshot-client";
 import { acceptedReplyCount } from "@/lib/export";
@@ -25,41 +25,11 @@ import {
   EMPTY_REPLIES,
   matchContext,
   withReplies,
-  type MatchErrorResponse,
-  type MatchQuestion,
-  type MatchResult,
   type ReplyAction,
   type ReplyState,
 } from "@/lib/reply";
-import type { AnalyzeErrorResponse, AnalyzeResponse } from "@/lib/types";
-
-async function requestAnalysis(text: string): Promise<AnalyzeResponse> {
-  const res = await fetch("/api/analyze", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ text }),
-  });
-  const data: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const message = (data as AnalyzeErrorResponse | null)?.error;
-    throw new Error(message ?? `Request failed (${res.status}), try again`);
-  }
-  return data as AnalyzeResponse;
-}
-
-async function requestMatch(reply: string, questions: MatchQuestion[], firstSentence: number): Promise<MatchResult> {
-  const res = await fetch("/api/match-reply", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ reply, questions, firstSentence }),
-  });
-  const data: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const message = (data as MatchErrorResponse | null)?.error;
-    throw new Error(message ?? `Request failed (${res.status}), try again`);
-  }
-  return data as MatchResult;
-}
+import type { AnalyzeResponse } from "@/lib/types";
+import { analyzeText, matchText } from "@/lib/api-client";
 
 /** Renders only in the browser: it restores the draft from localStorage on first render. */
 export default function BriefApp() {
@@ -74,6 +44,8 @@ export default function BriefApp() {
   const { intent, brief: initial } = opening;
   const fromLink = Boolean(intent.open || intent.fresh);
   const [currentId, setCurrentId] = useState<string | null>(initial?.id ?? null);
+  // The open brief's stored title (the header shows it for the example brief).
+  const [briefTitle, setBriefTitle] = useState<string | null>(initial?.title ?? null);
   const [text, setText] = useState(opening.text);
   const [result, setResult] = useState<AnalyzeResponse | null>(initial?.analysis ?? null);
   const [edits, setEdits] = useState<BriefEdits>(initial?.edits ?? EMPTY_EDITS);
@@ -177,7 +149,8 @@ export default function BriefApp() {
     setLoading(true);
     setError(null);
     try {
-      const analysis = await requestAnalysis(input);
+      // The example never calls Gemini: its committed precomputed analysis is used (live call if stale).
+      const analysis = await analyzeText(input);
       setImportNote(null);
       setImportError(null);
       // Each analysis is a new saved brief, and the open one.
@@ -185,6 +158,7 @@ export default function BriefApp() {
       const id = briefIdFor(input);
       persist((s) => createBrief(s, { request: input, analysis }, new Date(), id).store);
       setCurrentId(id);
+      setBriefTitle(defaultTitle(input, analysis));
       setResult(analysis);
       setEdits(EMPTY_EDITS);
       setReplies(EMPTY_REPLIES);
@@ -232,7 +206,7 @@ export default function BriefApp() {
     const shown = new Map(doc.questions.map((q) => [q.id, q.text]));
     const questions = matchContext(effective, (id) => shown.get(id));
     if (questions.length === 0) throw new Error("There are no open questions to match this reply against.");
-    const matched = await requestMatch(reply, questions, replies.sentences.length + 1);
+    const matched = await matchText(reply, questions, replies.sentences.length + 1);
     setReplies((prev) => addMatchResult(prev, effective, reply, matched));
   }
 
@@ -325,7 +299,7 @@ export default function BriefApp() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <AppHeader project={projectName(doc)} view={view} onView={showView} onNewRequest={startOver} onHowItWorks={requestTour} pendingReplies={pending} briefCount={briefCount} />
+      <AppHeader project={headerTitle(currentId, briefTitle, doc)} view={view} onView={showView} onNewRequest={startOver} onHowItWorks={requestTour} pendingReplies={pending} briefCount={briefCount} />
       <div className="mx-auto flex w-full max-w-[1360px] flex-col px-[3%] pb-16 break-words">
         {saveNotice}
         {restoredNotice}

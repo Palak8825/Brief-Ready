@@ -10,7 +10,8 @@ import { ReplyScreen, type ReplyProps } from "@/components/ReplyScreen";
 import { StepBar } from "@/components/StepBar";
 import { InputScreen, PREVIEW_ROWS } from "@/components/InputScreen";
 import { BriefsDashboard, DELETE_CONFIRM, STORAGE_NOTE } from "@/components/MyBriefs";
-import { createBrief, EMPTY_STORE } from "@/lib/briefs";
+import { createBrief, EMPTY_STORE, EXAMPLE_ID, EXAMPLE_TITLE, headerTitle } from "@/lib/briefs";
+import { precomputedAnalysis } from "@/lib/example-precomputed";
 import { AppHeader } from "@/components/AppHeader";
 import { TourOffer } from "@/components/TourOffer";
 import { EXAMPLE_REQUEST, isExampleRequest, SAMPLE_REPLY } from "@/lib/example";
@@ -975,6 +976,16 @@ describe("My briefs dashboard", () => {
     expect(readFileSync(join(process.cwd(), "src/app/page.tsx"), "utf8")).toContain("<FreshBriefApp />");
     // My briefs re-reads the list whenever it is shown again.
     expect(readFileSync(join(process.cwd(), "src/components/MyBriefs.tsx"), "utf8")).toMatch(/useEffect\(\(\) => \{[\s\S]*?setStore\(readStore\(browserStorage\(\)\)\);\s+\}, \[\]\);/);
+  });
+
+  it("the precomputed example: Model line says 'precomputed example' with no timing; the header shows the example's title", () => {
+    const analysis = precomputedAnalysis(EXAMPLE_REQUEST)!;
+    const text = textOf(renderToStaticMarkup(createElement(ReviewScreen, { result: analysis, doc: buildBriefDoc(analysis, EMPTY_EDITS), dispatch: () => {} })));
+    expect(text).toContain(`Model: precomputed example (${analysis.meta.model}) · AI review:`);
+    expect(text).not.toMatch(/Model:[^·]*· \d+ ms/);
+    const doc = buildBriefDoc(analysis, EMPTY_EDITS);
+    const header = textOf(renderToStaticMarkup(createElement(AppHeader, { project: headerTitle(EXAMPLE_ID, EXAMPLE_TITLE, doc), view: "review", onView: () => {}, onNewRequest: () => {} })));
+    expect(header).toContain("Example: Website for our bakery");
   });
 
   it("'New request' in the header asks nothing: no confirm, nothing is cleared", () => {

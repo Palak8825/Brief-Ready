@@ -1,0 +1,785 @@
+{
+  "promptVersion": "2f-8",
+  "model": "gemini-3.5-flash-lite",
+  "generatedAt": "2026-12-21T02:55:06.005Z",
+  "request": "We need a modern website for our bakery ASAP. Customers should be able to order cakes online for pickup. Maybe a blog later. We don't want online payments, we'll take cash at the counter.",
+  "analysis": {
+    "sentences": [
+      {
+        "id": "S1",
+        "text": "We need a modern website for our bakery ASAP.",
+        "start": 0,
+        "end": 45
+      },
+      {
+        "id": "S2",
+        "text": "Customers should be able to order cakes online for pickup.",
+        "start": 46,
+        "end": 104
+      },
+      {
+        "id": "S3",
+        "text": "Maybe a blog later.",
+        "start": 105,
+        "end": 124
+      },
+      {
+        "id": "S4",
+        "text": "We don't want online payments, we'll take cash at the counter.",
+        "start": 125,
+        "end": 187
+      }
+    ],
+    "project": [
+      {
+        "id": "I1",
+        "label": "Bakery website",
+        "sentenceId": "S1",
+        "quote": "We need a modern website for our bakery",
+        "clause": "We need a modern website for our bakery ASAP.",
+        "offsets": {
+          "start": 0,
+          "end": 39
+        },
+        "clauseOffsets": {
+          "start": 0,
+          "end": 45
+        }
+      }
+    ],
+    "items": [
+      {
+        "id": "I2",
+        "label": "Online cake ordering for pickup",
+        "decision": "online_ordering",
+        "modality": "required",
+        "status": "Confirmed",
+        "reasons": [
+          "stated as required"
+        ],
+        "sentenceId": "S2",
+        "quote": "Customers should be able to order cakes online for pickup",
+        "clause": "Customers should be able to order cakes online for pickup.",
+        "offsets": {
+          "start": 46,
+          "end": 103
+        },
+        "clauseOffsets": {
+          "start": 46,
+          "end": 104
+        },
+        "fulfilment": [
+          "pickup"
+        ]
+      },
+      {
+        "id": "I3",
+        "label": "Blog",
+        "decision": "blog",
+        "modality": "tentative",
+        "status": "Unclear",
+        "reasons": [
+          "tentative wording: \"maybe\""
+        ],
+        "coveredVague": [
+          "later"
+        ],
+        "sentenceId": "S3",
+        "quote": "Maybe a blog later",
+        "clause": "Maybe a blog later.",
+        "offsets": {
+          "start": 105,
+          "end": 123
+        },
+        "clauseOffsets": {
+          "start": 105,
+          "end": 124
+        },
+        "hedgeOffsets": [
+          {
+            "start": 105,
+            "end": 110
+          },
+          {
+            "start": 118,
+            "end": 123
+          }
+        ]
+      },
+      {
+        "id": "I4",
+        "label": "Online payments",
+        "decision": "payment",
+        "modality": "excluded",
+        "status": "OutOfScope",
+        "reasons": [
+          "explicit exclusion"
+        ],
+        "sentenceId": "S4",
+        "quote": "We don't want online payments",
+        "clause": "We don't want online payments",
+        "offsets": {
+          "start": 125,
+          "end": 154
+        },
+        "clauseOffsets": {
+          "start": 125,
+          "end": 154
+        }
+      },
+      {
+        "id": "I5",
+        "label": "Cash payment at the counter",
+        "decision": "payment",
+        "modality": "required",
+        "status": "Confirmed",
+        "reasons": [
+          "stated as required"
+        ],
+        "sentenceId": "S4",
+        "quote": "we'll take cash at the counter",
+        "clause": "we'll take cash at the counter.",
+        "offsets": {
+          "start": 156,
+          "end": 186
+        },
+        "clauseOffsets": {
+          "start": 156,
+          "end": 187
+        }
+      },
+      {
+        "id": "I6",
+        "label": "Visual style: \"modern\"",
+        "decision": "visual_style",
+        "modality": null,
+        "status": "Unclear",
+        "reasons": [
+          "vague: \"modern\""
+        ],
+        "sentenceId": "S1",
+        "quote": "modern",
+        "clause": "We need a modern website for our bakery ASAP.",
+        "offsets": {
+          "start": 10,
+          "end": 16
+        },
+        "clauseOffsets": {
+          "start": 0,
+          "end": 45
+        },
+        "derivedFrom": "I1"
+      },
+      {
+        "id": "I7",
+        "label": "Launch date: \"ASAP\"",
+        "decision": "launch_date",
+        "modality": null,
+        "status": "Unclear",
+        "reasons": [
+          "vague: \"ASAP\""
+        ],
+        "sentenceId": "S1",
+        "quote": "ASAP",
+        "clause": "We need a modern website for our bakery ASAP.",
+        "offsets": {
+          "start": 40,
+          "end": 44
+        },
+        "clauseOffsets": {
+          "start": 0,
+          "end": 45
+        },
+        "derivedFrom": "I1"
+      }
+    ],
+    "checklist": [
+      {
+        "decision": "online_ordering",
+        "state": "Settled",
+        "itemIds": [
+          "I2"
+        ],
+        "note": "Fulfilment settled: pickup."
+      },
+      {
+        "decision": "order_handling",
+        "state": "Missing",
+        "itemIds": []
+      },
+      {
+        "decision": "payment",
+        "state": "Settled",
+        "itemIds": [
+          "I4",
+          "I5"
+        ]
+      },
+      {
+        "decision": "delivery_area",
+        "state": "Dormant",
+        "itemIds": [],
+        "note": "Activates if delivery is added."
+      },
+      {
+        "decision": "pages",
+        "state": "Missing",
+        "itemIds": []
+      },
+      {
+        "decision": "visual_style",
+        "state": "Unclear",
+        "itemIds": [
+          "I6"
+        ]
+      },
+      {
+        "decision": "launch_date",
+        "state": "Unclear",
+        "itemIds": [
+          "I7"
+        ]
+      },
+      {
+        "decision": "content_owner",
+        "state": "Missing",
+        "itemIds": []
+      },
+      {
+        "decision": "domain_hosting",
+        "state": "Missing",
+        "itemIds": []
+      },
+      {
+        "decision": "blog",
+        "state": "Unclear",
+        "itemIds": [
+          "I3"
+        ]
+      }
+    ],
+    "coverage": {
+      "num": 5,
+      "den": 9
+    },
+    "resolution": {
+      "num": 2,
+      "den": 9
+    },
+    "vagueTerms": [
+      {
+        "term": "modern",
+        "sentenceId": "S1"
+      },
+      {
+        "term": "ASAP",
+        "sentenceId": "S1"
+      },
+      {
+        "term": "later",
+        "sentenceId": "S3"
+      }
+    ],
+    "notUsed": [],
+    "questions": [
+      {
+        "id": "Q1",
+        "decision": "launch_date",
+        "itemIds": [
+          "I7"
+        ],
+        "kind": "launch_vague",
+        "priority": "High",
+        "text": "What date does \"ASAP\" mean for you?"
+      },
+      {
+        "id": "Q2",
+        "decision": "order_handling",
+        "itemIds": [],
+        "kind": "order_handling",
+        "priority": "High",
+        "text": "When someone places an order, how should you be notified: email, WhatsApp, or an admin page?"
+      },
+      {
+        "id": "Q3",
+        "decision": "pages",
+        "itemIds": [],
+        "kind": "pages",
+        "priority": "High",
+        "text": "Which pages should the site have?"
+      },
+      {
+        "id": "Q4",
+        "decision": "visual_style",
+        "itemIds": [
+          "I6"
+        ],
+        "kind": "visual_vague",
+        "priority": "Medium",
+        "text": "What does \"modern\" mean to you? Are there sites you like?"
+      },
+      {
+        "id": "Q5",
+        "decision": "content_owner",
+        "itemIds": [],
+        "kind": "content_owner",
+        "priority": "Medium",
+        "text": "Who will provide the photos, text and prices?"
+      },
+      {
+        "id": "Q6",
+        "decision": "domain_hosting",
+        "itemIds": [],
+        "kind": "domain_hosting",
+        "priority": "Medium",
+        "text": "Do you already have a domain and hosting, or should I set them up?"
+      },
+      {
+        "id": "Q7",
+        "decision": "blog",
+        "itemIds": [
+          "I3"
+        ],
+        "kind": "tentative",
+        "priority": "Low",
+        "text": "Should blog be part of this project, or later?"
+      }
+    ],
+    "meta": {
+      "model": "gemini-3.5-flash-lite",
+      "ms": 6235,
+      "reviewMs": 3776,
+      "reviewStatus": "done",
+      "retries": 0,
+      "reviewRetries": 0
+    }
+  },
+  "match": {
+    "reply": "We'd like it live by 15 January. Orders can come on WhatsApp, my sister handles them. Pages: home, menu, contact. Something modern I guess. Actually we do want online payments after all. Yes, cash at the counter is right. Our cat is called Biscuit.",
+    "firstSentence": 1,
+    "questions": [
+      {
+        "id": "Q1",
+        "decision": "launch_date",
+        "text": "What date does \"ASAP\" mean for you?",
+        "state": "Unclear",
+        "evidence": [
+          {
+            "sentenceId": "S1",
+            "quote": "ASAP",
+            "status": "Unclear"
+          }
+        ]
+      },
+      {
+        "id": "Q2",
+        "decision": "order_handling",
+        "text": "When someone places an order, how should you be notified: email, WhatsApp, or an admin page?",
+        "state": "Missing",
+        "evidence": []
+      },
+      {
+        "id": "Q3",
+        "decision": "pages",
+        "text": "Which pages should the site have?",
+        "state": "Missing",
+        "evidence": []
+      },
+      {
+        "id": "Q4",
+        "decision": "visual_style",
+        "text": "What does \"modern\" mean to you? Are there sites you like?",
+        "state": "Unclear",
+        "evidence": [
+          {
+            "sentenceId": "S1",
+            "quote": "modern",
+            "status": "Unclear"
+          }
+        ]
+      },
+      {
+        "id": "Q5",
+        "decision": "content_owner",
+        "text": "Who will provide the photos, text and prices?",
+        "state": "Missing",
+        "evidence": []
+      },
+      {
+        "id": "Q6",
+        "decision": "domain_hosting",
+        "text": "Do you already have a domain and hosting, or should I set them up?",
+        "state": "Missing",
+        "evidence": []
+      },
+      {
+        "id": "Q7",
+        "decision": "blog",
+        "text": "Should blog be part of this project, or later?",
+        "state": "Unclear",
+        "evidence": [
+          {
+            "sentenceId": "S3",
+            "quote": "Maybe a blog later",
+            "status": "Unclear"
+          }
+        ]
+      },
+      {
+        "id": "D:online_ordering",
+        "decision": "online_ordering",
+        "text": "Already settled: Online ordering (Fulfilment settled: pickup.)",
+        "state": "Settled",
+        "evidence": [
+          {
+            "sentenceId": "S2",
+            "quote": "Customers should be able to order cakes online for pickup",
+            "status": "Confirmed"
+          }
+        ],
+        "settled": true
+      },
+      {
+        "id": "D:payment",
+        "decision": "payment",
+        "text": "Already settled: Payment",
+        "state": "Settled",
+        "evidence": [
+          {
+            "sentenceId": "S4",
+            "quote": "We don't want online payments",
+            "status": "OutOfScope"
+          },
+          {
+            "sentenceId": "S4",
+            "quote": "we'll take cash at the counter",
+            "status": "Confirmed"
+          }
+        ],
+        "settled": true
+      },
+      {
+        "id": "D:delivery_area",
+        "decision": "delivery_area",
+        "text": "New for the brief: Delivery area",
+        "state": "Dormant",
+        "evidence": [],
+        "dormant": true
+      },
+      {
+        "id": "D:done_criteria",
+        "decision": "done_criteria",
+        "text": "New for the brief: Done criteria",
+        "state": "Dormant",
+        "evidence": [],
+        "dormant": true
+      },
+      {
+        "id": "D:analytics",
+        "decision": "analytics",
+        "text": "New for the brief: Analytics",
+        "state": "Dormant",
+        "evidence": [],
+        "dormant": true
+      },
+      {
+        "id": "NEW",
+        "decision": "other",
+        "text": "Something new the brief doesn't cover yet (a feature, a detail of a page, a link)",
+        "state": "Missing",
+        "evidence": [],
+        "isNew": true
+      }
+    ],
+    "result": {
+      "sentences": [
+        {
+          "id": "R1",
+          "text": "We'd like it live by 15 January.",
+          "start": 0,
+          "end": 32
+        },
+        {
+          "id": "R2",
+          "text": "Orders can come on WhatsApp, my sister handles them.",
+          "start": 33,
+          "end": 85
+        },
+        {
+          "id": "R3",
+          "text": "Pages: home, menu, contact.",
+          "start": 86,
+          "end": 113
+        },
+        {
+          "id": "R4",
+          "text": "Something modern I guess.",
+          "start": 114,
+          "end": 139
+        },
+        {
+          "id": "R5",
+          "text": "Actually we do want online payments after all.",
+          "start": 140,
+          "end": 186
+        },
+        {
+          "id": "R6",
+          "text": "Yes, cash at the counter is right.",
+          "start": 187,
+          "end": 221
+        },
+        {
+          "id": "R7",
+          "text": "Our cat is called Biscuit.",
+          "start": 222,
+          "end": 248
+        }
+      ],
+      "proposals": [
+        {
+          "questionId": "Q1",
+          "decision": "launch_date",
+          "question": "What date does \"ASAP\" mean for you?",
+          "label": "launch date",
+          "answer": "live by 15 January",
+          "modality": "preferred",
+          "status": "Clear",
+          "itemStatus": "Confirmed",
+          "reasons": [
+            "stated as preferred"
+          ],
+          "parsedDate": "2027-01-15",
+          "launch": {
+            "earliest": "2026-12-21",
+            "latest": "2027-01-15",
+            "kind": "deadline"
+          },
+          "modelStatus": "Clear",
+          "sentenceId": "R1",
+          "quote": "live by 15 January",
+          "clause": "We'd like it live by 15 January.",
+          "offsets": {
+            "start": 13,
+            "end": 31
+          },
+          "clauseOffsets": {
+            "start": 0,
+            "end": 32
+          },
+          "aiContradiction": false
+        },
+        {
+          "questionId": "Q2",
+          "decision": "order_handling",
+          "question": "When someone places an order, how should you be notified: email, WhatsApp, or an admin page?",
+          "label": "order notification",
+          "answer": "WhatsApp",
+          "modality": "required",
+          "status": "Clear",
+          "itemStatus": "Confirmed",
+          "reasons": [
+            "stated as required"
+          ],
+          "modelStatus": "Clear",
+          "sentenceId": "R2",
+          "quote": "Orders can come on WhatsApp",
+          "clause": "Orders can come on WhatsApp",
+          "offsets": {
+            "start": 33,
+            "end": 60
+          },
+          "clauseOffsets": {
+            "start": 33,
+            "end": 60
+          },
+          "aiContradiction": false
+        },
+        {
+          "questionId": "Q3",
+          "decision": "pages",
+          "question": "Which pages should the site have?",
+          "label": "pages",
+          "answer": "home, menu, contact",
+          "modality": "required",
+          "status": "Clear",
+          "itemStatus": "Confirmed",
+          "reasons": [
+            "stated as required"
+          ],
+          "modelStatus": "Clear",
+          "sentenceId": "R3",
+          "quote": "home, menu, contact",
+          "clause": "Pages: home, menu, contact.",
+          "offsets": {
+            "start": 93,
+            "end": 112
+          },
+          "clauseOffsets": {
+            "start": 86,
+            "end": 113
+          },
+          "aiContradiction": false,
+          "passages": [
+            {
+              "sentenceId": "R3",
+              "quote": "home",
+              "clause": "Pages: home",
+              "offsets": {
+                "start": 93,
+                "end": 97
+              },
+              "clauseOffsets": {
+                "start": 86,
+                "end": 97
+              },
+              "status": "Clear",
+              "itemStatus": "Confirmed",
+              "reasons": [
+                "stated as required"
+              ]
+            },
+            {
+              "sentenceId": "R3",
+              "quote": "menu",
+              "clause": "menu",
+              "offsets": {
+                "start": 99,
+                "end": 103
+              },
+              "clauseOffsets": {
+                "start": 99,
+                "end": 103
+              },
+              "status": "Clear",
+              "itemStatus": "Confirmed",
+              "reasons": [
+                "stated as required"
+              ]
+            },
+            {
+              "sentenceId": "R3",
+              "quote": "contact",
+              "clause": "contact.",
+              "offsets": {
+                "start": 105,
+                "end": 112
+              },
+              "clauseOffsets": {
+                "start": 105,
+                "end": 113
+              },
+              "status": "Clear",
+              "itemStatus": "Confirmed",
+              "reasons": [
+                "stated as required"
+              ]
+            }
+          ]
+        },
+        {
+          "questionId": "Q4",
+          "decision": "visual_style",
+          "question": "What does \"modern\" mean to you? Are there sites you like?",
+          "label": "visual style",
+          "answer": "Something modern",
+          "modality": "tentative",
+          "status": "Ambiguous",
+          "itemStatus": "Unclear",
+          "reasons": [
+            "tentative wording: \"I guess\"",
+            "vague: \"modern\""
+          ],
+          "hedgeOffsets": [
+            {
+              "start": 131,
+              "end": 138
+            }
+          ],
+          "modelStatus": "Ambiguous",
+          "sentenceId": "R4",
+          "quote": "Something modern I guess",
+          "clause": "Something modern I guess.",
+          "offsets": {
+            "start": 114,
+            "end": 138
+          },
+          "clauseOffsets": {
+            "start": 114,
+            "end": 139
+          },
+          "aiContradiction": false,
+          "kind": "confirms"
+        },
+        {
+          "questionId": "D:payment",
+          "decision": "payment",
+          "question": "Already settled: Payment",
+          "label": "online payments",
+          "answer": "we do want online payments",
+          "modality": "required",
+          "status": "Clear",
+          "itemStatus": "Confirmed",
+          "reasons": [
+            "stated as required"
+          ],
+          "modelStatus": "Clear",
+          "sentenceId": "R5",
+          "quote": "we do want online payments after all",
+          "clause": "Actually we do want online payments after all.",
+          "offsets": {
+            "start": 149,
+            "end": 185
+          },
+          "clauseOffsets": {
+            "start": 140,
+            "end": 186
+          },
+          "aiContradiction": true,
+          "kind": "changes",
+          "settled": true
+        },
+        {
+          "questionId": "D:payment",
+          "decision": "payment",
+          "question": "Already settled: Payment",
+          "label": "payment method",
+          "answer": "cash at the counter",
+          "modality": "required",
+          "status": "Clear",
+          "itemStatus": "Confirmed",
+          "reasons": [
+            "stated as required"
+          ],
+          "modelStatus": "Clear",
+          "sentenceId": "R6",
+          "quote": "cash at the counter is right",
+          "clause": "cash at the counter is right.",
+          "offsets": {
+            "start": 192,
+            "end": 220
+          },
+          "clauseOffsets": {
+            "start": 192,
+            "end": 221
+          },
+          "aiContradiction": false,
+          "kind": "confirms",
+          "settled": true
+        }
+      ],
+      "unverified": [],
+      "unanswered": [
+        "Q5",
+        "Q6",
+        "Q7"
+      ],
+      "none": [],
+      "meta": {
+        "model": "gemini-3.5-flash-lite",
+        "ms": 4755,
+        "retries": 0
+      }
+    }
+  }
+}

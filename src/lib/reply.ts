@@ -172,7 +172,7 @@ export interface MatchResult {
   /** Reply sentences that are only context or small talk (kind "none"): never listed as unmatched. */
   none?: string[];
   /** retries: transient-error retries (503, 429, timeout), 0 or 1. */
-  meta: { model: string; ms: number; retries: number; cached?: boolean };
+  meta: { model: string; ms: number; retries: number; cached?: boolean; precomputed?: boolean };
 }
 
 export interface MatchErrorResponse {

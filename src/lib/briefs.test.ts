@@ -13,6 +13,7 @@ import {
   EMPTY_STORE,
   EXAMPLE_ID,
   EXAMPLE_TITLE,
+  headerTitle,
   MAX_BRIEFS,
   mergeExampleCopies,
   briefIdFor,
@@ -364,5 +365,14 @@ describe("'Try an example' never creates duplicates", () => {
     const read = readStore(storage);
     expect(read.briefs.map((b) => [b.id, b.replies.texts])).toEqual([[EXAMPLE_ID, ["15 January."]]]);
     expect(read.currentId).toBe(EXAMPLE_ID);
+  });
+});
+
+describe("the open brief's header title", () => {
+  it("the example shows its stored title, not the model's project name; other briefs show the project name", () => {
+    const doc = { lines: [{ section: "overview", hidden: false, text: "Website for bakery" }], questions: [], notUsed: [] } as unknown as Parameters<typeof headerTitle>[2];
+    expect(headerTitle(EXAMPLE_ID, EXAMPLE_TITLE, doc)).toBe("Example: Website for our bakery");
+    expect(headerTitle(EXAMPLE_ID, null, doc)).toBe("Example: Website for our bakery");
+    expect(headerTitle("b1", "Brief 1", doc)).toBe("Website for bakery");
   });
 });

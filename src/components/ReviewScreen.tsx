@@ -11,6 +11,7 @@ import { wavySpans } from "@/lib/highlight";
 import type { Sentence } from "@/lib/sentences";
 import type { BriefItem } from "@/lib/status";
 import type { AnalyzeResponse } from "@/lib/types";
+import { PRECOMPUTED_LABEL } from "@/lib/example-precomputed";
 
 type Dispatch = (action: EditAction) => void;
 
@@ -605,11 +606,20 @@ export function ReviewScreen({
 
         {/* Technical detail, last on the page: small and muted. */}
         <footer className="pt-2 font-mono text-[11px] text-muted">
-          Model: {result.meta.model} · {result.meta.ms} ms{result.meta.retries ? ` (${retryCount(result.meta.retries)})` : ""}
-          {result.meta.cached && " · cached"} · AI
-          review: {REVIEW_STATUS_NAMES[review]}
-          {result.meta.reviewMs !== null &&
-            ` (${result.meta.reviewMs} ms${result.meta.reviewRetries ? `, ${retryCount(result.meta.reviewRetries)}` : ""})`}
+          {result.meta.precomputed ? (
+            // The example's committed result: no request was sent, so no timing to show.
+            <>
+              Model: {PRECOMPUTED_LABEL} ({result.meta.model}) · AI review: {REVIEW_STATUS_NAMES[review]}
+            </>
+          ) : (
+            <>
+              Model: {result.meta.model} · {result.meta.ms} ms{result.meta.retries ? ` (${retryCount(result.meta.retries)})` : ""}
+              {result.meta.cached && " · cached"} · AI
+              review: {REVIEW_STATUS_NAMES[review]}
+              {result.meta.reviewMs !== null &&
+                ` (${result.meta.reviewMs} ms${result.meta.reviewRetries ? `, ${retryCount(result.meta.reviewRetries)}` : ""})`}
+            </>
+          )}
         </footer>
       </div>
     </SourceProvider>

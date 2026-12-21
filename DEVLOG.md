@@ -1,5 +1,20 @@
 # DEVLOG
 
+## 2026-12-21: Example without Gemini, example header title
+
+**Done**
+- **Header title.** Root cause: the open-brief header always showed the model's project title (`projectName(doc)`), never the stored brief title. For the example brief (`example-bakery`) it now shows the stored title, "Example: Website for our bakery" (or the user's rename). Other briefs are unchanged.
+- **Precomputed example.** `src/lib/example-fixture.json` holds the real pipeline's output for the exact example text (extraction, AI review, and the match of the sample reply). It was generated once by `scripts/generate-example-fixture.ts` and is keyed to `PROMPT_VERSION` "2f-8". `analyzeText`/`matchText` (`src/lib/api-client.ts`) use it before any fetch. The pipeline had already verified the evidence, and Accept/Reject is unchanged. The match is used only when the sample reply is the first reply and the questions are exactly the fixture's; an edited question or any other reply goes live. A stale fixture (another `PROMPT_VERSION`) falls back to the live call. The Model line reads "precomputed example (gemini-3.5-flash-lite)" with no timing.
+
+**Decisions / limits**
+- The fixture is date-bound: relative dates were resolved on 2026-12-21 (the sample reply's "15 January" is 2027-01-15). Regenerate it when that date has passed or `PROMPT_VERSION` changes.
+- The fixture (~20 KB) now ships in the client bundle.
+
+**Checks**
+- 662 tests. They show zero fetch calls for the example and the sample reply, and a live call for other text, edited questions, a second reply and a stale version.
+- Lint clean; build exit 0; client bundle still clean.
+- Not checked in a browser.
+
 ## 2026-12-21: Fixes from the live check
 
 **Done** (one commit each: dc63ff4, d3d29c4, fe44ebc, aa0858c, acedf00)

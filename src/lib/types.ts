@@ -17,6 +17,8 @@ export interface AnalyzeResponse extends Brief {
     reviewRetries?: number;
     /** Served from the server's result cache: no model call was made. */
     cached?: boolean;
+    /** The example's committed result (example-fixture.json): no request was sent at all. */
+    precomputed?: boolean;
   };
 }
 

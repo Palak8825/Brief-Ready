@@ -1,4 +1,4 @@
-import { buildBriefDoc, EMPTY_EDITS, projectName, type BriefEdits } from "./brief-doc";
+import { buildBriefDoc, EMPTY_EDITS, projectName, type BriefDoc, type BriefEdits } from "./brief-doc";
 import { loadDraft, looksLikeAnalysis, looksLikeEdits, looksLikeReplies, withoutNotUsedQuestions, DRAFT_KEY, LEGACY_DRAFT_KEY, type DraftStorage } from "./draft";
 import { isExampleRequest } from "./example";
 import { EMPTY_REPLIES, withReplies, type ReplyState } from "./reply";
@@ -342,4 +342,14 @@ export function openingState(
   const brief = store.briefs.find((b) => b.id === (intent.open ?? store.currentId)) ?? null;
   if (intent.open) return { intent, brief, text: brief?.request ?? "", restored: false };
   return { intent, brief, text: brief?.request ?? store.pendingRequest, restored: Boolean(brief || store.pendingRequest) };
+}
+
+/**
+ * The open brief's name in the header: the example shows its stored title
+ * ("Example: Website for our bakery"); any other brief shows the project name
+ * from the brief (which the user can edit).
+ */
+export function headerTitle(id: string | null, storedTitle: string | null, doc: BriefDoc): string {
+  if (id === EXAMPLE_ID) return storedTitle ?? EXAMPLE_TITLE;
+  return projectName(doc);
 }
