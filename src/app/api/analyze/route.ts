@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { analyzeRequest, toPublicError } from "@/lib/analyze";
-import { createGeminiCall, DEFAULT_GEMINI_MODEL } from "@/lib/gemini";
+import { analyzeRequest, toPublicError, type AnalyzeFallback } from "@/lib/analyze";
+import { createGeminiCall, DEFAULT_GEMINI_MODEL, fallbackModelFor } from "@/lib/gemini";
 import { geminiReviewSchema, REVIEW_INSTRUCTION } from "@/lib/review";
 import { MAX_REQUEST_CHARS, MIN_REQUEST_CHARS } from "@/lib/limits";
 import { PROMPT_VERSION } from "@/lib/prompt-version";
@@ -54,8 +54,16 @@ export async function POST(request: Request): Promise<Response> {
   if (!apiKey) return errorResponse(500, "Server not configured");
   const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
   const reviewEnabled = process.env.REVIEW_ENABLED?.trim().toLowerCase() !== "false";
-  const review = reviewEnabled
-    ? createGeminiCall(apiKey, model, { systemInstruction: REVIEW_INSTRUCTION, responseSchema: geminiReviewSchema })
+  const reviewSpec = { systemInstruction: REVIEW_INSTRUCTION, responseSchema: geminiReviewSchema };
+  const review = reviewEnabled ? createGeminiCall(apiKey, model, reviewSpec) : null;
+  // The one transient retry of extraction and of the review goes to this model instead.
+  const fallbackModel = fallbackModelFor(model);
+  const fallback: AnalyzeFallback | null = fallbackModel
+    ? {
+        model: fallbackModel,
+        call: createGeminiCall(apiKey, fallbackModel),
+        review: reviewEnabled ? createGeminiCall(apiKey, fallbackModel, reviewSpec) : null,
+      }
     : null;
 
   try {
@@ -73,7 +81,7 @@ export async function POST(request: Request): Promise<Response> {
     });
     const { value, cached } = await cache.getOrCompute(
       key,
-      () => analyzeRequest(parsed.data.text, createGeminiCall(apiKey, model), model, now, review, parsed.data.you ?? null),
+      () => analyzeRequest(parsed.data.text, createGeminiCall(apiKey, model), model, now, review, parsed.data.you ?? null, fallback),
       worthKeeping,
     );
     const result: AnalyzeResponse = cached ? { ...value, meta: { ...value.meta, cached: true } } : value;

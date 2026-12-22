@@ -1,5 +1,5 @@
 import { toPublicError } from "@/lib/analyze";
-import { createGeminiCall, DEFAULT_GEMINI_MODEL } from "@/lib/gemini";
+import { createGeminiCall, DEFAULT_GEMINI_MODEL, fallbackModelFor } from "@/lib/gemini";
 import type { MatchErrorResponse, MatchResult } from "@/lib/reply";
 import { matchRequestSchema } from "@/lib/match-request";
 import { geminiMatchSchema, MATCH_INSTRUCTION, matchReply } from "@/lib/reply-match";
@@ -35,7 +35,11 @@ export async function POST(request: Request): Promise<Response> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return errorResponse(500, "Server not configured");
   const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
-  const call = createGeminiCall(apiKey, model, { systemInstruction: MATCH_INSTRUCTION, responseSchema: geminiMatchSchema });
+  const spec = { systemInstruction: MATCH_INSTRUCTION, responseSchema: geminiMatchSchema };
+  const call = createGeminiCall(apiKey, model, spec);
+  // The one transient retry goes to this model instead.
+  const fallbackModel = fallbackModelFor(model);
+  const fallback = fallbackModel ? { model: fallbackModel, call: createGeminiCall(apiKey, fallbackModel, spec) } : null;
 
   try {
     const { reply, questions, firstSentence } = parsed.data;
@@ -49,7 +53,7 @@ export async function POST(request: Request): Promise<Response> {
       brief: cacheKey({ questions, firstSentence }),
       day: now.toISOString().slice(0, 10),
     });
-    const { value, cached } = await cache.getOrCompute(key, () => matchReply(reply, questions, call, model, firstSentence, now));
+    const { value, cached } = await cache.getOrCompute(key, () => matchReply(reply, questions, call, model, firstSentence, now, fallback));
     const result: MatchResult = cached ? { ...value, meta: { ...value.meta, cached: true } } : value;
     return Response.json(result);
   } catch (error) {

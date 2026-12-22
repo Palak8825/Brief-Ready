@@ -121,14 +121,15 @@ export function toRequestText(messages: readonly ScreenshotMessage[]): Screensho
 /**
  * Reads the chat text. `call` sends SCREENSHOT_PROMPT with the image already
  * attached (see createGeminiImageCall). Invalid output is retried once, then
- * treated as unreadable.
+ * treated as unreadable. A transient error's retry goes to `fallback` when
+ * given: a GEMINI_FALLBACK_MODEL call with the same image attached.
  */
-export async function readScreenshot(call: ModelCall): Promise<ScreenshotResponse> {
+export async function readScreenshot(call: ModelCall, fallback: ModelCall | null = null): Promise<ScreenshotResponse> {
   const startedAt = performance.now();
   let parsed: z.infer<typeof outputSchema> | null = null;
   for (let tries = 0; tries < 2 && !parsed; tries++) {
     const left = SCREENSHOT_BUDGET_MS - (performance.now() - startedAt);
-    const raw = await callWithRetry(call, SCREENSHOT_PROMPT, left);
+    const raw = await callWithRetry(call, SCREENSHOT_PROMPT, left, undefined, fallback);
     try {
       const result = outputSchema.safeParse(JSON.parse(raw));
       if (result.success) parsed = result.data;
