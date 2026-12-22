@@ -40,6 +40,13 @@ import {
 } from "@/lib/reply";
 import type { AnalyzeResponse } from "@/lib/types";
 import { analyzeText, matchText } from "@/lib/api-client";
+import { buildDecisionHistory, type HistoryBrief } from "@/lib/decision-history";
+
+const timesOf = (b: HistoryBrief): HistoryBrief => ({
+  createdAt: b.createdAt,
+  ...(b.messageCopiedAt && { messageCopiedAt: b.messageCopiedAt }),
+  ...(b.lastReplyAt && { lastReplyAt: b.lastReplyAt }),
+});
 
 /** One per page load: with storage blocked, the guided tour still auto-starts at most once per load. */
 const autoTour = createAutoTourGate();
@@ -72,9 +79,14 @@ export default function BriefApp() {
   const [importError, setImportError] = useState<string | null>(null);
   const [atCap, setAtCap] = useState(() => capVictim(store));
 
+  // The open brief's saved timestamps, for the Decision history (read from the store, never written from here).
+  const [times, setTimes] = useState<HistoryBrief | null>(initial ? timesOf(initial) : null);
+
   /** Every write goes through the latest saved list; a failure shows a clear message instead of failing silently. */
   function persist(change: Parameters<typeof updateStore>[1]): SaveResult {
     const { store: next, result: saved } = updateStore(browserStorage(), change);
+    const open = next.briefs.find((b) => b.id === next.currentId);
+    setTimes(open ? timesOf(open) : null);
     setSaveError(saved.ok ? null : SAVE_ERROR[saved.reason]);
     setAtCap(capVictim(next));
     setBriefCount(next.briefs.length);
@@ -508,6 +520,7 @@ export default function BriefApp() {
                 setReplyOpen(true);
               }}
               onMessageCopied={messageWasCopied}
+              history={times ? buildDecisionHistory(times, replies) : undefined}
             />
           )}
         </div>
