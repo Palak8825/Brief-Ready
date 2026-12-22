@@ -9,7 +9,7 @@ import { guidedSteps } from "@/lib/guided-tour";
 import { CONFIRMED_MEANS, ReviewScreen, scoreTip } from "@/components/ReviewScreen";
 import { ReplyScreen, type ReplyProps } from "@/components/ReplyScreen";
 import { StepBar } from "@/components/StepBar";
-import { InputScreen, PREVIEW_ROWS } from "@/components/InputScreen";
+import { InputScreen, PREVIEW_QUESTIONS, PREVIEW_ROWS } from "@/components/InputScreen";
 import { BriefsDashboard, DELETE_CONFIRM, STORAGE_NOTE } from "@/components/MyBriefs";
 import { createBrief, EMPTY_STORE, EXAMPLE_ID, EXAMPLE_TITLE, headerTitle } from "@/lib/briefs";
 import { precomputedAnalysis } from "@/lib/example-precomputed";
@@ -211,22 +211,26 @@ describe("example flow", () => {
     expect(text.indexOf("See a real client message turned into a brief in about 3 seconds.")).toBeGreaterThan(text.indexOf("Try an example"));
   });
 
-  it("the landing page shows a static, decorative brief preview: three rows, the caption, under the steps (phone) and the request box (desktop)", () => {
+  it("the landing page shows one static, decorative brief preview: four rows, the question count, the trust line; steps below it", () => {
     const html = renderToStaticMarkup(createElement(InputScreen, {
       text: "", onTextChange: () => {}, onExample: () => {}, onAnalyze: () => {}, loading: false, error: null,
     }));
     const previews = html.match(/<figure[^>]*data-brief-preview[^>]*>[\s\S]*?<\/figure>/g) ?? [];
-    expect(previews).toHaveLength(2);
-    for (const p of previews) {
-      expect(p).toMatch(/^<figure[^>]*aria-hidden="true"/);
-      expect(p).not.toMatch(/<(button|a|input|textarea)\b|tabindex/i);
-      expect(textOf(p)).toMatch(/Confirmed\s+“…order cakes online for pickup”\s+S2\s+Unclear\s+Launch date · Vague: “ASAP”\s+S1\s+Out of scope\s+Online payments\s+S4\s+Every item cites the client’s exact words\./);
-    }
-    expect(previews[0]).toMatch(/class="flex lg:hidden /);
-    expect(previews[1]).toMatch(/class="hidden lg:flex /);
+    expect(previews).toHaveLength(1);
+    const p = previews[0] ?? "";
+    expect(p).toMatch(/^<figure[^>]*aria-hidden="true"/);
+    expect(p).not.toMatch(/<(button|a|input|textarea)\b|tabindex/i);
+    expect(textOf(p)).toMatch(
+      /Confirmed\s+“…order cakes online for pickup”\s+S2\s+Unclear\s+Launch date · Vague: “ASAP”\s+S1\s+Later\s+Blog · “Maybe a blog later”\s+S3\s+Out of scope\s+Online payments\s+S4\s+Every item cites the client’s exact words\.\s+6 questions drafted for the client/,
+    );
     const text = textOf(html);
-    expect(text.indexOf("05 Copy the final brief")).toBeLessThan(text.indexOf("Preview · the bakery example"));
-    expect(html.indexOf("hidden lg:flex")).toBeGreaterThan(html.indexOf("Analyze request"));
+    // DOM order is the phone order: headline, request box, preview; the steps come after (below the fold).
+    expect(text.indexOf("Paste the client’s message.")).toBeLessThan(text.indexOf("Analyze request"));
+    expect(text.indexOf("Analyze request")).toBeLessThan(text.indexOf("Preview · the bakery example"));
+    expect(text.indexOf("Statuses come from code, not the AI. Nothing changes until you accept.")).toBeGreaterThan(text.indexOf("6 questions drafted"));
+    expect(text.indexOf("01 Paste")).toBeGreaterThan(text.indexOf("Statuses come from code"));
+    // Each row's pill fades in after its quote (CSS only, delays inline).
+    expect(p.match(/class="preview-in/g)).toHaveLength(PREVIEW_ROWS.length * 3 + 1);
   });
 
   it("the preview's quotes are the example's exact words, in the sentence they cite", () => {
@@ -234,6 +238,37 @@ describe("example flow", () => {
     for (const row of PREVIEW_ROWS) {
       expect(sentences.find((s) => s.id === row.sentenceId)?.text, row.status).toContain(row.quote);
     }
+  });
+
+  it("the preview matches the precomputed example: each row's status and sentence, and its question count", () => {
+    const example = precomputedAnalysis(EXAMPLE_REQUEST)!;
+    const status: Record<string, (i: (typeof example.items)[number]) => boolean> = {
+      Confirmed: (i) => i.status === "Confirmed",
+      Unclear: (i) => i.status === "Unclear",
+      Later: (i) => i.status === "Unclear" && i.reasons.some((r) => r.startsWith("deferred")),
+      "Out of scope": (i) => i.status === "OutOfScope",
+    };
+    for (const row of PREVIEW_ROWS) {
+      const item = example.items.find((i) => i.sentenceId === row.sentenceId && i.quote.includes(row.quote) && status[row.status](i));
+      expect(item, `${row.status} ${row.sentenceId}`).toBeDefined();
+    }
+    expect(PREVIEW_QUESTIONS).toBe(example.questions.length);
+  });
+
+  it("the proof strip: four stats under the fold; the attack test and live results link to their docs on GitHub", () => {
+    const html = renderToStaticMarkup(createElement(InputScreen, {
+      text: "", onTextChange: () => {}, onExample: () => {}, onAnalyze: () => {}, loading: false, error: null,
+    }));
+    const strip = html.match(/<ul[^>]*data-proof[^>]*>[\s\S]*?<\/ul>/)?.[0] ?? "";
+    expect(textOf(strip)).toMatch(/\d+\+ automated tests .* 3\/3 prompt-injection attacks held .* 0 invented confirmations in 9 live runs .* ₹0 to run \(free tier\)/);
+    const links = [...strip.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[2], m[1]]);
+    expect(links).toEqual([
+      ["3/3 prompt-injection attacks held", "https://github.com/Palak8825/Brief-Ready/blob/main/docs/security-test.md"],
+      ["0 invented confirmations in 9 live runs", "https://github.com/Palak8825/Brief-Ready/blob/main/docs/live-results.md"],
+    ]);
+    // The linked docs exist in this repo.
+    for (const [, href] of links) expect(readFileSync(join(process.cwd(), "docs", href.split("/docs/")[1]), "utf8").length).toBeGreaterThan(0);
+    expect(html.indexOf("data-proof")).toBeGreaterThan(html.indexOf("Every claim has a source"));
   });
 
   it("the request box offers 'Import from screenshot' (PNG/JPG), says the image goes to Gemini and isn't stored, and shows the check-it note", () => {
