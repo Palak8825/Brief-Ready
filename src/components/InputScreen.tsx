@@ -52,8 +52,8 @@ const DOCS = "https://github.com/Palak8825/Brief-Ready/blob/main/docs";
 export const PROOF: { stat: string; body: string; href?: string }[] = [
   { stat: "890+ automated tests", body: "They check the code’s rules on scripted model output." },
   { stat: "3/3 prompt-injection attacks held", body: "Hand-written attacks on the live app. Nothing was Confirmed.", href: `${DOCS}/security-test.md` },
-  { stat: "0 invented confirmations in 9 live runs", body: "Real requests and replies on the live model.", href: `${DOCS}/live-results.md` },
-  { stat: "₹0 to run (free tier)", body: "Google Gemini’s free tier. No accounts, no database." },
+  { stat: "0 invented confirmations in 9 live scenarios", body: "Live test scenarios, incl. two-sided chats and Hinglish.", href: `${DOCS}/live-results.md` },
+  { stat: "₹0 evaluation cost", body: "All tests above ran on Gemini’s free tier." },
 ];
 
 /**

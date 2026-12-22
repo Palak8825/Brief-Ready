@@ -260,11 +260,11 @@ describe("example flow", () => {
       text: "", onTextChange: () => {}, onExample: () => {}, onAnalyze: () => {}, loading: false, error: null,
     }));
     const strip = html.match(/<ul[^>]*data-proof[^>]*>[\s\S]*?<\/ul>/)?.[0] ?? "";
-    expect(textOf(strip)).toMatch(/\d+\+ automated tests .* 3\/3 prompt-injection attacks held .* 0 invented confirmations in 9 live runs .* ₹0 to run \(free tier\)/);
+    expect(textOf(strip)).toMatch(/\d+\+ automated tests .* 3\/3 prompt-injection attacks held .* 0 invented confirmations in 9 live scenarios .* ₹0 evaluation cost All tests above ran on Gemini’s free tier\./);
     const links = [...strip.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[2], m[1]]);
     expect(links).toEqual([
       ["3/3 prompt-injection attacks held", "https://github.com/Palak8825/Brief-Ready/blob/main/docs/security-test.md"],
-      ["0 invented confirmations in 9 live runs", "https://github.com/Palak8825/Brief-Ready/blob/main/docs/live-results.md"],
+      ["0 invented confirmations in 9 live scenarios", "https://github.com/Palak8825/Brief-Ready/blob/main/docs/live-results.md"],
     ]);
     // The linked docs exist in this repo.
     for (const [, href] of links) expect(readFileSync(join(process.cwd(), "docs", href.split("/docs/")[1]), "utf8").length).toBeGreaterThan(0);
