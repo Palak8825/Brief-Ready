@@ -61,6 +61,29 @@ body {
   text-underline-offset: 4px;
 }
 
+/*
+ * Landing preview: rows appear one by one, each pill just after its quote (delays set inline,
+ * under 1s in all). Opacity and transform only, so nothing moves the layout.
+ */
+@keyframes preview-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.preview-in {
+  animation: preview-in 260ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .preview-in {
+    animation: none;
+  }
+}
+
 .on-dark :where(a, button, input, textarea, summary):focus-visible {
   outline-color: var(--color-paper);
 }

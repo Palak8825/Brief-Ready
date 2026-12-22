@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { btnPrimary, btnQuiet, btnSecondary, monoLabel, Pill, Wordmark, type Tone } from "@/components/ui";
 import { MAX_REQUEST_CHARS, MIN_REQUEST_CHARS } from "@/lib/limits";
 import { formatDay, MAX_BRIEFS } from "@/lib/briefs";
 import { SCREENSHOT_PRIVACY, SCREENSHOT_TYPES } from "@/lib/screenshot-limits";
 import { OPENING_EXAMPLE_TEXT } from "@/lib/example-intro";
+import { EXAMPLE_REQUEST } from "@/lib/example";
+import { precomputedAnalysis } from "@/lib/example-precomputed";
 
 const STAGES = ["Extracting requirements…", "Checking evidence…", "Reviewing…", "Preparing brief…"];
 /** When each stage starts, in ms. Time-based: the API reports nothing until it is done. */
@@ -41,34 +43,71 @@ const PRINCIPLES: [string, string][] = [
   ["You stay in control", "Edit anything. Your additions are tagged, never shown as the client’s."],
 ];
 
+const DOCS = "https://github.com/Palak8825/Brief-Ready/blob/main/docs";
+
 /**
- * The landing preview: three rows of the bakery example's brief. Static and
- * decorative (aria-hidden); quotes are exact words of EXAMPLE_REQUEST.
+ * Proof under the fold, in the principles' style. The test count is vitest's
+ * total when this was written: update it when tests are added.
+ */
+export const PROOF: { stat: string; body: string; href?: string }[] = [
+  { stat: "895 automated tests", body: "They check the code’s rules on scripted model output." },
+  { stat: "3/3 prompt-injection attacks held", body: "Hand-written attacks on the live app. Nothing was Confirmed.", href: `${DOCS}/security-test.md` },
+  { stat: "0 invented confirmations in 9 live runs", body: "Real requests and replies on the live model.", href: `${DOCS}/live-results.md` },
+  { stat: "₹0 to run (free tier)", body: "Google Gemini’s free tier. No accounts, no database." },
+];
+
+/**
+ * The landing preview: four rows of the bakery example's brief, as the
+ * precomputed example (example-fixture.json) has them. Static and decorative
+ * (aria-hidden); quotes are exact words of EXAMPLE_REQUEST.
  */
 export const PREVIEW_ROWS: { tone: Tone; status: string; text: string; quote: string; sentenceId: string }[] = [
   { tone: "confirmed", status: "Confirmed", text: "“…order cakes online for pickup”", quote: "order cakes online for pickup", sentenceId: "S2" },
   { tone: "unclear", status: "Unclear", text: "Launch date · Vague: “ASAP”", quote: "ASAP", sentenceId: "S1" },
+  { tone: "dormant", status: "Later", text: "Blog · “Maybe a blog later”", quote: "Maybe a blog later", sentenceId: "S3" },
   { tone: "out", status: "Out of scope", text: "Online payments", quote: "We don't want online payments", sentenceId: "S4" },
 ];
 
-function BriefPreview({ className }: { className: string }) {
+/** The example brief's question count, from the precomputed example; null if that is stale. */
+export const PREVIEW_QUESTIONS = precomputedAnalysis(EXAMPLE_REQUEST)?.questions.length ?? null;
+
+/** Rows appear 150 ms apart; each pill fades in just after its quote (globals.css, .preview-in). */
+const ROW_STEP_MS = 150;
+const PILL_AFTER_MS = 120;
+const delay = (ms: number): CSSProperties => ({ animationDelay: `${ms}ms` });
+
+function BriefPreview() {
   return (
     <figure
       aria-hidden
       data-brief-preview
-      className={`${className} pointer-events-none flex-col gap-3 rounded-xl border border-line bg-white p-4 select-none sm:p-5`}
+      className="pointer-events-none flex flex-col gap-3 rounded-xl border border-line bg-white p-4 select-none sm:p-5"
     >
       <p className={`${monoLabel} text-muted`}>Preview · the bakery example</p>
       <ul className="flex flex-col divide-y divide-line-soft">
-        {PREVIEW_ROWS.map((row) => (
+        {PREVIEW_ROWS.map((row, i) => (
           <li key={row.sentenceId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
-            <Pill tone={row.tone}>{row.status}</Pill>
-            <span className="min-w-0 flex-[1_1_9rem] text-[15px] text-ink">{row.text}</span>
-            <span className="ml-auto font-mono text-[13px] font-medium text-teal">{row.sentenceId}</span>
+            <span className="preview-in inline-flex" style={delay(i * ROW_STEP_MS + PILL_AFTER_MS)}>
+              <Pill tone={row.tone}>{row.status}</Pill>
+            </span>
+            <span className="preview-in min-w-0 flex-[1_1_9rem] text-[15px] text-ink" style={delay(i * ROW_STEP_MS)}>
+              {row.text}
+            </span>
+            <span className="preview-in ml-auto font-mono text-[13px] font-medium text-teal" style={delay(i * ROW_STEP_MS)}>
+              {row.sentenceId}
+            </span>
           </li>
         ))}
       </ul>
-      <figcaption className="text-sm text-muted">Every item cites the client’s exact words.</figcaption>
+      <figcaption
+        className="preview-in flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-line-soft pt-3 text-sm text-muted"
+        style={delay(PREVIEW_ROWS.length * ROW_STEP_MS)}
+      >
+        <span>Every item cites the client’s exact words.</span>
+        {PREVIEW_QUESTIONS !== null && (
+          <span className="font-medium text-ink">{PREVIEW_QUESTIONS} questions drafted for the client</span>
+        )}
+      </figcaption>
     </figure>
   );
 }
@@ -124,31 +163,23 @@ export function InputScreen({
 
       {notice}
 
-      <div className="flex flex-wrap gap-x-14 gap-y-10 pt-12">
-        <section className="flex min-w-0 flex-[1_1_380px] flex-col gap-6">
+      {/*
+        First screen. Desktop: headline and preview on the left, the request box on the right.
+        Phone: headline, request box, preview (the DOM order).
+      */}
+      <div className="grid gap-x-14 gap-y-10 pt-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:grid-rows-[auto_1fr] lg:gap-y-6 lg:pt-9">
+        <section className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
           <p className={`${monoLabel} text-teal`}>For freelancers and small studios</p>
-          <h1 className="font-display text-[40px] leading-[1.08] font-extrabold tracking-[-0.03em] text-ink sm:text-[52px]">
+          <h1 className="font-display text-[40px] leading-[1.08] font-extrabold tracking-[-0.03em] text-ink sm:text-[46px] lg:text-[42px]">
             Paste the client’s message. Get a brief you can defend.
           </h1>
-          <p className="text-[19px] leading-relaxed text-body">
+          <p className="text-[19px] leading-relaxed text-body lg:text-[17px]">
             BriefReady separates what the client actually said from what’s unclear or missing, quotes the source for
             every item, and drafts the questions to send back.
           </p>
-          <ol className="flex flex-col gap-3">
-            {STEPS.map(([n, verb, rest]) => (
-              <li key={n} className="flex gap-4 text-[17px] text-body">
-                <span className="font-mono text-sm leading-7 font-medium text-teal">{n}</span>
-                <span>
-                  <strong className="font-semibold text-ink">{verb}</strong> {rest}
-                </span>
-              </li>
-            ))}
-          </ol>
-          {/* Phone and narrow screens: under the steps. */}
-          <BriefPreview className="flex lg:hidden" />
         </section>
 
-        <section className="flex min-w-0 flex-[1.25_1_460px] flex-col gap-4">
+        <section className="flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <div className="flex flex-col gap-4 rounded-xl border border-line bg-white p-5 shadow-[0_1px_2px_rgba(32,43,42,0.06)] sm:p-7">
             <label htmlFor="request" className={`${monoLabel} text-ink`}>
               Client request
@@ -244,15 +275,46 @@ export function InputScreen({
               </button>
             </div>
           )}
-          {/* Desktop: right column, under the request box. */}
-          <BriefPreview className="hidden lg:flex" />
         </section>
+
+        <div className="flex min-w-0 flex-col gap-2.5 lg:col-start-1 lg:row-start-2">
+          <BriefPreview />
+          <p className="text-[13px] text-muted">Statuses come from code, not the AI. Nothing changes until you accept.</p>
+        </div>
       </div>
 
-      <ul className="mt-14 flex flex-wrap gap-x-10 gap-y-6 border-t border-line pt-8">
+      <ol className="mt-14 flex flex-col gap-3 border-t border-line pt-8">
+        {STEPS.map(([n, verb, rest]) => (
+          <li key={n} className="flex gap-4 text-[17px] text-body">
+            <span className="font-mono text-sm leading-7 font-medium text-teal">{n}</span>
+            <span>
+              <strong className="font-semibold text-ink">{verb}</strong> {rest}
+            </span>
+          </li>
+        ))}
+      </ol>
+
+      <ul className="mt-10 flex flex-wrap gap-x-10 gap-y-6 border-t border-line pt-8">
         {PRINCIPLES.map(([title, body]) => (
           <li key={title} className="flex min-w-0 flex-[1_1_260px] flex-col gap-1.5">
             <h2 className="font-display text-lg font-bold text-ink">{title}</h2>
+            <p className="text-[15px] leading-relaxed text-body">{body}</p>
+          </li>
+        ))}
+      </ul>
+
+      <ul aria-label="Proof" data-proof className="mt-8 flex flex-wrap gap-x-10 gap-y-6 border-t border-line-soft pt-8">
+        {PROOF.map(({ stat, body, href }) => (
+          <li key={stat} className="flex min-w-0 flex-[1_1_200px] flex-col gap-1.5">
+            <h2 className="font-display text-lg font-bold text-ink">
+              {href ? (
+                <a href={href} target="_blank" rel="noopener noreferrer" className="underline decoration-line-strong underline-offset-4 hover:text-teal hover:decoration-teal">
+                  {stat}
+                </a>
+              ) : (
+                stat
+              )}
+            </h2>
             <p className="text-[15px] leading-relaxed text-body">{body}</p>
           </li>
         ))}
