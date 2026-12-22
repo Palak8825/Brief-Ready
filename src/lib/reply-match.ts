@@ -14,7 +14,7 @@ import {
   type ClauseMatch,
   type ClauseSignals,
 } from "./clause";
-import { callWithRetry, type ModelCall } from "./gemini";
+import { callWithRetry, modelLabel, type Fallback, type ModelCall } from "./gemini";
 import {
   assignParts,
   combinedStatus,
@@ -421,7 +421,10 @@ function newTarget(questions: readonly MatchQuestion[]): MatchQuestion {
 /** The match call, retry included: the route's maxDuration is 30s. */
 export const MATCH_BUDGET_MS = 27_000;
 
-/** One model call per reply, plus one retry on a transient error (503, 429, timeout) if it fits. No review call. */
+/**
+ * One model call per reply, plus one retry on a transient error (503, 429, timeout) if it fits.
+ * The retry goes to `fallback` when given (GEMINI_FALLBACK_MODEL). No review call.
+ */
 export async function matchReply(
   reply: string,
   questions: readonly MatchQuestion[],
@@ -429,16 +432,22 @@ export async function matchReply(
   model: string,
   firstSentence = 1,
   referenceDate: Date = new Date(),
+  fallback: Fallback | null = null,
 ): Promise<MatchResult> {
   const startedAt = performance.now();
   const sentences = replySentences(reply, firstSentence);
   let retries = 0;
-  const raw = await callWithRetry(call, formatMatchInput(questions, sentences), MATCH_BUDGET_MS, () => retries++);
+  let usedFallback = false;
+  const raw = await callWithRetry(call, formatMatchInput(questions, sentences), MATCH_BUDGET_MS, (toFallback) => {
+    retries++;
+    usedFallback = toFallback;
+  }, fallback?.call);
   const output = parseMatchOutput(raw);
   if (!output) throw new AnalyzeError(502, "AI returned an unexpected response, try again");
+  const answeredBy = usedFallback && fallback ? modelLabel(fallback.model, true) : model;
   return {
     sentences,
     ...verifyMatches(reply, sentences, output, questions, referenceDate),
-    meta: { model, ms: Math.round(performance.now() - startedAt), retries },
+    meta: { model: answeredBy, ms: Math.round(performance.now() - startedAt), retries },
   };
 }

@@ -1,5 +1,23 @@
 # DEVLOG
 
+## 2026-12-22: Fallback model for the transient retry
+
+**Done**
+- `GEMINI_FALLBACK_MODEL` (optional). The one retry after a 503, 429 or timeout in `callWithRetry` goes to this model, not the primary. This applies to `/api/analyze` (extraction and review), `/api/match-reply` and `/api/read-screenshot` (the image is sent again with the retry). It is ignored when unset, blank or equal to `GEMINI_MODEL`. The budget, backoff, `MIN_RETRY_MS` and per-attempt timeout are unchanged, as are the prompts, `PROMPT_VERSION`, cache keys, rate limits and the example fixture.
+- `meta.model` names the model that answered: `gemini-3.1-flash-lite (fallback)`. When only the review fell back, it reads `gemini-3.5-flash-lite · review: gemini-3.1-flash-lite (fallback)`. The screenshot response has no meta.
+
+**Choice: `gemini-3.1-flash-lite`**
+- `ai.models.list()` with the project key (2026-12-22) returned 34 models. These were tried with a `responseSchema` text call and a `responseSchema` image call (`docs/screenshots/01-landing.jpg`):
+  - `gemini-3.1-flash-lite`: valid JSON for both, 1.6s and 3.4s. It read the landing heading exactly. `modelVersion` was `gemini-3.1-flash-lite`.
+  - `gemini-2.5-flash-lite` and `gemini-2.5-flash`: 404, "no longer available to new users".
+  - `gemini-3.5-flash`: 503 "high demand", then a timeout at 25s.
+- https://aistudio.google.com/docs/models/gemini-3.1-flash-lite (checked 2026-12-22) gives:
+  - Status: Stable.
+  - Capabilities: "Structured outputs" supported.
+  - Inputs: "Text, Image, Video, Audio, and PDF".
+  - Free tier (Standard): input and output "Free of charge".
+- The rate-limits page gives no free-tier RPM/RPD table for either Flash-Lite model, and it says limits vary by model.
+
 ## 2026-12-21: Context-aware questions (uncertainty ≠ question)
 
 **Root causes**
