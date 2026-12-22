@@ -260,7 +260,7 @@ describe("example flow", () => {
       text: "", onTextChange: () => {}, onExample: () => {}, onAnalyze: () => {}, loading: false, error: null,
     }));
     const strip = html.match(/<ul[^>]*data-proof[^>]*>[\s\S]*?<\/ul>/)?.[0] ?? "";
-    expect(textOf(strip)).toMatch(/\d+ automated tests .* 3\/3 prompt-injection attacks held .* 0 invented confirmations in 9 live runs .* ₹0 to run \(free tier\)/);
+    expect(textOf(strip)).toMatch(/\d+\+ automated tests .* 3\/3 prompt-injection attacks held .* 0 invented confirmations in 9 live runs .* ₹0 to run \(free tier\)/);
     const links = [...strip.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[2], m[1]]);
     expect(links).toEqual([
       ["3/3 prompt-injection attacks held", "https://github.com/Palak8825/Brief-Ready/blob/main/docs/security-test.md"],

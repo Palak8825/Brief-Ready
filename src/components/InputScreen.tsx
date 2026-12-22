@@ -50,7 +50,7 @@ const DOCS = "https://github.com/Palak8825/Brief-Ready/blob/main/docs";
  * total when this was written: update it when tests are added.
  */
 export const PROOF: { stat: string; body: string; href?: string }[] = [
-  { stat: "895 automated tests", body: "They check the code’s rules on scripted model output." },
+  { stat: "890+ automated tests", body: "They check the code’s rules on scripted model output." },
   { stat: "3/3 prompt-injection attacks held", body: "Hand-written attacks on the live app. Nothing was Confirmed.", href: `${DOCS}/security-test.md` },
   { stat: "0 invented confirmations in 9 live runs", body: "Real requests and replies on the live model.", href: `${DOCS}/live-results.md` },
   { stat: "₹0 to run (free tier)", body: "Google Gemini’s free tier. No accounts, no database." },
@@ -64,7 +64,7 @@ export const PROOF: { stat: string; body: string; href?: string }[] = [
 export const PREVIEW_ROWS: { tone: Tone; status: string; text: string; quote: string; sentenceId: string }[] = [
   { tone: "confirmed", status: "Confirmed", text: "“…order cakes online for pickup”", quote: "order cakes online for pickup", sentenceId: "S2" },
   { tone: "unclear", status: "Unclear", text: "Launch date · Vague: “ASAP”", quote: "ASAP", sentenceId: "S1" },
-  { tone: "dormant", status: "Later", text: "Blog · “Maybe a blog later”", quote: "Maybe a blog later", sentenceId: "S3" },
+  { tone: "unclear", status: "Later", text: "Blog · “Maybe a blog later”", quote: "Maybe a blog later", sentenceId: "S3" },
   { tone: "out", status: "Out of scope", text: "Online payments", quote: "We don't want online payments", sentenceId: "S4" },
 ];
 
