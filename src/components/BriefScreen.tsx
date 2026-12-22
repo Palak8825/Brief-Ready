@@ -24,6 +24,8 @@ import {
   type DocumentSection,
 } from "@/lib/brief-document";
 import { BRIEF_COPIED_TOAST, BRIEF_COPY_HINT } from "@/lib/export";
+import { formatDay } from "@/lib/briefs";
+import type { DecisionHistory, HistoryEntry, HistoryOutcome } from "@/lib/decision-history";
 import type { Sentence } from "@/lib/sentences";
 import type { AnalyzeResponse } from "@/lib/types";
 
@@ -62,6 +64,8 @@ export interface BriefScreenProps {
   onMatchReply?: () => void;
   /** The client message was copied. */
   onMessageCopied?: () => void;
+  /** How the brief got here (decision-history.ts). Shown after the document; never in Copy, PDF or .md. */
+  history?: DecisionHistory;
 }
 
 /** The document the screen shows, and every export: one builder. */
@@ -279,6 +283,88 @@ function OriginalRequest({ d }: { d: BriefDocument }) {
   );
 }
 
+/** The same colour scheme as the document's labels: your decisions in teal, open ones amber, rejected rust. */
+const OUTCOME_TONE: Record<HistoryOutcome, Tone> = {
+  accepted: "confirmed",
+  settled_by_you: "added",
+  conflict_resolved: "added",
+  confirms: "confirmed",
+  rejected: "out",
+  kept_open: "unclear",
+  pending: "unclear",
+};
+
+function HistoryStep({ entry }: { entry: HistoryEntry }) {
+  return (
+    <li className={`${rowClass} flex-col`}>
+      <span className="flex flex-wrap items-baseline gap-x-3">
+        <span className="font-display text-[17px] font-bold text-ink">{entry.title}</span>
+        {entry.at && <span className="font-mono text-[13px] text-muted">{formatDay(entry.at)}</span>}
+      </span>
+      {entry.kind === "reply" &&
+        (entry.groups.length === 0 ? (
+          <p className="text-sm text-muted">No proposed updates.</p>
+        ) : (
+          <div className="flex w-full flex-col gap-2">
+            {entry.groups.map((g) => (
+              <div key={g.outcome} data-history-outcome={g.outcome} className="flex flex-col gap-1">
+                <span>
+                  <Pill tone={OUTCOME_TONE[g.outcome]}>{g.title}</Pill>
+                </span>
+                <ul className="flex flex-col gap-1 pl-1">
+                  {g.items.map((it) => (
+                    <li key={it.proposalId} className="text-[15px] leading-relaxed text-body">
+                      <span className="font-medium text-ink">{it.decision}</span>
+                      {it.quotes.map((q) => (
+                        <span key={q.sentenceId}>
+                          {" · “"}
+                          {q.quote}
+                          {"” "}
+                          <span className="font-mono text-[13px] text-teal">({q.sentenceId})</span>
+                        </span>
+                      ))}
+                      {it.side && <span className="text-muted"> · {it.side}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        ))}
+    </li>
+  );
+}
+
+/** "Decision history (N)": collapsed until opened; read-only. */
+function DecisionHistorySection({ history }: { history: DecisionHistory }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section
+      data-decision-history
+      aria-labelledby="decision-history-title"
+      className="flex min-w-0 flex-col gap-3 rounded-[14px] border border-line bg-white px-5 py-6 sm:px-[52px] print:hidden"
+    >
+      <h2 id="decision-history-title" className="font-display text-xl font-bold text-ink">
+        <button type="button" className="flex items-center gap-2 text-left" aria-expanded={open} aria-controls="decision-history-list" onClick={() => setOpen(!open)}>
+          <span aria-hidden className="font-mono text-sm text-teal">
+            {open ? "▾" : "▸"}
+          </span>
+          Decision history ({history.decisions})
+        </button>
+      </h2>
+      <div id="decision-history-list" className={open ? "flex flex-col gap-1" : "hidden"}>
+        <p className="text-sm text-muted">How this brief got here, from your saved replies and decisions. Read-only.</p>
+        <ol>
+          {history.entries.map((e) => (
+            <HistoryStep key={e.kind === "reply" ? `reply-${e.round}` : e.kind} entry={e} />
+          ))}
+        </ol>
+        {history.replies === 0 && <p className="py-1 text-muted">No client replies yet.</p>}
+      </div>
+    </section>
+  );
+}
+
 /**
  * The Brief tab: one project document. Header, Summary, Key decisions,
  * Deliverables, Scope and pending items, Questions for the client, Your
@@ -459,6 +545,9 @@ export function BriefScreen(props: BriefScreenProps) {
           </section>
         )}
       </article>
+
+      {/* After the document, outside what Download PDF prints; Copy and .md never include it. */}
+      {props.history && <DecisionHistorySection history={props.history} />}
     </div>
   );
 }
