@@ -80,6 +80,12 @@ Real screenshots of the live app, on the built-in bakery example. The numbers po
 3. The summary is written by code from settled facts only, and updates as the brief does.
 4. Pending client replies are flagged, so you never send a brief with updates still waiting.
 
+### Decision history: how the brief got here
+
+![Decision history after the sample reply: three answers accepted, the online-payments conflict resolved with "used the reply", cash at the counter confirmed, and "Something modern I guess" still pending](docs/screenshots/06-decision-history.jpg)
+
+Read-only, at the end of the Brief tab: what each reply changed, which side you kept in a conflict, and what is still open, each with the client's words (R1, R2…).
+
 A guided tour starts the first time you open a brief and walks you through all three tabs.
 
 ## How a brief is generated
@@ -163,7 +169,7 @@ It holds by design, not by luck: quotes are checked in code, statuses are set by
 
 **Decision checklist.** Five core decisions for every website (pages, visual style, launch date, content owner, domain & hosting), plus decisions that only appear when relevant (online ordering brings up order handling, delivery and payment). Two scores: **Addressed** (the client mentioned it) and **Settled** (clear enough to build).
 
-**Client reply matching.** Replies are numbered R1, R2… and matched against the whole brief. Each proposal shows the client's words, the brief before and after, and Accept / Reject. A contradiction gets a card with both quotes, and you choose. Dates are compared as ranges, so "January 28th" refines "end of January" instead of contradicting it. "Accept all clear" handles the easy ones in one click; "Accept anyway" lets you overrule a vague answer, labelled "Settled by you". Every decision can be undone.
+**Client reply matching.** Replies are numbered R1, R2… and matched against the whole brief. Each proposal shows the client's words, the brief before and after, and Accept / Reject. A contradiction gets a card with both quotes, and you choose. Dates are compared as ranges, so "January 28th" refines "end of January" instead of contradicting it. "Accept all clear" handles the easy ones in one click; "Accept anyway" lets you overrule a vague answer, labelled "Settled by you". Every decision can be undone, and a read-only **Decision history** at the end of the Brief tab shows what each reply changed and which side you kept in a conflict.
 
 **Two-sided chats and screenshots.** In a pasted WhatsApp chat, your own lines are muted and labelled "You", and they can never become a client requirement. A short answer like "Both" or "Yes" is never confirmed on its own; it gets a "Just to confirm…" question instead. Screenshot import reads the chat text (left bubbles = client, right = you), drops reply previews and "Edited" labels, and lets you check the text before anything is analysed.
 
@@ -203,7 +209,7 @@ Measured examples of each: [docs/live-results.md](docs/live-results.md). Full te
 2. **Project-aware suggestions.** Style options and commonly missed decisions by type of business (warm for a bakery, clean for a portfolio), always marked "Suggested by you" until the client confirms. *Stretch:* "what do you like about this site?" for reference links.
 3. **Brief → proposal.** A scope of work from your own rates and packages: unclear items become stated assumptions, out-of-scope items become exclusions. It never invents a price. *Stretch:* a link the client opens to confirm the brief.
 
-Already shipped in Round 2: client conversation management (several replies, before/after view, accept/reject, undo).
+Already shipped in Round 2: client conversation management (several replies, before/after view, accept/reject, undo, and a read-only decision history).
 
 ## Run it locally
 
