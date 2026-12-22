@@ -1,5 +1,5 @@
 import { toPublicError } from "@/lib/analyze";
-import { createGeminiImageCall, DEFAULT_GEMINI_MODEL, type ModelCall } from "@/lib/gemini";
+import { createGeminiImageCall, DEFAULT_GEMINI_MODEL, fallbackModelFor, type ModelCall } from "@/lib/gemini";
 import { geminiScreenshotSchema, readScreenshot, SCREENSHOT_INSTRUCTION, ScreenshotError, sniffImage } from "@/lib/screenshot";
 import { checkScreenshotFile, MAX_SCREENSHOT_BYTES, SCREENSHOT_ERRORS, type ScreenshotProblem, type ScreenshotResponse } from "@/lib/screenshot-limits";
 import { rateLimit } from "@/lib/rate-limit";
@@ -57,8 +57,12 @@ export async function POST(request: Request): Promise<Response> {
   const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
 
   try {
-    const call = imageCall.create(apiKey, model, { data: Buffer.from(bytes).toString("base64"), mimeType });
-    const result: ScreenshotResponse = await readScreenshot(call);
+    const image = { data: Buffer.from(bytes).toString("base64"), mimeType };
+    const call = imageCall.create(apiKey, model, image);
+    // The one transient retry goes to this model instead, with the same image.
+    const fallbackModel = fallbackModelFor(model);
+    const fallback = fallbackModel ? imageCall.create(apiKey, fallbackModel, image) : null;
+    const result: ScreenshotResponse = await readScreenshot(call, fallback);
     return Response.json(result);
   } catch (error) {
     if (error instanceof ScreenshotError) return problem(error.problem);

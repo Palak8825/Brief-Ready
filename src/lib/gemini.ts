@@ -10,6 +10,27 @@ import { SYSTEM_INSTRUCTION } from "./prompt";
  * Override with the GEMINI_MODEL env var.
  */
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+
+/**
+ * GEMINI_FALLBACK_MODEL (optional): the model the one transient retry goes to.
+ * Free-tier quota is per model, so a busy primary is often not a busy fallback.
+ * Null when unset, blank or the same as the primary: then the retry stays on the primary.
+ */
+export function fallbackModelFor(primary: string, env: string | undefined = process.env.GEMINI_FALLBACK_MODEL): string | null {
+  const fallback = env?.trim();
+  return fallback && fallback !== primary ? fallback : null;
+}
+
+/** A call to GEMINI_FALLBACK_MODEL, with its id for the timing line. */
+export interface Fallback {
+  model: string;
+  call: ModelCall;
+}
+
+/** The model a call went to, as the timing line shows it. */
+export function modelLabel(model: string, usedFallback: boolean): string {
+  return usedFallback ? `${model} (fallback)` : model;
+}
 /** Per attempt: every call starts its own timer. */
 export const GEMINI_TIMEOUT_MS = 25_000;
 
@@ -94,9 +115,17 @@ function attempt(call: ModelCall, prompt: string, budgetMs: number): Promise<str
 /**
  * One call, plus one retry after 1–1.5s when the failure is transient and the
  * retry still fits in `budgetMs` (counted from the first attempt, backoff included).
- * `onRetry` is told when the retry starts.
+ * The retry goes to `fallback` when one is given, else to `call` again.
+ * `onRetry` is told when the retry starts, and whether it uses the fallback:
+ * if this then resolves after `onRetry(true)`, the fallback answered.
  */
-export async function callWithRetry(call: ModelCall, prompt: string, budgetMs: number, onRetry?: () => void): Promise<string> {
+export async function callWithRetry(
+  call: ModelCall,
+  prompt: string,
+  budgetMs: number,
+  onRetry?: (usingFallback: boolean) => void,
+  fallback?: ModelCall | null,
+): Promise<string> {
   const startedAt = performance.now();
   try {
     return await attempt(call, prompt, budgetMs);
@@ -105,9 +134,9 @@ export async function callWithRetry(call: ModelCall, prompt: string, budgetMs: n
     const delay = RETRY_BACKOFF_MS + Math.round(retryTiming.random() * RETRY_JITTER_MS);
     const left = budgetMs - (performance.now() - startedAt) - delay;
     if (left < MIN_RETRY_MS) throw error;
-    onRetry?.();
+    onRetry?.(Boolean(fallback));
     await retryTiming.sleep(delay);
-    return attempt(call, prompt, left);
+    return attempt(fallback ?? call, prompt, left);
   }
 }
 

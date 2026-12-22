@@ -174,6 +174,7 @@ npm run build
 |---|---|---|
 | `GEMINI_API_KEY` | yes | Server-side only; never sent to the browser |
 | `GEMINI_MODEL` | no | Defaults to `gemini-3.5-flash-lite` |
+| `GEMINI_FALLBACK_MODEL` | no | Model for the one retry after a busy (503), quota (429) or timeout error, e.g. `gemini-3.1-flash-lite`. Free-tier quota is per model. Unset or equal to `GEMINI_MODEL`: the retry uses the same model. The timing line then shows `<id> (fallback)` |
 | `REVIEW_ENABLED` | no | `false` turns off the AI review step |
 
 ## Project structure

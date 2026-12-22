@@ -1,4 +1,4 @@
-import { callWithRetry, GEMINI_TIMEOUT_MS, MIN_RETRY_MS, ModelCallError, type ModelCall } from "./gemini";
+import { callWithRetry, GEMINI_TIMEOUT_MS, MIN_RETRY_MS, ModelCallError, modelLabel, type Fallback, type ModelCall } from "./gemini";
 import { formatSentences } from "./prompt";
 import { assessItems, finishBrief } from "./brief";
 import { modelOutputSchema, type ModelOutput } from "./schema";
@@ -53,12 +53,18 @@ async function getValidOutput(
   prompt: string,
   deadline: number,
   retries: Retries,
-): Promise<{ output: ModelOutput; attempts: number }> {
+  fallback: ModelCall | null,
+): Promise<{ output: ModelOutput; attempts: number; usedFallback: boolean }> {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     const left = deadline - performance.now();
     if (attempt > 1 && left < MIN_RETRY_MS) break;
-    const output = parseModelOutput(await callWithRetry(call, prompt, left, () => retries.count++));
-    if (output) return { output, attempts: attempt };
+    let usedFallback = false;
+    const raw = await callWithRetry(call, prompt, left, (toFallback) => {
+      retries.count++;
+      usedFallback = toFallback;
+    }, fallback);
+    const output = parseModelOutput(raw);
+    if (output) return { output, attempts: attempt, usedFallback };
   }
   throw new AnalyzeError(502, INVALID_OUTPUT);
 }
@@ -68,6 +74,8 @@ interface ReviewRun {
   status: ReviewStatus;
   ms: number | null;
   retries: number;
+  /** Which model's answer the review used: null when no answer came back. */
+  answeredBy: "primary" | "fallback" | null;
 }
 
 /**
@@ -82,37 +90,62 @@ async function runReview(
   items: BriefItem[],
   extractionAttempts: number,
   deadline: number,
+  fallback: ModelCall | null,
 ): Promise<ReviewRun> {
-  if (!review) return { items, status: "disabled", ms: null, retries: 0 };
+  if (!review) return { items, status: "disabled", ms: null, retries: 0, answeredBy: null };
   const toReview = reviewableItems(items);
-  if (toReview.length === 0) return { items, status: "skipped_no_items", ms: null, retries: 0 };
+  if (toReview.length === 0) return { items, status: "skipped_no_items", ms: null, retries: 0, answeredBy: null };
   const budget = Math.min(REVIEW_BUDGET_MS, deadline - performance.now());
   if (extractionAttempts > 1 || budget < MIN_RETRY_MS) {
-    return { items: markNotReviewed(items), status: "skipped_retry", ms: null, retries: 0 };
+    return { items: markNotReviewed(items), status: "skipped_retry", ms: null, retries: 0, answeredBy: null };
   }
 
   const startedAt = performance.now();
   const retries: Retries = { count: 0 };
-  const run = (status: ReviewStatus, reviewed: BriefItem[]): ReviewRun => ({
+  let usedFallback = false;
+  const run = (status: ReviewStatus, reviewed: BriefItem[], answered: boolean): ReviewRun => ({
     items: reviewed,
     status,
     ms: Math.round(performance.now() - startedAt),
     retries: retries.count,
+    answeredBy: answered ? (usedFallback ? "fallback" : "primary") : null,
   });
   try {
-    const raw = await callWithRetry(review, formatReviewInput(sentences, toReview), budget, () => retries.count++);
+    const raw = await callWithRetry(review, formatReviewInput(sentences, toReview), budget, (toFallback) => {
+      retries.count++;
+      usedFallback = toFallback;
+    }, fallback);
     const parsed = parseReviewOutput(raw);
-    if (!parsed) return run("failed", markNotReviewed(items));
-    return run("done", applyReview(items, parsed));
+    if (!parsed) return run("failed", markNotReviewed(items), true);
+    return run("done", applyReview(items, parsed), true);
   } catch {
     // Still failing after the retry, or any other API error: fall back.
-    return run("failed", markNotReviewed(items));
+    return run("failed", markNotReviewed(items), false);
   }
+}
+
+/** GEMINI_FALLBACK_MODEL's calls: the one transient retry of extraction and of the review goes here. */
+export interface AnalyzeFallback extends Fallback {
+  /** Null when the review is switched off. */
+  review: ModelCall | null;
+}
+
+/**
+ * The timing line's model: the one that answered the extraction, plus the
+ * review's when that was a different one, e.g. "a · review: b (fallback)".
+ */
+function answeredModels(model: string, fallback: AnalyzeFallback | null, extractionFallback: boolean, review: ReviewRun["answeredBy"]): string {
+  const label = (usedFallback: boolean) => (usedFallback && fallback ? modelLabel(fallback.model, true) : model);
+  const extraction = label(extractionFallback);
+  if (!review) return extraction;
+  const reviewer = label(review === "fallback");
+  return reviewer === extraction ? extraction : `${extraction} · review: ${reviewer}`;
 }
 
 /**
  * `review` is null when the AI review is switched off (REVIEW_ENABLED=false).
  * `you`: in a chat, the speaker name the freelancer picked ("Which one is you?").
+ * `fallback`: set only when GEMINI_FALLBACK_MODEL names another model.
  */
 export async function analyzeRequest(
   text: string,
@@ -121,22 +154,23 @@ export async function analyzeRequest(
   referenceDate: Date = new Date(),
   review: ModelCall | null = null,
   you: string | null = null,
+  fallback: AnalyzeFallback | null = null,
 ): Promise<AnalyzeResponse> {
   const startedAt = performance.now();
   const deadline = startedAt + ANALYZE_BUDGET_MS;
   const retries: Retries = { count: 0 };
   // A plain message is split exactly as before; a chat gets speakers (speakers.ts).
   const { sentences, chat } = splitRequest(text, you);
-  const { output, attempts } = await getValidOutput(call, formatSentences(sentences), deadline, retries);
+  const { output, attempts, usedFallback } = await getValidOutput(call, formatSentences(sentences), deadline, retries, fallback?.call ?? null);
   const assessed = assessItems(text, sentences, output, referenceDate);
-  const reviewed = await runReview(review, sentences, assessed.items, attempts, deadline);
+  const reviewed = await runReview(review, sentences, assessed.items, attempts, deadline, fallback?.review ?? null);
 
   return {
     sentences,
     ...(chat && { chat }),
     ...finishBrief({ ...assessed, items: reviewed.items }, sentences),
     meta: {
-      model,
+      model: answeredModels(model, fallback, usedFallback, reviewed.answeredBy),
       ms: Math.round(performance.now() - startedAt),
       reviewMs: reviewed.ms,
       reviewStatus: reviewed.status,
