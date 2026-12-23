@@ -117,9 +117,21 @@ const TONE_OF: Partial<Record<string, SpanTone>> = { Confirmed: "confirmed", Unc
 
 /** A verified quote span (absolute offsets), the item it belongs to and its tone. */
 export interface ToneSpan extends Span {
-  tone: SpanTone;
+  tone: MessageTone;
+  /** The span's own key (an item id, or "proposal:<id>"). */
   itemId: string;
+  /** Where a click goes. Unset: the item row of itemId. */
+  link?: SpanLink;
 }
+
+/** Reply view only: an original quote an accepted reply replaced (greyed, struck, "replaced by R1"). */
+export type MessageTone = SpanTone | "replaced";
+
+/** A click on a span: an item row, a proposal on the Client reply tab, or the line that replaced it. */
+export type SpanLink =
+  | { kind: "item"; id: string }
+  | { kind: "proposal"; id: string }
+  | { kind: "line"; span: Span; sentenceId: string };
 
 /**
  * The quotes to colour in the client's message. Only verified ones: the item's
@@ -148,7 +160,7 @@ export function toneSpans(
 /** A piece of a sentence in the client's message: plain (tone null) or one item's verified quote. */
 export interface ToneSegment {
   text: string;
-  tone: SpanTone | null;
+  tone: MessageTone | null;
   itemId: string | null;
   /** Inside the highlight the visitor asked for (an item, a question's words). */
   active: boolean;
@@ -178,6 +190,54 @@ export function segmentToned(sentence: Sentence, spans: readonly ToneSpan[], act
     const last = out.at(-1);
     if (last && last.itemId === piece.itemId && last.active === piece.active) last.text += piece.text;
     else out.push(piece);
+  }
+  return out;
+}
+
+type ToneItem = { id: string; status: string; quote: string; sentenceId: string; offsets: Span | null; supersededBy?: string; fromReply?: boolean };
+type ToneProposal = {
+  id: string;
+  state: string;
+  quote: string;
+  offsets: Span;
+  passages?: readonly { quote: string; offsets: Span }[];
+  agreesWith?: readonly { sentenceId: string; quote: string }[];
+};
+
+/**
+ * The client's reply, read against the brief (display only; statuses unchanged):
+ * - a reply line matched to a proposal still pending or kept open: Unclear amber, linked to the proposal;
+ * - a reply line that confirms an existing decision: Confirmed green, linked to that item's row
+ *   (or the proposal, when the item isn't found);
+ * - an original quote an accepted reply replaced: greyed and struck, linked to the replacing line.
+ * Exact offsets only, as toneSpans; lines matched to nothing get no span.
+ */
+export function replyToneSpans(
+  sentences: readonly Sentence[],
+  proposals: readonly ToneProposal[],
+  items: readonly ToneItem[],
+): ToneSpan[] {
+  const exact = (at: Span, quote: string) => {
+    if (at.start >= at.end) return false;
+    const s = sentences.find((x) => x.start <= at.start && at.end <= x.end);
+    return !!s && !isFreelancerLine(s) && s.text.slice(at.start - s.start, at.end - s.start) === quote;
+  };
+  const live = (i: ToneItem) => i.status !== "Superseded" && i.status !== "Rejected";
+  const out: ToneSpan[] = [];
+  for (const p of proposals) {
+    const tone: SpanTone | null = p.state === "pending" || p.state === "kept_open" ? "unclear" : p.state === "confirms" ? "confirmed" : null;
+    if (!tone) continue;
+    const agreed = tone === "confirmed" ? items.find((i) => live(i) && p.agreesWith?.some((e) => e.sentenceId === i.sentenceId && e.quote === i.quote)) : undefined;
+    const link: SpanLink = agreed ? { kind: "item", id: agreed.id } : { kind: "proposal", id: p.id };
+    for (const x of p.passages?.length ? p.passages : [p]) {
+      if (exact(x.offsets, x.quote)) out.push({ ...x.offsets, tone, itemId: `proposal:${p.id}`, link });
+    }
+  }
+  const byId = new Map(items.map((i) => [i.id, i]));
+  for (const i of items) {
+    const by = i.status === "Superseded" ? byId.get(i.supersededBy ?? "") : undefined;
+    if (!by?.fromReply || !by.offsets || !i.offsets || !exact(i.offsets, i.quote)) continue;
+    out.push({ ...i.offsets, tone: "replaced", itemId: i.id, link: { kind: "line", span: by.offsets, sentenceId: by.sentenceId } });
   }
   return out;
 }
