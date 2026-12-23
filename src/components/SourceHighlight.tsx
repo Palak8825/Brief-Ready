@@ -10,10 +10,12 @@ import { isFreelancerLine, type Sentence } from "@/lib/sentences";
  * What is highlighted: quote spans in the Source panel (empty = "nothing
  * supports this") and the trace entries to outline (item ids, "decision:x").
  */
-interface Highlight {
+export interface Highlight {
   key: string;
   spans: Span[];
   targets: string[];
+  /** Set by a click on the client's message: the message doesn't scroll to itself, the item row is scrolled to instead. */
+  origin?: "message";
 }
 
 interface HighlightApi {
@@ -27,6 +29,11 @@ function useHighlight(): HighlightApi {
   const api = useContext(HighlightContext);
   if (!api) throw new Error("SourceButton and SourcePanel need a SourceProvider");
   return api;
+}
+
+/** The highlight, or null outside a SourceProvider (the landing preview: static, nothing to point at). */
+export function useOptionalHighlight(): HighlightApi | null {
+  return useContext(HighlightContext);
 }
 
 /** True when the active highlight points at this trace entry. */
@@ -73,6 +80,7 @@ export function SourceButton({
   label,
   targets = [],
   describe,
+  compact = false,
 }: {
   sourceKey: string;
   spans: Span[];
@@ -80,6 +88,8 @@ export function SourceButton({
   targets?: string[];
   /** What the button points at, for screen readers. */
   describe?: string;
+  /** The Review tab's compact rows: a smaller target with a fine pointer; still 44px on touch. */
+  compact?: boolean;
 }) {
   const { active, toggle } = useHighlight();
   const pressed = active?.key === sourceKey;
@@ -90,7 +100,7 @@ export function SourceButton({
       data-source-trigger
       aria-pressed={pressed}
       aria-label={spans.length ? `Show the client's words${what} (${label})` : `No client sentence${what}`}
-      className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-2 font-mono text-[13px] font-medium ${
+      className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-2 font-mono text-[13px] font-medium ${compact ? "pointer-fine:min-h-7 pointer-fine:min-w-8 pointer-fine:px-1.5" : ""} ${
         pressed ? "bg-teal text-white" : "text-teal hover:bg-source-active"
       }`}
       onClick={() => toggle({ key: sourceKey, spans, targets })}

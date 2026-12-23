@@ -120,15 +120,15 @@ describe("skipping the tour at any step ends every automatic overlay, across rel
 });
 
 describe("tour steps", () => {
-  it("six steps top down: scores, source, first Confirmed card, legend, questions, then 'Next: the Client reply tab'", () => {
+  it("six steps top down: scores, source, legend (beside the message), first Confirmed row, questions, then 'Next: the Client reply tab'", () => {
     const steps = tourSteps({ isExample: false, confirmedSentenceId: "S2" });
-    expect(steps.map((s) => s.anchor)).toEqual(["scores", "source", "confirmed-card", "legend", "questions", "tab-reply"]);
+    expect(steps.map((s) => s.anchor)).toEqual(["scores", "source", "legend", "confirmed-card", "questions", "tab-reply"]);
     expect(steps[5].title).toBe("Next: the Client reply tab");
     expect(steps.map((s) => s.description)).toEqual([
       "Addressed = decisions the client mentioned. Settled = decisions clear enough to build.",
       "The client’s message, split into sentences S1, S2… Every item points back to one of them.",
-      "Each item quotes the client’s exact words. Click S2 to see where it came from.",
       "Confirmed = said clearly. Unclear = vague or hedged. Missing = needed but never mentioned. Out of scope = ruled out.",
+      "Each item quotes the client’s exact words. Click S2 to see where it came from.",
       "Questions drafted for every gap. Tick the ones you want, then press Copy client message.",
       "When the client answers, open this tab and paste the reply. BriefReady proposes updates; nothing changes until you accept.",
     ]);
@@ -137,7 +137,7 @@ describe("tour steps", () => {
 
   it("names the real sentence of the first Confirmed item, and invites the sample reply on the example", () => {
     const steps = tourSteps({ isExample: true, confirmedSentenceId: "S4" });
-    expect(steps[2].description).toContain("Click S4 to see where it came from.");
+    expect(steps[3].description).toContain("Click S4 to see where it came from.");
     expect(steps[5].description).toMatch(/nothing changes until you accept\. Try the sample reply there\.$/);
   });
 

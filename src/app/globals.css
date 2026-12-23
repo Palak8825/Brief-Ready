@@ -65,6 +65,43 @@ body {
  * Landing preview: rows appear one by one, each pill just after its quote (delays set inline,
  * under 1s in all). Opacity and transform only, so nothing moves the layout.
  */
+/* Review: the words of the item just picked pulse once in the client's message. */
+@keyframes span-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  40% {
+    box-shadow: 0 0 0 4px var(--color-mark);
+  }
+}
+.span-pulse {
+  animation: span-pulse 900ms ease-out 2;
+}
+@media (prefers-reduced-motion: reduce) {
+  .span-pulse {
+    animation: none;
+  }
+}
+
+/* Review questions: Edit / Remove show on hover or focus with a mouse; always on touch. */
+@media (hover: hover) and (pointer: fine) {
+  /* Floated top-right so a hidden row takes no space under the question. */
+  [data-hover-actions] [data-row-actions] {
+    position: absolute;
+    top: 0.25rem;
+    right: 0;
+    padding-left: 0.5rem;
+    background: #fff;
+    opacity: 0;
+    transition: opacity 120ms;
+  }
+  [data-hover-actions]:hover [data-row-actions],
+  [data-hover-actions]:focus-within [data-row-actions] {
+    opacity: 1;
+  }
+}
+
 @keyframes preview-in {
   from {
     opacity: 0;

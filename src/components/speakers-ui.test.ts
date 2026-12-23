@@ -46,8 +46,10 @@ describe("\"Which one is you?\"", () => {
 describe("source panel", () => {
   it("labels the freelancer's lines \"You\" and mutes them; the client's lines are unchanged", () => {
     const html = render(analysisOf("Neha: I want a store.\nYou: Payments?"));
-    expect(html).toMatch(/S2<span[^>]*title="Your own line: context only, never a requirement"[^>]*>You<\/span>/);
-    expect(html).not.toMatch(/S1<span[^>]*>You<\/span>/);
+    // The freelancer's line: its own muted block, labelled "You", never coloured.
+    expect(html).toMatch(/<p data-own="true" class="text-muted"><span[^>]*title="Your own line: context only, never a requirement">You:<\/span><span data-sentence="S2">/);
+    expect(html).not.toMatch(/data-own="true"[^>]*>(?:(?!<\/p>).)*data-span-item/);
+    expect(html).toMatch(/<p class="text-ink"><span data-sentence="S1">/);
   });
 
   it("a plain message shows no \"You\" label", () => {
