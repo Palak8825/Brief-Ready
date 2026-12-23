@@ -78,8 +78,8 @@ describe("one builder: the same sections, in the same order, on screen and in Co
     expect(onScreen).toEqual(["header", ...DOCUMENT_SECTIONS.map(([k]) => k)]);
     expect(s.markdown.match(/^## .+$/gm)!.map((h) => h.slice(3))).toEqual(titles);
     // Header first: the stored title, the date, settled decisions and open questions.
-    expect(s.markdown.split("\n").slice(0, 3)).toEqual(["# Example: Website for our bakery", "", "21 Dec 2026 · 5 of 9 decisions settled · 3 questions open"]);
-    expect(s.screen).toContain("Project brief Example: Website for our bakery 21 Dec 2026 · 5 of 9 decisions settled · 3 questions open");
+    expect(s.markdown.split("\n").slice(0, 3)).toEqual(["# Example: Website for our bakery", "", "21 Dec 2026 · 5 of 10 decisions settled · 4 questions open"]);
+    expect(s.screen).toContain("Project brief Example: Website for our bakery 21 Dec 2026 · 5 of 10 decisions settled · 4 questions open");
   });
 
   it("Download PDF prints the same document: every section is inside the printed article and none is hidden from print", async () => {
@@ -208,6 +208,7 @@ describe("Key decisions on the example", () => {
       ["Payment", "Cash payment at the counter (not wanted: Online payments)", "Settled", "S4"],
       ["Order handling", null, "Missing", ""],
       ["Fulfilment", "pickup", "Settled", "S2"],
+      ["Done criteria", null, "Missing", ""],
     ]);
     const decisions = sectionOf(s.markdown, "Key decisions");
     expect(decisions).toContain("- Visual style: modern — Unclear · Vague: “modern” (S1)");
@@ -236,6 +237,7 @@ describe("Key decisions on the example", () => {
       ["Payment", "Cash payment at the counter, Online payments", "Settled", "S4, R5"],
       ["Order handling", "Orders can come on WhatsApp", "Settled", "R2"],
       ["Fulfilment", "pickup", "Settled", "S2"],
+      ["Done criteria", null, "Missing", ""],
     ]);
     expect(sectionOf(s.markdown, "Key decisions")).toContain("- Launch date: 15 Jan 2027 — Settled · “live by 15 January” (R1; replaces S1)");
     expect(s.screen).toContain("Launch date 15 Jan 2027 Edit Settled “live by 15 January” (R1; replaces S1)");

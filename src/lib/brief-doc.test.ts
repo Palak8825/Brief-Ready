@@ -58,13 +58,14 @@ describe("buildBriefDoc", () => {
       ["Launch date", 'vague: "ASAP"', ["S1"]],
       ["Content owner", "not mentioned", []],
       ["Domain and hosting", "not mentioned", []],
+      ["Done criteria", "not mentioned", []],
     ]);
     // "Maybe a blog later": deferred by the client, listed under Later, never asked about.
     expect(section(doc, "later")).toEqual([["Blog", '"Maybe a blog later"', ["S3"]]]);
     expect(section(doc, "waiting")).toEqual([]);
     expect(section(doc, "outOfScope")).toEqual([["Online payments", '"We don\'t want online payments"', ["S4"]]]);
     expect(section(doc, "added")).toEqual([]);
-    expect(doc.questions).toHaveLength(6);
+    expect(doc.questions).toHaveLength(7);
     const md = briefMarkdown(analysis, doc);
     expect(md).toContain("### Later / future phase\n- Blog — “Maybe a blog later” (S3)");
     expect(md).toContain("### Waiting on the client\n- None");
@@ -97,7 +98,7 @@ describe("editing keeps provenance", () => {
     const added = doc.lines.filter((l) => l.section === "added");
     expect(added).toMatchObject([{ id: "user:U1", text: "Instagram feed", userAdded: true, sources: [], originalText: null }]);
     expect(doc.lines.filter((l) => l.section === "deliverables").map((l) => l.text)).not.toContain("Instagram feed");
-    expect(analysis.coverage).toEqual({ num: 5, den: 9 });
+    expect(analysis.coverage).toEqual({ num: 5, den: 10 });
   });
 
   it("user lines can be edited, toggled and deleted", () => {
@@ -139,7 +140,7 @@ describe("copy", () => {
       { type: "addLine", text: "Instagram feed" },
     );
     const md = briefMarkdown(analysis, doc, { edits });
-    expect(md).toMatch(/^# Website for bakery\n\n\d+ \w+ \d{4} · 2 of 9 decisions settled · 6 questions open\n\n## Summary\n/);
+    expect(md).toMatch(/^# Website for bakery\n\n\d+ \w+ \d{4} · 2 of 10 decisions settled · 7 questions open\n\n## Summary\n/);
     expect(md).toContain('- [x] Online cake orders — client said: “Customers should be able to order cakes online for pickup” (S2) [Set by you]');
     expect(md).toContain("- Visual style: modern — Unclear · Vague: “modern” (S1)");
     expect(md).toContain("### Out of scope\n- None");
@@ -165,9 +166,9 @@ describe("copy", () => {
 });
 
 describe("question cap", () => {
-  it("bakery: 6 questions, top 5 included by default", () => {
+  it("bakery: 7 questions, top 5 included by default", () => {
     const { doc } = run();
-    expect(doc.questions).toHaveLength(6);
+    expect(doc.questions).toHaveLength(7);
     expect(doc.questions.filter((q) => q.included).map((q) => q.text)).toEqual([
       'What date does "ASAP" mean for you?',
       "When someone places an order, how should you be notified: email, WhatsApp, or an admin page?",
@@ -196,10 +197,11 @@ describe("question cap", () => {
 
   it("the brief lists only the questions ticked for the client message; the header counts every open one", () => {
     const md = briefMarkdown(analysis, run().doc);
-    expect(md).toContain("· 6 questions open");
+    expect(md).toContain("· 7 questions open");
     const questions = md.slice(md.indexOf("## Questions for the client"), md.indexOf("## Original request"));
     expect(questions.match(/^\d+\. /gm)).toHaveLength(5);
     expect(questions).not.toContain("domain and hosting");
+    expect(questions).not.toContain("consider the site finished");
   });
 });
 

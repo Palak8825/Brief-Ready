@@ -244,6 +244,11 @@
         "itemIds": []
       },
       {
+        "decision": "done_criteria",
+        "state": "Missing",
+        "itemIds": []
+      },
+      {
         "decision": "blog",
         "state": "Unclear",
         "itemIds": [
@@ -253,11 +258,11 @@
     ],
     "coverage": {
       "num": 5,
-      "den": 9
+      "den": 10
     },
     "resolution": {
       "num": 2,
-      "den": 9
+      "den": 10
     },
     "vagueTerms": [
       {
@@ -322,6 +327,14 @@
         "kind": "domain_hosting",
         "priority": "Medium",
         "text": "Do you already have a domain and hosting, or should I set them up?"
+      },
+      {
+        "id": "Q7",
+        "decision": "done_criteria",
+        "itemIds": [],
+        "kind": "done_criteria",
+        "priority": "Medium",
+        "text": "What would make you consider the site finished?"
       }
     ],
     "meta": {
@@ -392,6 +405,13 @@
         "evidence": []
       },
       {
+        "id": "Q7",
+        "decision": "done_criteria",
+        "text": "What would make you consider the site finished?",
+        "state": "Missing",
+        "evidence": []
+      },
+      {
         "id": "D:online_ordering",
         "decision": "online_ordering",
         "text": "Already settled: Online ordering (Fulfilment settled: pickup.)",
@@ -428,14 +448,6 @@
         "id": "D:delivery_area",
         "decision": "delivery_area",
         "text": "New for the brief: Delivery area",
-        "state": "Dormant",
-        "evidence": [],
-        "dormant": true
-      },
-      {
-        "id": "D:done_criteria",
-        "decision": "done_criteria",
-        "text": "New for the brief: Done criteria",
         "state": "Dormant",
         "evidence": [],
         "dormant": true
@@ -751,7 +763,8 @@
       "unverified": [],
       "unanswered": [
         "Q5",
-        "Q6"
+        "Q6",
+        "Q7"
       ],
       "none": [],
       "meta": {
