@@ -136,6 +136,8 @@ function replyPart(ctx: TourContext): GuidedStep[] {
       title: "Next: the final brief",
       description: "Everything settled so far, ready to send.",
       floating: true,
+      // Below the Brief tab, right-aligned: never over the top nav, so the tab stays visible.
+      placement: { side: "bottom", align: "end" },
       tab: "reply",
       action: { kind: "tab", to: "brief", label: NEXT_TO_BRIEF },
     },

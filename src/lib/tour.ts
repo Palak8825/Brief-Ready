@@ -86,6 +86,8 @@ export interface TourStep {
   description: string;
   /** Shown centred, without a highlight, when its element isn't on the page (e.g. before any reply). */
   floating?: boolean;
+  /** Where the popover sits beside its element (desktop); phones always use below, centred. */
+  placement?: { side: "top" | "bottom" | "left" | "right"; align: "start" | "center" | "end" };
 }
 
 export const tourSelector = (anchor: string) => `[data-tour="${anchor}"]`;

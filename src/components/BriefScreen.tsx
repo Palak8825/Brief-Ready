@@ -17,6 +17,7 @@ import {
   SECTION_TITLE,
   sourceText,
   SUMMARY_EDITED,
+  untickedLine,
   type BriefDocument,
   type DecisionRow,
   type DecisionStatus,
@@ -492,10 +493,8 @@ export function BriefScreen(props: BriefScreenProps) {
               ))}
             </ol>
           )}
-          {d.unticked > 0 && (
-            <p className="text-sm text-muted print:hidden">
-              {d.unticked === 1 ? "1 more open question is" : `${d.unticked} more open questions are`} unticked on the Review tab.
-            </p>
+          {untickedLine(d.unticked) && (
+            <p className="text-sm text-muted">{untickedLine(d.unticked)}</p>
           )}
           <span className="print:hidden">
             <CopyButton primary label="Copy client message" getText={() => clientMessage(doc)} onCopied={onMessageCopied} />

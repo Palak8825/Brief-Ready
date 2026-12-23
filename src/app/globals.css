@@ -151,6 +151,12 @@ body {
   @page {
     margin: 16mm;
   }
+  /* Screen sizing (h-full, min-h-full) and trailing padding would push a blank last page. */
+  html,
+  body {
+    height: auto;
+    min-height: 0;
+  }
   body {
     background: #fff;
   }

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -6,7 +7,7 @@ import { ReviewScreen } from "@/components/ReviewScreen";
 import { analyzeText, matchText } from "./api-client";
 import { buildBrief } from "./brief";
 import { applyEdit, buildBriefDoc, EMPTY_EDITS, type BriefEdits, type EditAction } from "./brief-doc";
-import { briefMarkdown, buildBriefDocument, DOCUMENT_SECTIONS, documentToMarkdown, featurePhrase, projectNoun, SECTION_TITLE } from "./brief-document";
+import { briefMarkdown, buildBriefDocument, DOCUMENT_SECTIONS, documentToMarkdown, featurePhrase, projectNoun, SECTION_TITLE, untickedLine } from "./brief-document";
 import { createBrief, EMPTY_STORE, EXAMPLE_ID, EXAMPLE_TITLE, readStore, updateBrief, writeStore } from "./briefs";
 import { EXAMPLE_REQUEST, SAMPLE_REPLY } from "./example";
 import { addMatchResult, applyReplyAction, EMPTY_REPLIES, matchContext, tourConflictAction, withReplies, type ReplyState } from "./reply";
@@ -311,6 +312,46 @@ describe("questions: one set of data, edited from the Brief or Review", () => {
     const at = s.html.indexOf('data-doc-section="questions"');
     expect(s.html.indexOf("Copy client message")).toBeGreaterThan(at);
     expect(s.html.indexOf("Copy client message")).toBeLessThan(s.html.indexOf('data-doc-section="notes"'));
+  });
+});
+
+describe("the open count is explained in every export", () => {
+  it("unticking a question: the header still counts it, and the same line says so on screen, in print and in Copy / .md", async () => {
+    const { analysis } = await example();
+    const all = state(analysis);
+    const s = state(analysis, EMPTY_REPLIES, [{ type: "toggleQuestion", id: all.document.questions[0].id }]);
+    // Count logic unchanged: unticking moves a question out of the list, not out of the header count.
+    expect(s.document.openQuestions).toBe(all.document.openQuestions);
+    expect(s.document.unticked).toBe(all.document.unticked + 1);
+    expect(s.document.questions.length + s.document.unticked).toBe(s.document.openQuestions);
+    const line = untickedLine(s.document.unticked)!;
+    expect(line).toBe(`${s.document.unticked} more open questions are unticked on the Review tab.`);
+    // Printed (Download PDF): inside the article, not print:hidden.
+    const article = s.html.slice(s.html.indexOf("<article data-print-brief"), s.html.lastIndexOf("</article>"));
+    expect(article).toContain(`<p class="text-sm text-muted">${line}</p>`);
+    // Copy / .md: the same line, after the listed questions.
+    expect(sectionOf(s.markdown, "Questions for the client").endsWith(`\n\n${line}`)).toBe(true);
+  });
+
+  it("untickedLine: singular, plural, and nothing when every open question is listed", async () => {
+    expect(untickedLine(1)).toBe("1 more open question is unticked on the Review tab.");
+    expect(untickedLine(2)).toBe("2 more open questions are unticked on the Review tab.");
+    expect(untickedLine(0)).toBeNull();
+    const { analysis } = await example();
+    const { document } = state(analysis);
+    expect(documentToMarkdown({ ...document, unticked: 0 })).not.toContain("unticked on the Review tab");
+    expect(documentToMarkdown({ ...document, unticked: 1 })).toContain("\n\n1 more open question is unticked on the Review tab.");
+  });
+});
+
+describe("Download PDF: no blank last page", () => {
+  it("the page wrapper drops its trailing padding in print, and html/body lose their screen height", () => {
+    const app = readFileSync(new URL("../components/BriefApp.tsx", import.meta.url), "utf8");
+    expect(app).toMatch(/px-\[3%\] pb-16 break-words print:p-0"/);
+    expect(app).toContain('"flex flex-col gap-8 pt-6 print:gap-0 print:pt-0"');
+    const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+    const print = css.slice(css.indexOf("@media print"));
+    expect(print).toMatch(/html,\s*body\s*\{\s*height: auto;\s*min-height: 0;\s*\}/);
   });
 });
 

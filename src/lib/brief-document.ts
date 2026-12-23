@@ -454,6 +454,12 @@ function lineMarkdown(l: DocumentLine, box: boolean): string {
 /** The question's label: your wording, or your question. */
 export const questionTag = (q: Pick<DocQuestion, "edited" | "userAdded">): Provenance | null => (q.userAdded ? "Added by you" : q.edited ? "Set by you" : null);
 
+/** Why the header's open count is higher than the questions listed; null when they match. Screen, print, Copy and .md all use it. */
+export function untickedLine(unticked: number): string | null {
+  if (unticked <= 0) return null;
+  return `${unticked === 1 ? "1 more open question is" : `${unticked} more open questions are`} unticked on the Review tab.`;
+}
+
 /** Copy brief and Download .md: the document as Markdown, section by section. */
 export function documentToMarkdown(d: BriefDocument): string {
   const out = [`# ${d.title}`, "", headerLine(d)];
@@ -489,6 +495,8 @@ export function documentToMarkdown(d: BriefDocument): string {
     }),
     ...none(d.questions),
   );
+  const unticked = untickedLine(d.unticked);
+  if (unticked) out.push("", unticked);
 
   section("notes");
   out.push(d.notes.trim() ? `${d.notes.trim()} [Added by you]` : "- None");

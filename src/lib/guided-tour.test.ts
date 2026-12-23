@@ -77,6 +77,9 @@ describe("one guided tour across the tabs", () => {
     expect(NEXT_TO_REPLY).toBe("Next: the client replies. Let’s see how BriefReady handles that →");
     expect(steps[11].action).toEqual({ kind: "tab", to: "brief", label: NEXT_TO_BRIEF });
     expect(NEXT_TO_BRIEF).toBe("Next: the final brief →");
+    // Its popover sits below the Brief tab, right-aligned, so the top nav stays visible.
+    expect(steps[11]).toMatchObject({ anchor: "tab-brief", title: "Next: the final brief", placement: { side: "bottom", align: "end" } });
+    expect(steps.filter((s) => s.placement)).toHaveLength(1);
     expect(steps[16].action).toEqual({ kind: "finish", label: FINISH_LABEL, href: "/?new", closeLabel: "Close" });
     expect(FINISH_LABEL).toBe("Done. Try your own request →");
     // Only those steps switch: every other step's button is a plain Next (or waits).
