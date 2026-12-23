@@ -71,6 +71,13 @@ Real screenshots of the live app, on the built-in bakery example. The numbers po
 2. Both quotes are shown side by side, with their sources.
 3. You decide which one the brief uses. The AI never picks.
 
+After you accept, the Review tab shows the whole story in the client's own words: replaced quotes are struck through with "replaced by R1/R5", and every reply line is highlighted by what it did.
+
+![Review after the reply: "ASAP" and "We don't want online payments" struck through as replaced by R1 and R5, reply lines highlighted, 5/10 settled](docs/screenshots/07-after-reply.jpg)
+
+1. The original request: superseded words stay visible, struck through, with the line that replaced them.
+2. The client's reply: green where it settled something, amber where it's still vague ("Something modern I guess"), plain where it answered nothing.
+
 ### The brief: one editable document
 
 ![Brief tab: copy and download buttons, header with decisions settled and questions open, and a summary](docs/screenshots/05-brief.jpg)
@@ -210,7 +217,7 @@ Measured examples of each: [docs/live-results.md](docs/live-results.md). Full te
 
 1. **Understand real conversations, measured.** The AI reads meaning (short answers like "both" or "dono", fallbacks, corrections, mixed Hinglish) instead of fixed word lists, while code still checks every quote and status. Measured on 25–40 labelled real requests against a plain AI summary, with a larger attack suite. *Stretch:* several screenshots at once, voice notes.
 2. **Beyond websites.** Decision checklists and questions for mobile apps and design jobs (logos, posters, social media kits), chosen from the request, with the same evidence rules. The app says clearly which checklist it used.
-3. **Client confirmation link.** The client opens a link, sees each item next to their own words, marks it ✓ correct or ✎ change, and sends one reply back. Pasted into BriefReady, it is applied item by item with the existing accept/reject flow. No accounts and no database: the brief travels inside the link, so whoever has the link can read it.
+3. **Client confirmation link.** The client opens a link, sees each item next to their own words, marks it ✓ correct or ✎ change, and sends one reply back. Pasted into BriefReady, it is applied item by item with the existing accept/reject flow. No accounts and no database: the brief travels inside the link, so whoever has the link can read it. *Stretch:* later client messages are checked against the signed-off brief, and new requests are flagged as scope changes.
 
 Already shipped in Round 2: client conversation management (several replies, before/after view, accept/reject, undo, and a read-only decision history).
 
