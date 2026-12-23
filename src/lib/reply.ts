@@ -1296,6 +1296,7 @@ export function withReplies(analysis: AnalyzeResponse, state: ReplyState): Analy
     for (const id of p.supersedes ?? []) {
       const earlier = byId.get(id);
       if (!earlier || earlier.status === "Superseded") continue;
+      if (earlier.status === "OutOfScope") item.intoScope = true;
       earlier.status = "Superseded";
       earlier.supersededBy = item.id;
       earlier.correctionMarker = words(p.quote, 3);

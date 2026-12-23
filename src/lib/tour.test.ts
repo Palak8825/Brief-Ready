@@ -3,7 +3,9 @@ import {
   createAutoTourGate,
   HINT_KEYS,
   HINT_TEXT,
+  overlaysOff,
   presentSteps,
+  recordTourEnd,
   recordTourOutcome,
   takeHint,
   TOUR_BAR_GAP,
@@ -78,6 +80,42 @@ describe("guided tour: starts by itself once per browser", () => {
     const s = memory();
     recordTourOutcome(s, "skipped");
     expect(presentSteps(tourSteps({ isExample: false }), () => true)).toHaveLength(6);
+  });
+});
+
+describe("skipping the tour at any step ends every automatic overlay, across reloads", () => {
+  it("a skip of the automatic tour: no auto tour and no hint on any tab, after a reload too", () => {
+    const storage = memory();
+    const gate = createAutoTourGate();
+    expect(gate.shouldStart(storage)).toBe(true);
+    gate.started(storage);
+    recordTourEnd(storage, { auto: true, completed: false });
+    expect(storage.data.get(TOUR_KEY)).toBe("skipped");
+    // A reload: a fresh gate, the same storage.
+    const reloaded = createAutoTourGate();
+    expect(reloaded.shouldStart(storage)).toBe(false);
+    expect(overlaysOff(storage)).toBe(true);
+    for (const hint of Object.keys(HINT_KEYS) as (keyof typeof HINT_KEYS)[]) expect(takeHint(storage, hint)).toBe(false);
+  });
+
+  it("a skip during a 'How it works' replay counts too, even after the automatic tour was completed", () => {
+    const storage = memory();
+    recordTourEnd(storage, { auto: true, completed: true });
+    expect(storage.data.get(TOUR_KEY)).toBe("completed");
+    expect(overlaysOff(storage)).toBe(false);
+    recordTourEnd(storage, { auto: false, completed: false });
+    expect(overlaysOff(storage)).toBe(true);
+    expect(takeHint(storage, "accept")).toBe(false);
+    // Finishing a later replay doesn't turn the overlays back on.
+    recordTourEnd(storage, { auto: false, completed: true });
+    expect(overlaysOff(storage)).toBe(true);
+  });
+
+  it("finishing the tour keeps the one-time hints; skipping never stops 'How it works' (it doesn't read storage)", () => {
+    const storage = memory();
+    recordTourEnd(storage, { auto: true, completed: true });
+    expect(takeHint(storage, "accept")).toBe(true);
+    expect(takeHint(storage, "accept")).toBe(false);
   });
 });
 

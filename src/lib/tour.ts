@@ -69,11 +69,28 @@ export function recordTourOutcome(storage: TourStorage | null, outcome: TourOutc
   write(storage, TOUR_KEY, outcome);
 }
 
+/**
+ * The tour ended. A skip (×, "Skip tour", Esc, a click outside) at any step,
+ * automatic or from "How it works", turns off every automatic overlay for good:
+ * the auto tour and the one-time hints, on every tab, across reloads. Finishing
+ * the automatic tour records "completed"; finishing a replay changes nothing.
+ */
+export function recordTourEnd(storage: TourStorage | null, { auto, completed }: { auto: boolean; completed: boolean }): void {
+  if (!completed) recordTourOutcome(storage, "skipped");
+  else if (auto) recordTourOutcome(storage, "completed");
+}
+
+/** True once the visitor skipped the tour: no automatic overlay shows again. */
+export function overlaysOff(storage: TourStorage | null): boolean {
+  return read(storage, TOUR_KEY) === "skipped";
+}
+
 /** `?notour` in the address: the tour never starts by itself (handy for screenshots). */
 export const NOTOUR_PARAM = "notour";
 
 /** True the first time only; the hint is then remembered as seen. */
 export function takeHint(storage: TourStorage | null, hint: Hint): boolean {
+  if (overlaysOff(storage)) return false;
   if (read(storage, HINT_KEYS[hint]) !== null) return false;
   write(storage, HINT_KEYS[hint], "seen");
   return true;

@@ -497,7 +497,7 @@ describe("brief screen", () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(text.indexOf("Copy client message")).toBeGreaterThan(text.indexOf("Questions for the client"));
     expect(text.indexOf("Copy client message")).toBeLessThan(text.indexOf("Your notes"));
-    expect(text).toMatch(/\d more open questions? (?:is|are) unticked on the Review tab\./);
+    expect(text).toMatch(/\+\d more open questions?, not included in this brief\./);
     // Scope always shows its three parts.
     for (const s of ["Out of scope", "Later / future phase", "Waiting on the client"]) expect(text).toContain(s);
     // The side panels are gone.
