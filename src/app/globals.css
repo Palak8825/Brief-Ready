@@ -31,10 +31,11 @@
   --color-unclear-line: #e8cf9c;
   --color-missing: #6b7471;
   --color-missing-fg: #3e4846;
-  --color-out-bg: #f1d8d0;
-  --color-out-fg: #7f3324;
-  --color-out-card: #fbf1ee;
-  --color-out-line: #e5c3b8;
+  /* Out of scope: clearly red (hue 0°), apart from Unclear's amber (40°). WCAG AA: out-fg on out-bg 6.8:1, on out-card 8.5:1. */
+  --color-out-bg: #fad4d4;
+  --color-out-fg: #8b1a1a;
+  --color-out-card: #fdf2f2;
+  --color-out-line: #f0b4b4;
   --color-dormant: #b9bebb;
   --color-added-bg: #e3eeea;
   --color-edit-line: #9cc3b5;
@@ -99,6 +100,57 @@ body {
   [data-hover-actions]:hover [data-row-actions],
   [data-hover-actions]:focus-within [data-row-actions] {
     opacity: 1;
+  }
+}
+
+/*
+ * Landing "How it works": the steps appear one by one when the timeline first
+ * scrolls into view (LandingStory.tsx sets data-reveal). Without it (no JS,
+ * reduced motion) every step is simply shown, and Replay is hidden.
+ */
+@keyframes story-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+[data-story]:not([data-reveal]) [data-story-replay] {
+  display: none;
+}
+[data-story][data-reveal="armed"] [data-story-steps] > li {
+  opacity: 0;
+  transform: translateY(8px);
+}
+[data-story][data-reveal="play"] [data-story-steps] > li {
+  animation: story-in 450ms ease-out both;
+}
+[data-story][data-reveal="play"] [data-story-steps] > li:nth-child(2) {
+  animation-delay: 450ms;
+}
+[data-story][data-reveal="play"] [data-story-steps] > li:nth-child(3) {
+  animation-delay: 900ms;
+}
+[data-story][data-reveal="play"] [data-story-steps] > li:nth-child(4) {
+  animation-delay: 1350ms;
+}
+[data-story][data-reveal="play"] [data-story-steps] > li:nth-child(5) {
+  animation-delay: 1800ms;
+}
+[data-story][data-reveal="play"] [data-story-steps] > li:nth-child(6) {
+  animation-delay: 2250ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-story] [data-story-steps] > li {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+  }
+  [data-story] [data-story-replay] {
+    display: none;
   }
 }
 

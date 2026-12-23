@@ -130,7 +130,7 @@ function LineRow({ l, dispatch, checkable = false, strike = false }: { l: Docume
             value={line.text}
             label={`Edit: ${line.text}`}
             onSave={(text) => dispatch({ type: "editLine", id: line.id, text })}
-            className={`text-[17px] ${line.checked ? "text-muted line-through" : strike ? "text-out-fg line-through decoration-rust" : "text-ink"}`}
+            className={`text-[17px] ${line.checked ? "text-muted line-through" : strike ? "text-out-fg line-through decoration-out-fg" : "text-ink"}`}
           />
           {l.tag && <Tag label={l.tag} />}
         </span>
