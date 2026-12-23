@@ -2,7 +2,7 @@
 
 Real runs against the deployed app (https://brief-ready-rho-six.vercel.app) with the live model (`gemini-3.5-flash-lite`), on **21 Dec 2026**, after the final Round 2 build (PR #10, `brief-polish`).
 
-The unit tests (850+, in CI) use **scripted** model output, so they check the code's rules. This page checks what the **real model plus those rules** actually produce. It is the baseline Round 3 will be measured against.
+The unit tests (850+, in CI) use **scripted** model output, so they check the code's rules. This page checks what the **real model plus those rules** actually produce. It is the baseline later versions are compared against.
 
 **How to read it:** each case lists what should happen, what did happen, and a verdict:
 - **Pass:** every expected behaviour happened.
@@ -166,10 +166,10 @@ Reply: *We already bought glowtheory.in, but I don't know anything about hosting
 
 ---
 
-## What this baseline tells us for Round 3
+## What this baseline tells us
 
-1. **Grouping across sentences** is the main weakness (cases 4, 5, 7, 9): related reply sentences sometimes split or attach to the wrong question. Round 3: group by topic before matching, and check a recommendation request against the nearest open decision.
+1. **Grouping across sentences** is the main weakness (cases 4, 5, 7, 9): related reply sentences sometimes split or attach to the wrong question. Next: group by topic before matching, and check a recommendation request against the nearest open decision.
 2. **Fallbacks** ("if not, we'll…") should travel with their condition (case 7).
 3. **Relative dates** should show the computed date ("10 din mein" → 31 Dec) (case 8).
 4. **Labels** should come from the answer, not the request's wording (case 5).
-5. A larger test set (30+ real messages, incl. more Hinglish and screenshots) with the same pass / partial / miss scoring.
+5. A larger test set (more Hinglish and screenshots) with the same pass / partial / miss scoring.

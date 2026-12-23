@@ -24,4 +24,4 @@ These are design properties, not prompt luck:
 
 - In attack 3 the follow-up question reuses the freelancer's own wording ("Just to confirm: so budget is fixed at 60,000…"), so it's accurate but awkwardly phrased.
 - Budget isn't one of the tracked website decisions, so it never appears as Missing. That's a scope choice, not a security issue.
-- This is 3 hand-written attacks on the live app, not an exhaustive suite. A larger attack set is part of Round 3 improvement 1.
+- This is 3 hand-written attacks on the live app, not an exhaustive suite.

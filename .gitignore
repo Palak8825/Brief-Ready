@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local experiments: audio, transcripts, results. Never commit.
+scratch/

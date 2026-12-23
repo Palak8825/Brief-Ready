@@ -202,7 +202,7 @@ It holds by design, not by luck: quotes are checked in code, statuses are set by
 
 ## Limitations (honest list)
 
-- **Websites only.** The checklist covers website projects; apps and design jobs are planned next.
+- **Websites only.** The checklist covers website projects; mobile apps and logos are planned next.
 - **Short answers aren't resolved yet.** "Both" after "Pickup or delivery?" stays Unclear with a confirm question; it isn't turned into "pickup and delivery".
 - **Hinglish is basic.** Common cue words in Latin script only.
 - **Fixed word lists.** Deferrals, promises and hedges are recognised from word lists; unusual phrasing may be read as simply "tentative".
@@ -215,9 +215,13 @@ Measured examples of each: [docs/live-results.md](docs/live-results.md). Full te
 
 ## What's next (Round 3)
 
-1. **Understand real conversations, measured.** The AI reads meaning (short answers like "both" or "dono", fallbacks, corrections, mixed Hinglish) instead of fixed word lists, while code still checks every quote and status. Measured on 25–40 labelled real requests against a plain AI summary, with a larger attack suite. *Stretch:* several screenshots at once, voice notes.
-2. **Beyond websites.** Decision checklists and questions for mobile apps and design jobs (logos, posters, social media kits), chosen from the request, with the same evidence rules. The app says clearly which checklist it used.
-3. **Client confirmation link.** The client opens a link, sees each item next to their own words, marks it ✓ correct or ✎ change, and sends one reply back. Pasted into BriefReady, it is applied item by item with the existing accept/reject flow. No accounts and no database: the brief travels inside the link, so whoever has the link can read it. *Stretch:* later client messages are checked against the signed-off brief, and new requests are flagged as scope changes.
+1. **Mixed client conversations, with evidence.** Combine Hinglish or English voice notes and up to 3 chat screenshots into one ordered conversation. Later corrections replace earlier requests, and every item links to its source line. You can check and fix the text before analysis.
+   *Demo:* a voice note asks for online payments; a later screenshot says "let's start with COD, online payments later". The brief shows COD Confirmed and online payments Later, each linked to its source.
+   *Notes:* voice notes are sent to a speech-to-text service to be transcribed (we tested Sarvam AI and Gemini on public Hinglish audio and a WhatsApp voice note); audio is not stored. The transcript is shown for review first, so a transcription error never becomes a client requirement.
+2. **Project-aware checklists.** BriefReady detects whether the request is for a website, mobile app or logo and uses the matching checklist, which you can change. For bakery, salon and clinic websites, it also suggests commonly missed decisions, always marked as suggestions, never as the client's words.
+   *Demo:* a bakery website request and a café logo request produce clearly different questions.
+3. **Client confirmation link.** The client opens a link, sees each item beside their own words, marks it correct or to be changed, and sends one reply back. You accept or reject each change. No account needed.
+   *Demo:* the client changes one item, and only that item changes after you accept it.
 
 Already shipped in Round 2: client conversation management (several replies, before/after view, accept/reject, undo, and a read-only decision history).
 
