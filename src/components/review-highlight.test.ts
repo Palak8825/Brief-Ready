@@ -117,7 +117,7 @@ describe("guided tour anchors on the Review tab", () => {
     expect(guided.length).toBeGreaterThan(0);
     for (const s of guided) expect(has(s.anchor), tourSelector(s.anchor)).toBe(true);
     // The "Exact words" step points at the first Confirmed row, which names that sentence.
-    expect(html).toMatch(new RegExp(`data-tour="confirmed-card"[\\s\\S]*?>${confirmed.sentenceId}</button>`));
+    expect(html).toMatch(new RegExp(`data-tour="confirmed-row"[\\s\\S]*?>${confirmed.sentenceId}</button>`));
   });
 });
 
