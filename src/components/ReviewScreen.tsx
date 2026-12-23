@@ -503,14 +503,15 @@ function QuestionRow({ q, result, dispatch }: { q: DocQuestion; result: AnalyzeR
       <div className="flex min-w-0 flex-1 flex-col">
         <p className={`flex flex-wrap items-center gap-x-1 font-mono text-xs font-medium tracking-wide ${colour}`}>
           {tags.join(" · ")}
-          {source && targets.length > 0 && (
+          {/* Only a question about the client's words gets a source button: one with no sentence (a Missing decision) has nothing to show. */}
+          {source && targets.length > 0 && sentenceIds.length > 0 && (
             <>
-              {sentenceIds.length > 0 && <span aria-hidden>·</span>}
+              <span aria-hidden>·</span>
               <SourceButton
                 sourceKey={`question:${q.id}`}
                 spans={q.spans}
                 targets={targets}
-                label={sentenceIds.length ? sentenceIds.join(", ") : "Show"}
+                label={sentenceIds.join(", ")}
                 describe={`question “${q.text}”`}
                 compact
               />

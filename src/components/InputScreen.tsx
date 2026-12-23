@@ -37,6 +37,9 @@ const PRINCIPLES: [string, string][] = [
   ["You stay in control", "Edit anything. Your additions are tagged, never shown as the client’s."],
 ];
 
+/** The hero's one-line privacy note; the full text is the Privacy section. */
+export const HERO_PRIVACY = "Sent to Google Gemini (free tier) for analysis. Don’t paste confidential details.";
+
 const DOCS = "https://github.com/Palak8825/Brief-Ready/blob/main/docs";
 
 /**
@@ -271,10 +274,14 @@ export function InputScreen({
               </p>
             )}
             {analyzing && <LoadingStage />}
-            <p id="request-privacy" className="border-t border-line-soft pt-4 text-sm leading-relaxed text-muted">
-              Your text is sent to Google Gemini (free tier) for processing and may be used by Google to improve its
-              products. Don’t paste confidential details.
-              {onImportScreenshot && <span id="screenshot-privacy"> {SCREENSHOT_PRIVACY}</span>}
+            {/* One line here; the full facts are in the Privacy section (#privacy). */}
+            <p id="request-privacy" data-privacy-note className="border-t border-line-soft pt-4 text-sm leading-relaxed text-muted">
+              {HERO_PRIVACY}{" "}
+              <a href="#privacy" className="font-medium whitespace-nowrap text-teal underline-offset-2 hover:underline">
+                Privacy <span aria-hidden>→</span>
+              </a>
+              {/* The file input's description: read out with it, not shown. */}
+              {onImportScreenshot && <span id="screenshot-privacy" className="sr-only"> {SCREENSHOT_PRIVACY}</span>}
             </p>
           </div>
 
@@ -339,6 +346,16 @@ export function InputScreen({
       <div className="mt-14 border-t border-line pt-10">
         <Faq />
       </div>
+
+      {/* Closing call to action: the hero's "Try an example", same action. */}
+      <section data-closing-cta aria-labelledby="closing-heading" className="mt-14 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 rounded-xl border border-line bg-white px-5 py-6 sm:px-7">
+        <h2 id="closing-heading" className="font-display text-[22px] leading-tight font-extrabold tracking-[-0.02em] text-ink">
+          See it on a real client message.
+        </h2>
+        <button type="button" className={btnPrimary} onClick={onExample} disabled={loading}>
+          Try an example <span aria-hidden>→</span>
+        </button>
+      </section>
     </div>
   );
 }
