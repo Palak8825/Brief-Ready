@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useEffect, useRef, type ReactNode } from "react";
 import { monoLabel, Pill } from "@/components/ui";
 import { exampleStory, type ExampleStory } from "@/lib/example-story";
 
@@ -53,14 +55,42 @@ function Entry({ icon, actor, line, children }: { icon: keyof typeof ICONS; acto
 
 /** "How it works in 30 seconds": the example run as a chat-log timeline. Every number comes from STORY. */
 export function StoryTimeline({ story = STORY }: { story?: ExampleStory | null }) {
+  const section = useRef<HTMLElement | null>(null);
+
+  // The steps reveal one by one the first time the timeline scrolls into view (globals.css, [data-reveal]).
+  // Rendered visible; only here, with motion allowed, are they hidden first. No JS or reduced motion: all shown, no Replay.
+  useEffect(() => {
+    const el = section.current;
+    if (!el || typeof IntersectionObserver === "undefined" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    el.dataset.reveal = "armed";
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        el.dataset.reveal = "play";
+        io.disconnect();
+      },
+      { threshold: 0.2 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  function replay() {
+    const el = section.current;
+    if (!el) return;
+    el.dataset.reveal = "armed";
+    void el.offsetWidth; // restart the animation
+    el.dataset.reveal = "play";
+  }
+
   if (!story) return null;
   const { counts, questions, proposals, change, brief } = story;
   return (
-    <section id="how-it-works" aria-labelledby="how-heading" data-story className="scroll-mt-6">
+    <section ref={section} id="how-it-works" aria-labelledby="how-heading" data-story className="scroll-mt-6">
       <h2 id="how-heading" className="font-display text-[26px] font-extrabold tracking-[-0.02em] text-ink">
         How it works in 30 seconds
       </h2>
-      <ol className="mt-6 flex max-w-[680px] flex-col">
+      <ol data-story-steps className="mt-6 flex max-w-[680px] flex-col">
         <Entry icon="client" actor="Client" line="sends the request.">
           <Quote>{story.request}</Quote>
         </Entry>
@@ -103,7 +133,12 @@ export function StoryTimeline({ story = STORY }: { story?: ExampleStory | null }
           line={`${brief.settled} of ${brief.decisions} decisions settled, ${plural(brief.deliverables, "deliverable")}, every line traced to the client’s words.`}
         />
       </ol>
-      <p className="mt-5 text-[13px] text-muted">Example run on the built-in bakery request.</p>
+      <p className="mt-5 flex flex-wrap items-center gap-x-3 text-[13px] text-muted">
+        Example run on the built-in bakery request.
+        <button type="button" data-story-replay onClick={replay} className="inline-flex min-h-11 items-center font-medium text-teal underline-offset-2 hover:underline pointer-fine:min-h-6">
+          Replay
+        </button>
+      </p>
     </section>
   );
 }

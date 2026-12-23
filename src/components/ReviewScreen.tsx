@@ -172,7 +172,7 @@ function ItemRow({
         show();
       }}
     >
-      <span className={`text-[15px] font-semibold ${struck ? "text-out-fg line-through decoration-rust" : "text-ink"}`}>{label}</span>
+      <span className={`text-[15px] font-semibold ${struck ? "text-out-fg line-through decoration-out-fg" : "text-ink"}`}>{label}</span>
       <span className="scale-90 origin-left">
         <Pill tone={tone}>{status}</Pill>
       </span>
