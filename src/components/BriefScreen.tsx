@@ -74,9 +74,9 @@ export function briefDocumentOf(p: Pick<BriefScreenProps, "result" | "doc" | "ed
   return buildBriefDocument({ title: p.title, date: p.date, analysis: p.result, doc: p.doc, edits: p.edits, replies: p.replies });
 }
 
-function Section({ id, tour, children, aside }: { id: DocumentSection; tour?: string; children: ReactNode; aside?: ReactNode }) {
+function Section({ id, tour, children, aside, noPrint }: { id: DocumentSection; tour?: string; children: ReactNode; aside?: ReactNode; noPrint?: boolean }) {
   return (
-    <section data-doc-section={id} data-tour={tour} aria-labelledby={`doc-${id}`} className="flex min-w-0 flex-col gap-3">
+    <section data-doc-section={id} data-tour={tour} aria-labelledby={`doc-${id}`} className={`flex min-w-0 flex-col gap-3${noPrint ? " print:hidden" : ""}`}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
         <h2 id={`doc-${id}`} className="font-display text-xl font-bold text-ink">
           {SECTION_TITLE[id]}
@@ -501,7 +501,8 @@ export function BriefScreen(props: BriefScreenProps) {
           </span>
         </Section>
 
-        <Section id="notes">
+        {/* Empty notes stay editable on screen but are left out of the PDF, as of Copy and .md. */}
+        <Section id="notes" noPrint={!d.notes.trim()}>
           <label htmlFor="your-notes" className="text-sm text-muted print:hidden">
             For you: saved with this brief, included in Copy and downloads, never shown as the client’s.
           </label>
@@ -514,13 +515,7 @@ export function BriefScreen(props: BriefScreenProps) {
             onChange={(e) => dispatch({ type: "editNotes", text: e.target.value })}
           />
           <p className="hidden whitespace-pre-wrap text-body print:block">
-            {d.notes.trim() ? (
-              <>
-                {d.notes.trim()} <Tag label="Added by you" />
-              </>
-            ) : (
-              "None"
-            )}
+            {d.notes.trim()} <Tag label="Added by you" />
           </p>
         </Section>
 

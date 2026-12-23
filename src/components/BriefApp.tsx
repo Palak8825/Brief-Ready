@@ -12,7 +12,7 @@ import { ReplyScreen } from "@/components/ReplyScreen";
 import { ReviewScreen } from "@/components/ReviewScreen";
 import { StepBar } from "@/components/StepBar";
 import { activeStep, goToStep, type Step } from "@/lib/steps";
-import { createAutoTourGate, HINT_TEXT, NOTOUR_PARAM, recordTourOutcome, takeHint, tourSelector, type Hint } from "@/lib/tour";
+import { createAutoTourGate, HINT_TEXT, NOTOUR_PARAM, recordTourEnd, takeHint, tourSelector, type Hint } from "@/lib/tour";
 import {
   advanceTour,
   guidedSteps,
@@ -167,8 +167,8 @@ export default function BriefApp() {
         return;
       case "ended":
         hideTourStep();
-        // The automatic tour remembers how it ended; a replay changes nothing.
-        if (auto) recordTourOutcome(browserStorage(), effect.completed ? "completed" : "skipped");
+        // A skip at any step (auto or replay) turns off every automatic overlay; see recordTourEnd.
+        recordTourEnd(browserStorage(), { auto, completed: effect.completed });
         return;
     }
   }

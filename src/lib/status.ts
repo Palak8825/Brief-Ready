@@ -79,6 +79,12 @@ export interface BriefItem {
   coveredVague?: string[];
   /** Items that corrected earlier ones: their ids. */
   supersedes?: string[];
+  /**
+   * Reply items: "Use the reply" replaced an item that was out of scope, so the
+   * client now wants it built (a deliverable). Set from the superseded item's
+   * status, never from text; recomputed from the replies, so Undo clears it.
+   */
+  intoScope?: boolean;
   /** Accepted from a client reply: sentenceId is then a reply sentence (R…) and offsets are reply offsets. */
   fromReply?: boolean;
   /** "Accept anyway": you settled an Ambiguous or Partial answer yourself. Its quote stays the evidence. */

@@ -386,7 +386,11 @@ export function buildBriefDocument(input: DocumentInput): BriefDocument {
   const generated = generateSummary(analysis, decisions);
   const mine = edits.summary?.trim();
   const deliverables = visible("deliverables")
-    .filter((l) => DELIVERABLE_DECISIONS.has(byId.get(l.id.replace(/^item:/, ""))?.decision ?? ""))
+    .filter((l) => {
+      const item = byId.get(l.id.replace(/^item:/, ""));
+      // Features and pages; or what "Use the reply" brought into scope (online payments), from the structured flag.
+      return !!item && (DELIVERABLE_DECISIONS.has(item.decision) || !!item.intoScope);
+    })
     .concat(visible("added"))
     .map((l) => documentLine(l, byId, true));
   const scopeLines = (section: DocLine["section"]) => visible(section).map((l) => documentLine(l, byId, false));
@@ -454,10 +458,10 @@ function lineMarkdown(l: DocumentLine, box: boolean): string {
 /** The question's label: your wording, or your question. */
 export const questionTag = (q: Pick<DocQuestion, "edited" | "userAdded">): Provenance | null => (q.userAdded ? "Added by you" : q.edited ? "Set by you" : null);
 
-/** Why the header's open count is higher than the questions listed; null when they match. Screen, print, Copy and .md all use it. */
+/** Why the header's open count is higher than the questions listed ("+2 more open questions, not included in this brief."); null when they match. Screen, print, Copy and .md all use it. */
 export function untickedLine(unticked: number): string | null {
   if (unticked <= 0) return null;
-  return `${unticked === 1 ? "1 more open question is" : `${unticked} more open questions are`} unticked on the Review tab.`;
+  return `+${unticked} more open question${unticked === 1 ? "" : "s"}, not included in this brief.`;
 }
 
 /** Copy brief and Download .md: the document as Markdown, section by section. */
@@ -498,8 +502,11 @@ export function documentToMarkdown(d: BriefDocument): string {
   const unticked = untickedLine(d.unticked);
   if (unticked) out.push("", unticked);
 
-  section("notes");
-  out.push(d.notes.trim() ? `${d.notes.trim()} [Added by you]` : "- None");
+  // Empty notes are left out of every export (Copy, .md, PDF).
+  if (d.notes.trim()) {
+    section("notes");
+    out.push(`${d.notes.trim()} [Added by you]`);
+  }
 
   section("original");
   out.push(...d.original.request.map((s) => `${s.id} ${s.text}`));

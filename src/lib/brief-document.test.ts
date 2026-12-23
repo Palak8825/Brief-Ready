@@ -71,7 +71,7 @@ const sectionOf = (md: string, title: string) => {
 describe("one builder: the same sections, in the same order, on screen and in Copy / .md / PDF", () => {
   it("the screen renders the header and sections 1–7 in DOCUMENT_SECTIONS order; the Markdown has the same headings in the same order", async () => {
     const { analysis, replies } = await example();
-    const s = state(analysis, acceptSample(analysis, replies));
+    const s = state(analysis, acceptSample(analysis, replies), [{ type: "editNotes", text: "Call Anna." }]);
     const titles = DOCUMENT_SECTIONS.map(([, t]) => t);
     expect(titles).toEqual(["Summary", "Key decisions", "Deliverables", "Scope and pending items", "Questions for the client", "Your notes", "Original request"]);
     const onScreen = [...s.html.matchAll(/data-doc-section="(\w+)"/g)].map((m) => m[1]);
@@ -84,7 +84,7 @@ describe("one builder: the same sections, in the same order, on screen and in Co
 
   it("Download PDF prints the same document: every section is inside the printed article and none is hidden from print", async () => {
     const { analysis, replies } = await example();
-    const s = state(analysis, replies);
+    const s = state(analysis, replies, [{ type: "editNotes", text: "Call Anna." }]);
     const article = s.html.slice(s.html.indexOf("<article data-print-brief"), s.html.lastIndexOf("</article>"));
     for (const [key] of DOCUMENT_SECTIONS) {
       const tag = article.match(new RegExp(`<section data-doc-section="${key}"[^>]*>`))?.[0];
@@ -278,14 +278,15 @@ describe("editing vs evidence: the labels, identical on screen and in every expo
     expect(s.screen).toMatch(/Cake orders for pickup Edit Set by you client said: “Customers should be able to order cakes online for pickup” \(S2\)/);
   });
 
-  it("deliverables are features and pages only; decisions stay in Key decisions", async () => {
+  it("deliverables are features, pages and what 'Use the reply' brought into scope; decisions stay in Key decisions", async () => {
     const { analysis, replies } = await example();
     const s = state(analysis, acceptSample(analysis, replies));
     expect(s.document.deliverables.map((l) => [l.line.text, l.tag])).toEqual([
       ["Order cakes online for pickup", "Settled"],
       ["Pages", "Settled"],
+      ["Online payments", "Settled"],
     ]);
-    expect(sectionOf(s.markdown, "Deliverables")).not.toMatch(/Launch|Payment|WhatsApp/);
+    expect(sectionOf(s.markdown, "Deliverables")).not.toMatch(/Launch|Cash|WhatsApp/);
   });
 });
 
@@ -325,7 +326,7 @@ describe("the open count is explained in every export", () => {
     expect(s.document.unticked).toBe(all.document.unticked + 1);
     expect(s.document.questions.length + s.document.unticked).toBe(s.document.openQuestions);
     const line = untickedLine(s.document.unticked)!;
-    expect(line).toBe(`${s.document.unticked} more open questions are unticked on the Review tab.`);
+    expect(line).toBe(`+${s.document.unticked} more open questions, not included in this brief.`);
     // Printed (Download PDF): inside the article, not print:hidden.
     const article = s.html.slice(s.html.indexOf("<article data-print-brief"), s.html.lastIndexOf("</article>"));
     expect(article).toContain(`<p class="text-sm text-muted">${line}</p>`);
@@ -334,13 +335,13 @@ describe("the open count is explained in every export", () => {
   });
 
   it("untickedLine: singular, plural, and nothing when every open question is listed", async () => {
-    expect(untickedLine(1)).toBe("1 more open question is unticked on the Review tab.");
-    expect(untickedLine(2)).toBe("2 more open questions are unticked on the Review tab.");
+    expect(untickedLine(1)).toBe("+1 more open question, not included in this brief.");
+    expect(untickedLine(2)).toBe("+2 more open questions, not included in this brief.");
     expect(untickedLine(0)).toBeNull();
     const { analysis } = await example();
     const { document } = state(analysis);
-    expect(documentToMarkdown({ ...document, unticked: 0 })).not.toContain("unticked on the Review tab");
-    expect(documentToMarkdown({ ...document, unticked: 1 })).toContain("\n\n1 more open question is unticked on the Review tab.");
+    expect(documentToMarkdown({ ...document, unticked: 0 })).not.toContain("not included in this brief");
+    expect(documentToMarkdown({ ...document, unticked: 1 })).toContain("\n\n+1 more open question, not included in this brief.");
   });
 });
 
@@ -363,6 +364,51 @@ describe("Your notes", () => {
     expect(sectionOf(s.markdown, "Your notes")).toBe("## Your notes\nQuote sent 20 Dec. [Added by you]");
     expect(s.html).toContain(">Quote sent 20 Dec.</textarea>");
     expect(state(analysis, EMPTY_REPLIES, [{ type: "editNotes", text: "x" }, { type: "editNotes", text: "" }]).edits.notes).toBeUndefined();
+  });
+});
+
+describe("empty notes are left out of every export", () => {
+  it("no notes: no 'Your notes' in Copy / .md, and the section is print:hidden (PDF); the textarea stays on screen", async () => {
+    const { analysis } = await example();
+    const s = state(analysis, EMPTY_REPLIES, [{ type: "editNotes", text: "   " }]);
+    expect(s.markdown).not.toContain("## Your notes");
+    expect(s.markdown).toMatch(/## Questions for the client\n[\s\S]*\n\n## Original request\n/);
+    expect(s.html).toMatch(/<section data-doc-section="notes"[^>]*class="[^"]*print:hidden"/);
+    expect(s.html).toContain('id="your-notes"');
+    // With notes: back in every export.
+    const withNotes = state(analysis, EMPTY_REPLIES, [{ type: "editNotes", text: "Call Anna." }]);
+    expect(sectionOf(withNotes.markdown, "Your notes")).toBe("## Your notes\nCall Anna. [Added by you]");
+    expect(withNotes.html).not.toMatch(/<section data-doc-section="notes"[^>]*print:hidden/);
+  });
+});
+
+describe("'Use the reply' on an out-of-scope item: the deliverables follow the decision", () => {
+  it("online payments becomes a deliverable from the structured decision; Undo takes it back out", async () => {
+    const { analysis, replies } = await example();
+    const before = state(analysis, applyReplyAction(replies, analysis, { type: "acceptClear" }));
+    const deliverables = (st: ReturnType<typeof state>) => st.document.deliverables.map((l) => l.line.text);
+    expect(deliverables(before)).not.toContain("Online payments");
+    expect(before.document.scope.outOfScope.map((l) => l.line.text)).toContain("Online payments");
+
+    const used = acceptSample(analysis, replies);
+    const after = state(analysis, used);
+    const item = after.effective.items.find((i) => i.fromReply && i.supersedes?.length && i.decision === "payment")!;
+    expect(item).toMatchObject({ status: "Confirmed", intoScope: true, label: "Online payments" });
+    expect(deliverables(after)).toContain("Online payments");
+    expect(after.document.scope.outOfScope.map((l) => l.line.text)).not.toContain("Online payments");
+    expect(sectionOf(after.markdown, "Deliverables")).toContain("- [ ] Online payments");
+    // A Confirmed payment detail that replaced nothing out of scope is still a decision, not a deliverable.
+    expect(deliverables(after)).not.toContain("Cash payment at the counter");
+    // The summary text plays no part: rewriting it changes nothing in the deliverables.
+    const edited = state(analysis, used, [{ type: "editSummary", text: "No payments online." }]);
+    expect(deliverables(edited)).toEqual(deliverables(after));
+
+    // Undo reverses both: the decision and the checklist.
+    const conflict = used.proposals.find((p) => p.supersedes?.length)!;
+    const undone = state(analysis, applyReplyAction(used, analysis, { type: "undo", id: conflict.id }));
+    expect(undone.effective.items.some((i) => i.intoScope)).toBe(false);
+    expect(deliverables(undone)).toEqual(deliverables(before));
+    expect(undone.document.scope.outOfScope.map((l) => l.line.text)).toContain("Online payments");
   });
 });
 

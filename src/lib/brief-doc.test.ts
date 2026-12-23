@@ -197,7 +197,7 @@ describe("question cap", () => {
   it("the brief lists only the questions ticked for the client message; the header counts every open one", () => {
     const md = briefMarkdown(analysis, run().doc);
     expect(md).toContain("· 6 questions open");
-    const questions = md.slice(md.indexOf("## Questions for the client"), md.indexOf("## Your notes"));
+    const questions = md.slice(md.indexOf("## Questions for the client"), md.indexOf("## Original request"));
     expect(questions.match(/^\d+\. /gm)).toHaveLength(5);
     expect(questions).not.toContain("domain and hosting");
   });
