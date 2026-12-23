@@ -126,7 +126,7 @@ describe("review screen", () => {
     const result = analysis();
     const text = renderReview();
     expect(text).toContain(
-      "02 / What the client said, sorted Confirmed · said clearly i Unclear · vague or hedged Missing · needed, never mentioned Out of scope · ruled out",
+      "01 / Client's message Confirmed · said clearly i Unclear · vague or hedged Missing · needed, never mentioned Out of scope · ruled out",
     );
     expect(text).toContain("Addressed decisions the client mentioned");
     expect(text).toContain("Settled decisions clear enough to build");
@@ -229,8 +229,8 @@ describe("example flow", () => {
     expect(text.indexOf("Analyze request")).toBeLessThan(text.indexOf("Preview · the bakery example"));
     expect(text.indexOf("Statuses come from code, not the AI. Nothing changes until you accept.")).toBeGreaterThan(text.indexOf("6 questions drafted"));
     expect(text.indexOf("01 Paste")).toBeGreaterThan(text.indexOf("Statuses come from code"));
-    // Each row's pill fades in after its quote (CSS only, delays inline).
-    expect(p.match(/class="preview-in/g)).toHaveLength(PREVIEW_ROWS.length * 3 + 1);
+    // Each row's pill fades in after its quote (CSS only, delays inline); the highlighted message fades in too.
+    expect(p.match(/class="preview-in/g)).toHaveLength(PREVIEW_ROWS.length * 3 + 2);
   });
 
   it("the preview's quotes are the example's exact words, in the sentence they cite", () => {
@@ -425,7 +425,7 @@ describe("step bar", () => {
       expect(text).toContain(label);
     }
     // Labels beside the dots are hidden below sm; the active label leads the hint there instead.
-    expect(html.match(/class="hidden text-\[15px\] sm:inline/g)).toHaveLength(4);
+    expect(html.match(/class="hidden text-sm sm:inline/g)).toHaveLength(4);
     expect(html).toContain('<span class="font-semibold text-ink sm:hidden">Send questions: </span>');
     expect(textOf(html)).toContain("✓"); // step 1 done
   });
@@ -578,12 +578,13 @@ describe("2E polish", () => {
     const result = analysis();
     const html = renderToStaticMarkup(createElement(ReviewScreen, { result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {} }));
     const confirmed = result.items.filter((i) => i.status === "Confirmed").length;
-    const folds = [...html.matchAll(/<details([^>]*)><summary[^>]*>Why\?<\/summary><p[^>]*>([^<]*)<\/p><\/details>/g)];
-    expect(folds).toHaveLength(confirmed);
-    for (const [, attrs, line] of folds) {
-      expect(attrs).not.toContain("open");
-      expect(line).toMatch(/^Exact quote found/);
+    const folds = [...html.matchAll(/<button type="button" aria-expanded="(\w+)"[^>]*>Why\?<\/button><p (hidden="")[^>]*>([^<]*)<\/p>/g)];
+    // Every row's "Why?" starts closed; the Confirmed rows' hold the checks line (Out of scope rows hold their reasons).
+    for (const [, expanded, hidden] of folds) {
+      expect(expanded).toBe("false");
+      expect(hidden).toBe('hidden=""');
     }
+    expect(folds.filter(([, , , line]) => /^Exact quote found/.test(line))).toHaveLength(confirmed);
     // Never shown outside its toggle.
     expect(html.match(/Exact quote found/g)).toHaveLength(confirmed);
   });

@@ -13,10 +13,11 @@ export function StepBar({ active, onStep, pending = 0 }: { active: Step; onStep:
     <nav
       aria-label="What happens next"
       data-tour="steps"
-      className="z-10 -mx-[3%] border-b border-line bg-paper/95 px-[3%] py-3 backdrop-blur-sm md:sticky md:top-0 print:hidden"
+      className="z-10 -mx-[3%] border-b border-line bg-paper/95 px-[3%] py-1.5 backdrop-blur-sm md:sticky md:top-0 print:hidden"
     >
-      <p className={`${monoLabel} text-muted`}>What happens next</p>
-      <ol className="mt-1 flex flex-wrap items-center gap-x-1 gap-y-1">
+      <div className="flex flex-wrap items-center gap-x-3">
+      <p className={`${monoLabel} text-[11px] text-muted`}>What happens next</p>
+      <ol className="flex flex-wrap items-center gap-x-0.5 gap-y-0">
         {STEPS.map(({ step }) => {
           const { state, label } = stepDisplay(step, active, pending);
           return (
@@ -27,12 +28,12 @@ export function StepBar({ active, onStep, pending = 0 }: { active: Step; onStep:
                 data-state={state}
                 aria-current={state === "active" ? "step" : undefined}
                 aria-label={`Step ${step} of 4: ${label}${state === "done" ? ", done" : ""}`}
-                className="flex min-h-11 items-center gap-2 rounded-lg px-1.5 text-left hover:bg-field"
+                className="flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 text-left hover:bg-field pointer-fine:min-h-8"
                 onClick={() => onStep(step)}
               >
                 <span
                   aria-hidden
-                  className={`inline-flex size-7 shrink-0 items-center justify-center rounded-full font-mono text-sm font-semibold ${
+                  className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full font-mono text-[13px] font-semibold ${
                     state === "active"
                       ? "bg-teal text-paper"
                       : state === "done"
@@ -44,7 +45,7 @@ export function StepBar({ active, onStep, pending = 0 }: { active: Step; onStep:
                 </span>
                 <span
                   aria-hidden
-                  className={`hidden text-[15px] sm:inline ${state === "active" ? "font-semibold text-ink" : "text-body"}`}
+                  className={`hidden text-sm sm:inline ${state === "active" ? "font-semibold text-ink" : "text-body"}`}
                 >
                   {label}
                 </span>
@@ -58,7 +59,8 @@ export function StepBar({ active, onStep, pending = 0 }: { active: Step; onStep:
           );
         })}
       </ol>
-      <p className="mt-1 text-sm text-body" aria-live="polite">
+      </div>
+      <p className="text-[13px] text-body" aria-live="polite">
         <span className="font-semibold text-ink sm:hidden">{current.label}: </span>
         {current.hint}
       </p>

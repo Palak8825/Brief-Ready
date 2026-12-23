@@ -2,13 +2,13 @@
 
 import { useState, type ReactNode } from "react";
 import { CopyButton } from "@/components/CopyButton";
-import { SourceButton, SourcePanel, SourceProvider, useIsTarget } from "@/components/SourceHighlight";
+import { ClientMessage, itemRowId, TONE_CLASS } from "@/components/ClientMessage";
+import { SourceButton, SourceProvider, useIsTarget, useOptionalHighlight } from "@/components/SourceHighlight";
 import { SpeakerChoice } from "@/components/SpeakerChoice";
 import { AddForm, btnMuted, EditableText, EditTag, InfoTip, monoLabel, Pill, type Tone } from "@/components/ui";
 import { clientMessage, type BriefDoc, type DocQuestion, type EditAction } from "@/lib/brief-doc";
 import type { ChecklistRow } from "@/lib/checklist";
 import { decisionName, formatIsoDate, fulfilmentLabel, REVIEW_STATUS_NAMES, reasonLabel, reasonLabels } from "@/lib/copy";
-import { wavySpans } from "@/lib/highlight";
 import type { Sentence } from "@/lib/sentences";
 import type { BriefItem } from "@/lib/status";
 import type { AnalyzeResponse } from "@/lib/types";
@@ -30,12 +30,20 @@ export const STATUS_LEGEND: [Tone, string, string][] = [
   ["out", "Out of scope", "ruled out"],
 ];
 
+const LEGEND_STYLE: Partial<Record<Tone, string>> = {
+  confirmed: TONE_CLASS.confirmed,
+  unclear: TONE_CLASS.unclear,
+  missing: "border border-dashed border-missing",
+  out: TONE_CLASS.out,
+};
+
 function StatusLegend() {
   return (
-    <ul aria-label="What the statuses mean" data-tour="legend" className="flex flex-wrap gap-x-5 gap-y-2">
+    <ul aria-label="What the statuses mean" data-tour="legend" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-body">
       {STATUS_LEGEND.map(([tone, name, meaning]) => (
-        <li key={name} className="flex min-h-11 items-center gap-1.5 text-sm text-body">
-          <Pill tone={tone}>{name}</Pill>
+        <li key={name} className="flex items-center gap-1">
+          {/* The name in its highlight style: the key to the colours and underlines in the message. */}
+          <span className={`rounded-sm px-0.5 font-semibold text-ink ${LEGEND_STYLE[tone]}`}>{name}</span>
           <span aria-hidden>·</span>
           {meaning}
           {name === "Confirmed" && (
@@ -52,8 +60,8 @@ function StatusLegend() {
 /** One group in the sorted list of what the client said. */
 function Group({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3">
-      <h3 className="font-display text-base font-bold text-ink">
+    <section className="flex flex-col gap-1.5">
+      <h3 className="font-display text-[15px] font-bold text-ink">
         {title}
         {note && <span className="font-sans text-sm font-normal text-muted"> · {note}</span>}
       </h3>
@@ -116,35 +124,89 @@ function unclearTitle(item: BriefItem): string {
   return m && item.reasons.includes(`vague: "${m[2]}"`) ? m[1] : item.label;
 }
 
-function UnclearCard({ item }: { item: BriefItem }) {
-  const reasons = reasonLabels(item.reasons.filter((r) => !r.startsWith("stated as ")));
-  // A quote that is only the vague word is already shown by its reason.
-  const quoteIsTerm = item.reasons.includes(`vague: "${item.quote}"`);
+/**
+ * One compact row of the sorted list: label, status pill, "quote" and its
+ * source on one line; "Why?" opens the checks inline. A click on the row (not
+ * on a control) shows its words in the client's message; a click on those
+ * words scrolls back here (itemRowId).
+ */
+function ItemRow({
+  ids,
+  rowId,
+  tour,
+  label,
+  struck = false,
+  tone,
+  status,
+  item,
+  detail,
+  why,
+}: {
+  ids: string[];
+  rowId?: string;
+  tour?: string;
+  label: string;
+  struck?: boolean;
+  tone: Tone;
+  status: string;
+  /** The item whose quote and source are shown; none for a Missing decision. */
+  item?: BriefItem;
+  /** Shown before the quote ("Vague: “ASAP”"). */
+  detail?: string;
+  why?: ReactNode;
+}) {
+  const api = useOptionalHighlight();
+  const pointed = useIsTarget(...ids);
+  const [open, setOpen] = useState(false);
+  const show = () => item && api?.toggle({ key: `item:${item.id}`, spans: spansOf(item), targets: [item.id] });
   return (
-    <Card ids={[item.id]} className="flex-[1_1_220px] border border-unclear-line bg-unclear-card px-5 py-4">
-      <span className="text-[16px] font-semibold text-ink">{unclearTitle(item)}</span>
-      {item.fromReply && <ReplyTag item={item} />}
-      <p className="flex flex-wrap items-center gap-x-1 text-sm text-unclear-fg">
-        {reasons.join(" · ")}
-        {quoteIsTerm && (
-          <SourceButton
-            sourceKey={`item:${item.id}`}
-            spans={spansOf(item)}
-            targets={[item.id]}
-            label={item.offsets ? item.sentenceId : "No source"}
-            describe={item.label}
-          />
-        )}
-      </p>
-      {!quoteIsTerm && <Quote item={item} />}
-    </Card>
+    <li
+      id={rowId}
+      data-tour={tour}
+      data-source-trigger={item ? true : undefined}
+      className={`flex scroll-my-24 flex-wrap items-center gap-x-2 gap-y-0 rounded-lg px-2.5 py-1 ${item ? "cursor-pointer hover:bg-field/60" : ""} ${
+        pointed ? "bg-source-active outline-2 outline-offset-0 outline-teal" : ""
+      }`}
+      onClick={(e) => {
+        if (e.target instanceof Element && e.target.closest("button, a, input, summary")) return;
+        show();
+      }}
+    >
+      <span className={`text-[15px] font-semibold ${struck ? "text-out-fg line-through decoration-rust" : "text-ink"}`}>{label}</span>
+      <span className="scale-90 origin-left">
+        <Pill tone={tone}>{status}</Pill>
+      </span>
+      {item?.fromReply && <ReplyTag item={item} />}
+      {detail && <span className="text-[13px] text-unclear-fg">{detail}</span>}
+      {item && (
+        <span className="flex min-w-0 flex-[1_1_12rem] items-center gap-x-0.5">
+          {item.quote && !detail?.includes(`“${item.quote}”`) && <span className="min-w-0 truncate text-[14px] text-missing-fg">“{item.quote}”</span>}
+          <SourceButton compact sourceKey={`item:${item.id}`} spans={spansOf(item)} targets={[item.id]} label={item.offsets ? item.sentenceId : "No source"} describe={item.label} />
+        </span>
+      )}
+      {why && (
+        <button
+          type="button"
+          aria-expanded={open}
+          className="ml-auto inline-flex min-h-11 items-center px-1 text-[13px] font-medium text-teal pointer-fine:min-h-7"
+          onClick={() => setOpen(!open)}
+        >
+          Why?
+        </button>
+      )}
+      {why && (
+        <p hidden={!open} className="basis-full pb-1 text-[13px] text-muted">
+          {why}
+        </p>
+      )}
+    </li>
   );
 }
 
 /** Marks evidence that came from a client reply, not the original request. */
 function ReplyTag({ item }: { item: BriefItem }) {
   return (
-    <span className="self-start rounded border border-edit-line px-1.5 py-px font-mono text-xs font-medium tracking-wide text-teal">
+    <span className="rounded border border-edit-line px-1.5 py-px font-mono text-[11px] font-medium tracking-wide text-teal">
       FROM CLIENT REPLY · {item.sentenceId}
       {item.settledByYou && " · SETTLED BY YOU"}
     </span>
@@ -173,18 +235,6 @@ function checksLine(item: BriefItem, review: AnalyzeResponse["meta"]["reviewStat
   return parts.join(" · ");
 }
 
-/** The evidence checks behind an item, folded away until asked for. */
-function Why({ children }: { children: ReactNode }) {
-  return (
-    <details className="group text-[13px] text-muted">
-      <summary className="flex min-h-11 w-fit cursor-pointer items-center gap-1 font-medium text-teal">
-        Why?
-      </summary>
-      <p className="pb-1">{children}</p>
-    </details>
-  );
-}
-
 function Trace({ result }: { result: AnalyzeResponse }) {
   const byId = new Map(result.items.map((i) => [i.id, i]));
   const of = (status: BriefItem["status"]) => result.items.filter((i) => i.status === status);
@@ -204,11 +254,10 @@ function Trace({ result }: { result: AnalyzeResponse }) {
   const nameOf = (row: ChecklistRow) => decisionName(row.decision, byId.get(row.itemIds[0] ?? "")?.label);
 
   return (
-    <section id="client-said" aria-labelledby="trace-heading" className="flex min-w-0 scroll-mt-4 flex-col gap-6 md:scroll-mt-32">
+    <section id="client-said" aria-labelledby="trace-heading" className="flex min-w-0 scroll-mt-4 flex-col gap-4 md:scroll-mt-32">
       <h2 id="trace-heading" className={`${monoLabel} text-muted`}>
         02 / What the client said, sorted
       </h2>
-      <StatusLegend />
 
       {result.project.length > 0 && (
         <p className="text-[15px] text-body">
@@ -218,22 +267,19 @@ function Trace({ result }: { result: AnalyzeResponse }) {
 
       {confirmed.length > 0 && (
         <Group title="Confirmed">
-          <ul className="flex flex-col gap-3">
+          <ul className="flex flex-col divide-y divide-line-soft rounded-xl border border-line bg-white py-0.5">
             {confirmed.map((item, index) => (
-              <Card
+              <ItemRow
                 key={item.id}
                 ids={[item.id]}
+                rowId={itemRowId(item.id)}
                 tour={index === firstSourced ? "confirmed-card" : undefined}
-                className="border border-line bg-white px-5 py-4"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[17px] font-semibold text-ink">{item.label}</span>
-                  <Pill tone="confirmed">Confirmed</Pill>
-                </div>
-                {item.fromReply && <ReplyTag item={item} />}
-                <Quote item={item} />
-                <Why>{checksLine(item, result.meta.reviewStatus)}</Why>
-              </Card>
+                label={item.label}
+                tone="confirmed"
+                status="Confirmed"
+                item={item}
+                why={checksLine(item, result.meta.reviewStatus)}
+              />
             ))}
           </ul>
         </Group>
@@ -241,21 +287,31 @@ function Trace({ result }: { result: AnalyzeResponse }) {
 
       {unclear.length > 0 && (
         <Group title="Unclear">
-          <ul className="flex flex-wrap gap-3">
-            {unclear.map((item) => (
-              <UnclearCard key={item.id} item={item} />
-            ))}
+          <ul className="flex flex-col divide-y divide-unclear-line rounded-xl border border-unclear-line bg-unclear-card py-0.5">
+            {unclear.map((item) => {
+              const reasons = reasonLabels(item.reasons.filter((r) => !r.startsWith("stated as ")));
+              return (
+                <ItemRow
+                  key={item.id}
+                  ids={[item.id]}
+                  rowId={itemRowId(item.id)}
+                  label={unclearTitle(item)}
+                  tone="unclear"
+                  status="Unclear"
+                  item={item}
+                  detail={reasons.join(" · ")}
+                />
+              );
+            })}
           </ul>
         </Group>
       )}
 
       {missing.length > 0 && (
         <Group title="Missing">
-          <ul className="flex flex-col rounded-xl border border-dashed border-missing bg-white/60 px-2 py-1">
+          <ul className="flex flex-col divide-y divide-line-soft rounded-xl border border-dashed border-missing bg-white/60 py-0.5">
             {missing.map((row) => (
-              <Card key={row.decision} ids={[`decision:${row.decision}`]} className="px-3 py-2.5">
-                <span className="font-semibold text-ink">{nameOf(row)}</span>
-              </Card>
+              <ItemRow key={row.decision} ids={[`decision:${row.decision}`]} label={nameOf(row)} tone="missing" status="Missing" />
             ))}
           </ul>
         </Group>
@@ -263,13 +319,19 @@ function Trace({ result }: { result: AnalyzeResponse }) {
 
       {out.length > 0 && (
         <Group title="Out of scope">
-          <ul className="flex flex-col gap-3">
+          <ul className="flex flex-col divide-y divide-out-line rounded-xl border border-out-line bg-out-card py-0.5">
             {out.map((item) => (
-              <Card key={item.id} ids={[item.id]} className="border border-out-line bg-out-card px-5 py-4">
-                <span className="font-semibold text-out-fg line-through decoration-rust">{item.label}</span>
-                <Quote item={item} />
-                <p className="text-[13px] text-muted">{reasonLabels(item.reasons).join(" · ")}</p>
-              </Card>
+              <ItemRow
+                key={item.id}
+                ids={[item.id]}
+                rowId={itemRowId(item.id)}
+                label={item.label}
+                struck
+                tone="out"
+                status="Out of scope"
+                item={item}
+                why={reasonLabels(item.reasons).join(" · ")}
+              />
             ))}
           </ul>
         </Group>
@@ -279,7 +341,7 @@ function Trace({ result }: { result: AnalyzeResponse }) {
         <Group title="Notes">
           <ul className="flex flex-col gap-3">
             {result.notes!.map((n) => (
-              <Card key={n.id} ids={[`note:${n.id}`]} className="border border-line bg-white px-5 py-4">
+              <Card key={n.id} ids={[`note:${n.id}`]} className="border border-line bg-white px-4 py-2.5">
                 <span className="font-semibold text-ink">{n.text}</span>
                 <p className="flex flex-wrap items-center gap-x-1 text-[15px] text-body">
                   “{n.quote}”
@@ -296,7 +358,7 @@ function Trace({ result }: { result: AnalyzeResponse }) {
         <Folded title="Not needed yet" count={dormant.length} note="only if the project grows" ids={dormant.map((r) => `decision:${r.decision}`)}>
           <ul className="flex flex-col gap-2">
             {dormant.map((row) => (
-              <Card key={row.decision} ids={[`decision:${row.decision}`]} className="border border-dashed border-dormant px-5 py-2.5">
+              <Card key={row.decision} ids={[`decision:${row.decision}`]} className="border border-dashed border-dormant px-4 py-2">
                 <span className="flex flex-wrap items-center justify-between gap-2 text-muted">
                   <span className="font-medium">{nameOf(row)}</span>
                   <span className="text-sm">{row.note && reasonLabel(row.note)}</span>
@@ -317,7 +379,7 @@ function Trace({ result }: { result: AnalyzeResponse }) {
             {corrected.map((item) => {
               const later = item.supersededBy ? byId.get(item.supersededBy) : undefined;
               return (
-                <Card key={item.id} ids={[item.id, ...(later ? [later.id] : [])]} className="border border-line bg-white px-5 py-4">
+                <Card key={item.id} ids={[item.id, ...(later ? [later.id] : [])]} className="border border-line bg-white px-4 py-2.5">
                   <span className="font-semibold text-ink">{item.label}</span>
                   <Quote item={item} struck />
                   {later && (
@@ -346,7 +408,7 @@ function Trace({ result }: { result: AnalyzeResponse }) {
             {askedYou.map((n) => {
               const sentence = result.sentences.find((s) => s.id === n.sentenceId);
               return (
-                <Card key={n.sentenceId} ids={[`sentence:${n.sentenceId}`]} className="border border-line bg-white px-5 py-4">
+                <Card key={n.sentenceId} ids={[`sentence:${n.sentenceId}`]} className="border border-line bg-white px-4 py-2.5">
                   <p className="flex flex-wrap items-center gap-x-1 text-[15px] text-ink">
                     “{n.text}”
                     <SourceButton
@@ -370,7 +432,7 @@ function Trace({ result }: { result: AnalyzeResponse }) {
             {notUsed.map((n) => {
               const sentence = result.sentences.find((s) => s.id === n.sentenceId);
               return (
-                <Card key={n.sentenceId} ids={[`sentence:${n.sentenceId}`]} className="border border-line bg-white px-5 py-4">
+                <Card key={n.sentenceId} ids={[`sentence:${n.sentenceId}`]} className="border border-line bg-white px-4 py-2.5">
                   <p className="flex flex-wrap items-center gap-x-1 text-[15px] text-ink">
                     “{n.text}”
                     <SourceButton
@@ -427,8 +489,8 @@ function QuestionRow({ q, result, dispatch }: { q: DocQuestion; result: AnalyzeR
   const checkboxId = `include-${q.id}`;
 
   return (
-    <li className="flex gap-1 border-b border-line-soft py-2 last:border-b-0">
-      <label htmlFor={checkboxId} className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
+    <li data-hover-actions className="relative flex gap-1 border-b border-line-soft py-1.5 last:border-b-0">
+      <label htmlFor={checkboxId} className="flex size-11 shrink-0 cursor-pointer items-center justify-center pointer-fine:size-8">
         <input
           id={checkboxId}
           type="checkbox"
@@ -450,11 +512,12 @@ function QuestionRow({ q, result, dispatch }: { q: DocQuestion; result: AnalyzeR
                 targets={targets}
                 label={sentenceIds.length ? sentenceIds.join(", ") : "Show"}
                 describe={`question “${q.text}”`}
+                compact
               />
             </>
           )}
         </p>
-        <div className={q.included ? "text-[16px] text-ink" : "text-[16px] text-muted"}>
+        <div className={q.included ? "text-[15px] text-ink" : "text-[15px] text-muted"}>
           <EditableText
             value={q.text}
             label={`Edit question: ${q.text}`}
@@ -506,7 +569,7 @@ function Questions({
       <h2 id="questions-heading" className={`${monoLabel} text-muted`}>
         03 / Client questions
       </h2>
-      <div className="flex flex-col gap-3 rounded-xl border border-line bg-white p-4">
+      <div className="flex flex-col gap-2 rounded-xl border border-line bg-white p-3">
         <p className="text-sm text-muted">Ticked questions go into the client message. Click a source to see the words it’s about.</p>
         {open.length === 0 ? (
           <p className="text-body">No open questions: the client covered everything.</p>
@@ -573,7 +636,7 @@ function Score({ value, caption, tip, tone }: { value: string; caption: string; 
   const [name, ...rest] = caption.split(" · ");
   return (
     <div className="flex items-center gap-3">
-      <span className={`font-display text-[44px] leading-none font-extrabold ${tone}`}>{value}</span>
+      <span className={`font-display text-[34px] leading-none font-extrabold ${tone}`}>{value}</span>
       <span className="flex items-center text-sm text-body">
         <span>
           <span className="font-semibold text-ink">{name}</span>
@@ -608,15 +671,16 @@ export function ReviewScreen({
   const count = (status: BriefItem["status"]) => result.items.filter((i) => i.status === status).length;
   const missing = result.checklist.filter((r) => r.state === "Missing").length;
   const review = result.meta.reviewStatus;
-  const wavy = wavySpans(result.sentences, result.vagueTerms, result.items);
+  const byId = new Map(result.items.map((i) => [i.id, i]));
+  const neverMentioned = result.checklist.filter((r) => r.state === "Missing").map((r) => decisionName(r.decision, byId.get(r.itemIds[0] ?? "")?.label));
   const { coverage, resolution } = result;
 
   return (
     <SourceProvider>
-      <div className="flex flex-col gap-8">
-        <section aria-label="Summary" className="flex flex-col gap-4 border-b border-line pb-6">
-          <div className="flex flex-wrap items-center gap-x-10 gap-y-4">
-            <div data-tour="scores" className="flex flex-wrap items-center gap-x-10 gap-y-4">
+      <div className="flex flex-col gap-5">
+        <section aria-label="Summary" className="flex flex-col gap-3 border-b border-line pb-4">
+          <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
+            <div data-tour="scores" className="flex flex-wrap items-center gap-x-8 gap-y-3">
               <Score
                 value={`${coverage.num}/${coverage.den}`}
                 caption="Addressed · decisions the client mentioned"
@@ -649,11 +713,10 @@ export function ReviewScreen({
           )}
         </section>
 
-        <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)_minmax(0,1.1fr)] xl:gap-7">
-          <div className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:self-start xl:overflow-auto">
-            {result.chat && !result.chat.auto && onChooseYou && <SpeakerChoice chat={result.chat} onChoose={onChooseYou} />}
-            <SourcePanel sentences={result.sentences} wavy={wavy} replySentences={replySentences} />
-          </div>
+        {/* The client's message on top, full width; then the sorted items and the questions side by side (stacked on phones). */}
+        {result.chat && !result.chat.auto && onChooseYou && <SpeakerChoice chat={result.chat} onChoose={onChooseYou} />}
+        <ClientMessage sentences={result.sentences} replySentences={replySentences} items={result.items} missing={neverMentioned} legend={<StatusLegend />} />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-7">
           <Trace result={result} />
           <Questions doc={doc} result={result} dispatch={dispatch} onMessageCopied={onMessageCopied} />
         </div>

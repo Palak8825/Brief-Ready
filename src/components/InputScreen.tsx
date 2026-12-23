@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
+import { ClientMessage } from "@/components/ClientMessage";
 import { btnPrimary, btnQuiet, btnSecondary, monoLabel, Pill, Wordmark, type Tone } from "@/components/ui";
 import { MAX_REQUEST_CHARS, MIN_REQUEST_CHARS } from "@/lib/limits";
 import { formatDay, MAX_BRIEFS } from "@/lib/briefs";
@@ -69,7 +70,8 @@ export const PREVIEW_ROWS: { tone: Tone; status: string; text: string; quote: st
 ];
 
 /** The example brief's question count, from the precomputed example; null if that is stale. */
-export const PREVIEW_QUESTIONS = precomputedAnalysis(EXAMPLE_REQUEST)?.questions.length ?? null;
+const PREVIEW_ANALYSIS = precomputedAnalysis(EXAMPLE_REQUEST);
+export const PREVIEW_QUESTIONS = PREVIEW_ANALYSIS?.questions.length ?? null;
 
 /** Rows appear 150 ms apart; each pill fades in just after its quote (globals.css, .preview-in). */
 const ROW_STEP_MS = 150;
@@ -84,6 +86,12 @@ function BriefPreview() {
       className="pointer-events-none flex flex-col gap-3 rounded-xl border border-line bg-white p-4 select-none sm:p-5"
     >
       <p className={`${monoLabel} text-muted`}>Preview · the bakery example</p>
+      {/* The Review tab's message, same highlights (static here: no provider, nothing to click). */}
+      {PREVIEW_ANALYSIS && (
+        <div className="preview-in text-[15px]">
+          <ClientMessage sentences={PREVIEW_ANALYSIS.sentences} items={PREVIEW_ANALYSIS.items} collapsible={false} />
+        </div>
+      )}
       <ul className="flex flex-col divide-y divide-line-soft">
         {PREVIEW_ROWS.map((row, i) => (
           <li key={row.sentenceId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">

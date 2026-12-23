@@ -46,8 +46,8 @@ describe("one guided tour across the tabs", () => {
     expect(steps.map((s) => `${s.tab}:${s.anchor}`)).toEqual([
       "review:scores",
       "review:source",
-      "review:confirmed-card",
       "review:legend",
+      "review:confirmed-card",
       "review:questions",
       "review:tab-reply",
       "reply:sample-reply",

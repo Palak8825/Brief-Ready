@@ -1,5 +1,5 @@
 import { isTentativeReason, TENTATIVE, type Span } from "./clause";
-import type { Sentence } from "./sentences";
+import { isFreelancerLine, type Sentence } from "./sentences";
 
 /** One piece of a sentence in the Source panel; `quote` pieces get the strong highlight. */
 export interface Segment {
@@ -108,4 +108,76 @@ export function wavySpans(
     }
   }
   return spans;
+}
+
+/** The colour a verified quote gets in the client's message: Confirmed green, Unclear amber, Out of scope rose. */
+export type SpanTone = "confirmed" | "unclear" | "out";
+
+const TONE_OF: Partial<Record<string, SpanTone>> = { Confirmed: "confirmed", Unclear: "unclear", OutOfScope: "out" };
+
+/** A verified quote span (absolute offsets), the item it belongs to and its tone. */
+export interface ToneSpan extends Span {
+  tone: SpanTone;
+  itemId: string;
+}
+
+/**
+ * The quotes to colour in the client's message. Only verified ones: the item's
+ * offsets lie inside one client sentence and the text there is exactly its
+ * quote. Anything else (no offsets, a span across sentences, text that differs)
+ * gets no highlight: never a guess. A freelancer's own chat line is never
+ * highlighted. Other statuses (Missing, Superseded, Rejected) have no tone.
+ */
+export function toneSpans(
+  sentences: readonly Sentence[],
+  items: readonly { id: string; status: string; quote: string; offsets: Span | null }[],
+): ToneSpan[] {
+  const out: ToneSpan[] = [];
+  for (const item of items) {
+    const tone = TONE_OF[item.status];
+    const at = item.offsets;
+    if (!tone || !at || at.start >= at.end) continue;
+    const s = sentences.find((x) => x.start <= at.start && at.end <= x.end);
+    if (!s || isFreelancerLine(s)) continue;
+    if (s.text.slice(at.start - s.start, at.end - s.start) !== item.quote) continue;
+    out.push({ start: at.start, end: at.end, tone, itemId: item.id });
+  }
+  return out;
+}
+
+/** A piece of a sentence in the client's message: plain (tone null) or one item's verified quote. */
+export interface ToneSegment {
+  text: string;
+  tone: SpanTone | null;
+  itemId: string | null;
+  /** Inside the highlight the visitor asked for (an item, a question's words). */
+  active: boolean;
+}
+
+/**
+ * Splits a sentence at every verified span and active-highlight boundary; the
+ * pieces join back to the exact text. Where quotes overlap, the shortest (most
+ * specific) one wins.
+ */
+export function segmentToned(sentence: Sentence, spans: readonly ToneSpan[], active: readonly Span[] = []): ToneSegment[] {
+  const mine = spans.filter((s) => s.start < sentence.end && s.end > sentence.start);
+  const lit = active.filter((s) => s.start < sentence.end && s.end > sentence.start);
+  const cuts = new Set([sentence.start, sentence.end]);
+  for (const s of [...mine, ...lit]) cuts.add(Math.max(s.start, sentence.start)).add(Math.min(s.end, sentence.end));
+  const points = [...cuts].sort((a, b) => a - b);
+  const out: ToneSegment[] = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const [from, to] = [points[i], points[i + 1]];
+    const cover = mine.filter((s) => s.start <= from && to <= s.end).sort((a, b) => a.end - a.start - (b.end - b.start))[0];
+    const piece: ToneSegment = {
+      text: sentence.text.slice(from - sentence.start, to - sentence.start),
+      tone: cover?.tone ?? null,
+      itemId: cover?.itemId ?? null,
+      active: lit.some((s) => s.start <= from && to <= s.end),
+    };
+    const last = out.at(-1);
+    if (last && last.itemId === piece.itemId && last.active === piece.active) last.text += piece.text;
+    else out.push(piece);
+  }
+  return out;
 }

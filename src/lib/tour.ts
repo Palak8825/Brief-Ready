@@ -111,15 +111,15 @@ export function tourSteps({ isExample, confirmedSentenceId }: { isExample: boole
       description: "The client’s message, split into sentences S1, S2… Every item points back to one of them.",
     },
     {
-      anchor: "confirmed-card",
-      title: "Exact words",
-      description: `Each item quotes the client’s exact words. Click ${chip} to see where it came from.`,
-    },
-    {
       anchor: "legend",
       title: "What the statuses mean",
       description:
         "Confirmed = said clearly. Unclear = vague or hedged. Missing = needed but never mentioned. Out of scope = ruled out.",
+    },
+    {
+      anchor: "confirmed-card",
+      title: "Exact words",
+      description: `Each item quotes the client’s exact words. Click ${chip} to see where it came from.`,
     },
     {
       anchor: "questions",
