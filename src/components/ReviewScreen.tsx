@@ -273,7 +273,7 @@ function Trace({ result }: { result: AnalyzeResponse }) {
                 key={item.id}
                 ids={[item.id]}
                 rowId={itemRowId(item.id)}
-                tour={index === firstSourced ? "confirmed-card" : undefined}
+                tour={index === firstSourced ? "confirmed-row" : undefined}
                 label={item.label}
                 tone="confirmed"
                 status="Confirmed"

@@ -3,6 +3,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { ClientMessage } from "@/components/ClientMessage";
+import { Faq, PrivacySection, StoryTimeline } from "@/components/LandingStory";
 import { btnPrimary, btnQuiet, btnSecondary, monoLabel, Pill, Wordmark, type Tone } from "@/components/ui";
 import { MAX_REQUEST_CHARS, MIN_REQUEST_CHARS } from "@/lib/limits";
 import { formatDay, MAX_BRIEFS } from "@/lib/briefs";
@@ -29,14 +30,6 @@ function LoadingStage() {
     </p>
   );
 }
-
-const STEPS: [string, string, string][] = [
-  ["01", "Paste", "the request exactly as it arrived."],
-  ["02", "Review", "Confirmed, Unclear and Missing, each beside its source."],
-  ["03", "Send", "the questions to the client."],
-  ["04", "Match their reply", "· paste the client’s answer, accept updates one by one."],
-  ["05", "Copy the final brief", "· edit anything, then copy or download it."],
-];
 
 const PRINCIPLES: [string, string][] = [
   ["Every claim has a source", "An item is only Confirmed if its exact words are in the message and pass the checks."],
@@ -167,6 +160,24 @@ export function InputScreen({
       <header className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-b border-line py-6">
         <Wordmark />
         <span className="font-mono text-[13px] tracking-[0.12em] text-muted">EVIDENCE-BACKED PROJECT BRIEFS</span>
+        <nav aria-label="On this page" className="flex gap-x-1 text-[15px] sm:ml-auto">
+          {[
+            ["#how-it-works", "How it works"],
+            ["#privacy", "Privacy"],
+            ["#faq", "FAQ"],
+          ].map(([href, label], i) => (
+            <span key={href} className="flex items-center gap-x-1">
+              {i > 0 && (
+                <span aria-hidden className="text-muted">
+                  ·
+                </span>
+              )}
+              <a href={href} className="inline-flex min-h-11 items-center px-1 font-medium text-body hover:text-teal">
+                {label}
+              </a>
+            </span>
+          ))}
+        </nav>
       </header>
 
       {notice}
@@ -291,16 +302,9 @@ export function InputScreen({
         </div>
       </div>
 
-      <ol className="mt-14 flex flex-col gap-3 border-t border-line pt-8">
-        {STEPS.map(([n, verb, rest]) => (
-          <li key={n} className="flex gap-4 text-[17px] text-body">
-            <span className="font-mono text-sm leading-7 font-medium text-teal">{n}</span>
-            <span>
-              <strong className="font-semibold text-ink">{verb}</strong> {rest}
-            </span>
-          </li>
-        ))}
-      </ol>
+      <div className="mt-14 border-t border-line pt-10">
+        <StoryTimeline />
+      </div>
 
       <ul className="mt-10 flex flex-wrap gap-x-10 gap-y-6 border-t border-line pt-8">
         {PRINCIPLES.map(([title, body]) => (
@@ -327,6 +331,14 @@ export function InputScreen({
           </li>
         ))}
       </ul>
+
+      <div className="mt-14 border-t border-line pt-10">
+        <PrivacySection />
+      </div>
+
+      <div className="mt-14 border-t border-line pt-10">
+        <Faq />
+      </div>
     </div>
   );
 }

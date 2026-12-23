@@ -228,7 +228,7 @@ describe("example flow", () => {
     expect(text.indexOf("Paste the client’s message.")).toBeLessThan(text.indexOf("Analyze request"));
     expect(text.indexOf("Analyze request")).toBeLessThan(text.indexOf("Preview · the bakery example"));
     expect(text.indexOf("Statuses come from code, not the AI. Nothing changes until you accept.")).toBeGreaterThan(text.indexOf("6 questions drafted"));
-    expect(text.indexOf("01 Paste")).toBeGreaterThan(text.indexOf("Statuses come from code"));
+    expect(text.indexOf("How it works in 30 seconds")).toBeGreaterThan(text.indexOf("Statuses come from code"));
     // Each row's pill fades in after its quote (CSS only, delays inline); the highlighted message fades in too.
     expect(p.match(/class="preview-in/g)).toHaveLength(PREVIEW_ROWS.length * 3 + 2);
   });
@@ -282,13 +282,11 @@ describe("example flow", () => {
     expect(text).toContain("The image is sent to Google Gemini (free tier) to read the text, and is not stored.");
   });
 
-  it("the landing page lists five steps: 03 sends the questions, 05 copies the final brief", () => {
+  it("the landing page's 'How it works' is the example run, in order: request, result, questions, reply, the change, the brief", () => {
     const text = textOf(renderToStaticMarkup(createElement(InputScreen, {
       text: "", onTextChange: () => {}, onExample: () => {}, onAnalyze: () => {}, loading: false, error: null,
     })));
-    expect(text).toMatch(
-      /01 Paste .* 02 Review .* 03 Send the questions to the client\. 04 Match their reply · paste the client’s answer, accept updates one by one\. 05 Copy the final brief · edit anything, then copy or download it\./,
-    );
+    expect(text).toMatch(/How it works in 30 seconds Client · sends the request\. .* BriefReady · sorts .* You · send .* Client · replies\. .* BriefReady · flags: this changes a decision .* Brief ready · .* Example run on the built-in bakery request\./);
   });
 
   it("'Try a sample reply' shows only for the exact example request", () => {
@@ -347,11 +345,11 @@ describe("guided tour", () => {
     const result = analysis();
     const html = renderToStaticMarkup(createElement(ReviewScreen, { result, doc: buildBriefDoc(result, EMPTY_EDITS), dispatch: () => {} }));
     expect(renderToStaticMarkup(createElement(AppHeader, { project: "Bakery", view: "review", onView: () => {}, onNewRequest: () => {} }))).toContain('data-tour="tab-reply"');
-    for (const anchor of ["source", "confirmed-card", "legend", "scores", "questions"]) {
+    for (const anchor of ["source", "confirmed-row", "legend", "scores", "questions"]) {
       expect(html.match(new RegExp(`data-tour="${anchor}"`, "g")), anchor).toHaveLength(1);
     }
     // The highlighted card holds the label, the quote and its S2 chip.
-    const card = html.slice(html.indexOf('data-tour="confirmed-card"'));
+    const card = html.slice(html.indexOf('data-tour="confirmed-row"'));
     expect(textOf(card.slice(0, card.indexOf("</li>")))).toMatch(/Online cake ordering for pickup.*“Customers should be able to order cakes online for pickup”.*S2/);
     // The questions step covers Copy client message.
     const questions = html.slice(html.indexOf('data-tour="questions"'), html.indexOf("</section>", html.indexOf('data-tour="questions"')));
