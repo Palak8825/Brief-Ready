@@ -132,6 +132,7 @@ describe("regression: the bakery example and its sample reply", () => {
       'What does "modern" mean to you? Are there sites you like?',
       "Who will provide the photos, text and prices?",
       "Do you already have a domain and hosting, or should I set them up?",
+      "What would make you consider the site finished?",
     ]);
     expect(BAKERY.items.find((i) => i.decision === "blog")).toMatchObject({ status: "Unclear", reasons: ['deferred: "later"'] });
   });
@@ -433,7 +434,10 @@ describe("F6: coaching registration with a condition and a fallback", () => {
       "Shall I build online registration with UPI fee payment? If not, I'll keep manual registration.",
     );
     const decisions = [...after.checklist.map((r) => r.decision), ...openQuestions(after).map((q) => q.decision)];
-    for (const d of ["online_ordering", "order_handling", "delivery_area", "done_criteria"]) expect(decisions).not.toContain(d);
+    for (const d of ["online_ordering", "order_handling", "delivery_area"]) expect(decisions).not.toContain(d);
+    // Done criteria is always active: never stated, so Missing, with its question.
+    expect(rowOf(after, "done_criteria")).toMatchObject({ state: "Missing" });
+    expect(openQuestions(after).find((q) => q.decision === "done_criteria")?.text).toBe("What would make you consider the site finished?");
   });
 });
 
@@ -467,7 +471,10 @@ describe("F7: photography", () => {
       "Your domain's sorted. Do you also have hosting, or should I set it up?",
     );
     const decisions = [...after.checklist.map((r) => r.decision), ...openQuestions(after).map((q) => q.decision)];
-    for (const d of ["done_criteria", "online_ordering", "order_handling", "payment", "delivery_area"]) expect(decisions).not.toContain(d);
+    for (const d of ["online_ordering", "order_handling", "payment", "delivery_area"]) expect(decisions).not.toContain(d);
+    // Done criteria is always active: never stated, so Missing, with its question.
+    expect(rowOf(after, "done_criteria")).toMatchObject({ state: "Missing" });
+    expect(openQuestions(after).find((q) => q.decision === "done_criteria")?.text).toBe("What would make you consider the site finished?");
   });
 });
 

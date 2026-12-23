@@ -195,7 +195,9 @@ describe("matching", () => {
   it("D1: also sends every other decision (dormant or not in the brief yet) and a NEW entry, none of them 'unanswered'", async () => {
     const ctx = context(BAKERY);
     // The blog was deferred ("Maybe a blog later"): no question, but a reply can still answer or reopen it.
-    expect(ctx.filter((q) => q.dormant).map((q) => q.id)).toEqual(["D:delivery_area", "D:done_criteria", "D:blog", "D:analytics"]);
+    // Done criteria is always active now: an open question (Missing), not a dormant entry.
+    expect(ctx.filter((q) => q.dormant).map((q) => q.id)).toEqual(["D:delivery_area", "D:blog", "D:analytics"]);
+    expect(ctx.find((q) => q.decision === "done_criteria")).toMatchObject({ state: "Missing", text: "What would make you consider the site finished?" });
     expect(ctx.find((q) => q.id === "D:delivery_area")).toMatchObject({ state: "Dormant", evidence: [] });
     expect(ctx.at(-1)).toMatchObject({ id: NEW_TARGET, decision: "other", isNew: true });
     expect(formatMatchInput(ctx, [])).toContain("D:delivery_area [delivery_area] NOT YET IN BRIEF");

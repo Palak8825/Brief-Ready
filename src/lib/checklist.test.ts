@@ -28,7 +28,7 @@ function states(items: BriefItem[]) {
 }
 
 describe("buildChecklist", () => {
-  it("with no items: only the five core decisions, Missing; conditional decisions hidden, not even 'Not needed yet'", () => {
+  it("with no items: only the six core decisions, Missing; conditional decisions hidden, not even 'Not needed yet'", () => {
     const { rows, coverage, resolution } = buildChecklist([]);
     expect(Object.fromEntries(rows.map((r) => [r.decision, r.state]))).toEqual({
       pages: "Missing",
@@ -36,14 +36,15 @@ describe("buildChecklist", () => {
       launch_date: "Missing",
       content_owner: "Missing",
       domain_hosting: "Missing",
+      done_criteria: "Missing",
     });
-    expect(coverage).toEqual({ num: 0, den: 5 });
-    expect(resolution).toEqual({ num: 0, den: 5 });
+    expect(coverage).toEqual({ num: 0, den: 6 });
+    expect(resolution).toEqual({ num: 0, den: 6 });
   });
 
-  it("done criteria counts only when the client raises completion themselves", () => {
+  it("done criteria is always active: Settled when the client states it, Missing when they never do", () => {
     expect(states([item("done_criteria", "Confirmed", "done when the menu is online")])).toMatchObject({ done_criteria: "Settled" });
-    expect(states([])).not.toHaveProperty("done_criteria");
+    expect(states([])).toMatchObject({ done_criteria: "Missing" });
   });
 
   it("online ordering activates order_handling and payment; fulfilment is never a row", () => {
@@ -129,7 +130,7 @@ describe("buildChecklist", () => {
   it("never lists project and excludes Dormant rows from coverage", () => {
     const { rows, coverage, resolution } = buildChecklist([item("project", "Confirmed"), item("pages", "Confirmed")]);
     expect(rows.map((r) => r.decision)).not.toContain("project");
-    expect(coverage).toEqual({ num: 1, den: 5 });
-    expect(resolution).toEqual({ num: 1, den: 5 });
+    expect(coverage).toEqual({ num: 1, den: 6 });
+    expect(resolution).toEqual({ num: 1, den: 6 });
   });
 });

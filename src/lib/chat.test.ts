@@ -276,6 +276,7 @@ describe("golden chat N (online clothing store)", () => {
       "Just to confirm: should customers be able to track their orders?",
       VISUAL_STYLE_QUESTION,
       "Do you already have a domain and hosting, or should I set them up?",
+      "What would make you consider the site finished?",
     ]);
   });
 
@@ -491,6 +492,7 @@ describe("golden chat S, continued (bakery): deferred, awaited and approximate a
       VISUAL_STYLE_QUESTION,
       "Who will provide the photos, text and prices?",
       "Do you already have a domain and hosting, or should I set them up?",
+      "What would make you consider the site finished?",
     ]);
   });
 

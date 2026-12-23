@@ -84,6 +84,7 @@ describe("bakery example", () => {
       launch_date: "Unclear",
       content_owner: "Missing",
       domain_hosting: "Missing",
+      done_criteria: "Missing",
       blog: "Unclear",
     });
   });
@@ -96,9 +97,9 @@ describe("bakery example", () => {
   });
 
   it(
-    "9 active = 5 core + online_ordering + 2 ordering children (order_handling, payment) + blog; " +
-      "coverage 5/9 = 2 Settled (online_ordering, payment) + 3 Unclear (visual_style, launch_date, blog); " +
-      "resolution 2/9; delivery_area Dormant and project not counted",
+    "10 active = 6 core + online_ordering + 2 ordering children (order_handling, payment) + blog; " +
+      "coverage 5/10 = 2 Settled (online_ordering, payment) + 3 Unclear (visual_style, launch_date, blog); " +
+      "resolution 2/10; delivery_area Dormant and project not counted",
     () => {
       const active = b.checklist.filter((r) => r.state !== "Dormant");
       const settled = active.filter((r) => r.state === "Settled").map((r) => r.decision);
@@ -108,7 +109,7 @@ describe("bakery example", () => {
       // The parts of the arithmetic...
       expect(active.map((r) => r.decision).sort()).toEqual(
         [
-          "pages", "visual_style", "launch_date", "content_owner", "domain_hosting", // 5 core
+          "pages", "visual_style", "launch_date", "content_owner", "domain_hosting", "done_criteria", // 6 core
           "online_ordering",
           "order_handling", "payment", // ordering children
           "blog",
@@ -121,8 +122,8 @@ describe("bakery example", () => {
       // ...and the ratios follow from them.
       expect(b.coverage).toEqual({ num: settled.length + unclear.length, den: active.length });
       expect(b.resolution).toEqual({ num: settled.length, den: active.length });
-      expect(b.coverage).toEqual({ num: 5, den: 9 });
-      expect(b.resolution).toEqual({ num: 2, den: 9 });
+      expect(b.coverage).toEqual({ num: 5, den: 10 });
+      expect(b.resolution).toEqual({ num: 2, den: 10 });
     },
   );
 });
@@ -199,8 +200,8 @@ describe("exclusion alone", () => {
     expect(b.items[0].status).toBe("OutOfScope");
     expect(rowOf(b, "blog")).toMatchObject({ state: "Settled", note: "Not wanted" });
     // 6 always-on (Missing) + blog (Settled) = 7 active.
-    expect(b.resolution).toEqual({ num: 1, den: 6 });
-    expect(b.coverage).toEqual({ num: 1, den: 6 });
+    expect(b.resolution).toEqual({ num: 1, den: 7 });
+    expect(b.coverage).toEqual({ num: 1, den: 7 });
   });
 
   it("an excluded analytics item alone → Settled, Not wanted", () => {
@@ -457,7 +458,7 @@ describe("client questions", () => {
     expect(sourcesOf(b, launch!)).toEqual(["S1", "S2"]);
   });
 
-  it("bakery: the actual ranked list (6 questions, no done-criteria question; the deferred blog is not asked about)", () => {
+  it("bakery: the actual ranked list (7 questions, done criteria last as it was never stated; the deferred blog is not asked about)", () => {
     expect(list(bakery())).toEqual([
       ["High", 'What date does "ASAP" mean for you?'],
       ["High", "When someone places an order, how should you be notified: email, WhatsApp, or an admin page?"],
@@ -465,6 +466,7 @@ describe("client questions", () => {
       ["Medium", 'What does "modern" mean to you? Are there sites you like?'],
       ["Medium", "Who will provide the photos, text and prices?"],
       ["Medium", "Do you already have a domain and hosting, or should I set them up?"],
+      ["Medium", "What would make you consider the site finished?"],
     ]);
   });
 
@@ -482,6 +484,7 @@ describe("client questions", () => {
       ["Medium", 'What does "simple" mean to you? Are there sites you like?'],
       ["Medium", "Who will provide the photos, text and prices?"],
       ["Medium", "Do you already have a domain and hosting, or should I set them up?"],
+      ["Medium", "What would make you consider the site finished?"],
       ["Low", "Just to confirm: no online payments please?"],
       ["Low", "Should we include blog now, or only if budget allows?"],
     ]);

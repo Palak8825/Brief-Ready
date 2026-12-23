@@ -221,13 +221,13 @@ describe("example flow", () => {
     expect(p).toMatch(/^<figure[^>]*aria-hidden="true"/);
     expect(p).not.toMatch(/<(button|a|input|textarea)\b|tabindex/i);
     expect(textOf(p)).toMatch(
-      /Confirmed\s+“…order cakes online for pickup”\s+S2\s+Unclear\s+Launch date · Vague: “ASAP”\s+S1\s+Later\s+Blog · “Maybe a blog later”\s+S3\s+Out of scope\s+Online payments\s+S4\s+Every evidence-backed item cites the client’s exact words\.\s+6 questions drafted for the client/,
+      /Confirmed\s+“…order cakes online for pickup”\s+S2\s+Unclear\s+Launch date · Vague: “ASAP”\s+S1\s+Later\s+Blog · “Maybe a blog later”\s+S3\s+Out of scope\s+Online payments\s+S4\s+Every evidence-backed item cites the client’s exact words\.\s+7 questions drafted for the client/,
     );
     const text = textOf(html);
     // DOM order is the phone order: headline, request box, preview; the steps come after (below the fold).
     expect(text.indexOf("Paste the client’s message.")).toBeLessThan(text.indexOf("Analyze request"));
     expect(text.indexOf("Analyze request")).toBeLessThan(text.indexOf("Preview · the bakery example"));
-    expect(text.indexOf("Statuses come from code, not the AI. Nothing changes until you accept.")).toBeGreaterThan(text.indexOf("6 questions drafted"));
+    expect(text.indexOf("Statuses come from code, not the AI. Nothing changes until you accept.")).toBeGreaterThan(text.indexOf("7 questions drafted"));
     expect(text.indexOf("How it works in 30 seconds")).toBeGreaterThan(text.indexOf("Statuses come from code"));
     // Each row's pill fades in after its quote (CSS only, delays inline); the highlighted message fades in too.
     expect(p.match(/class="preview-in/g)).toHaveLength(PREVIEW_ROWS.length * 3 + 2);
