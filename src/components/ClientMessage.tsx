@@ -3,20 +3,26 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useOptionalHighlight } from "@/components/SourceHighlight";
 import { monoLabel } from "@/components/ui";
-import { segmentToned, toneSpans, type SpanTone, type ToneSpan } from "@/lib/highlight";
+import { replyToneSpans, segmentToned, toneSpans, type MessageTone, type ToneSpan } from "@/lib/highlight";
+import type { Proposal } from "@/lib/reply";
 import { isFreelancerLine, type Sentence } from "@/lib/sentences";
 import type { BriefItem } from "@/lib/status";
 
 /** Each status has its own colour and underline style, so it reads without colour too. */
-export const TONE_CLASS: Record<SpanTone, string> = {
+export const TONE_CLASS: Record<MessageTone, string> = {
   confirmed: "bg-ok-bg/60 underline decoration-ok-fg decoration-2 underline-offset-4",
   unclear: "bg-unclear-bg/60 underline decoration-unclear-fg decoration-wavy decoration-1 underline-offset-4",
   out: "bg-out-bg/60 underline decoration-out-fg decoration-dashed decoration-2 underline-offset-4",
+  /** An original quote a reply replaced: kept visible, greyed and struck. */
+  replaced: "bg-transparent text-muted line-through decoration-muted decoration-1",
 };
-const TONE_NAME: Record<SpanTone, string> = { confirmed: "Confirmed", unclear: "Unclear", out: "Out of scope" };
+const TONE_NAME: Record<MessageTone, string> = { confirmed: "Confirmed", unclear: "Unclear", out: "Out of scope", replaced: "Replaced" };
 
 /** The id of an item's row on the Review tab: a click on its words scrolls there. */
 export const itemRowId = (itemId: string) => `review-item-${itemId}`;
+
+/** The id of a proposal's card on the Client reply tab: a click on its reply words opens it. */
+export const proposalCardId = (proposalId: string) => `proposal-${proposalId}`;
 
 const smooth = () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -46,6 +52,8 @@ export function ClientMessage({
   title = "01 / Client's message",
   collapsible = true,
   legend,
+  proposals = [],
+  onOpenProposal,
 }: {
   sentences: readonly Sentence[];
   replySentences?: readonly Sentence[];
@@ -57,10 +65,15 @@ export function ClientMessage({
   collapsible?: boolean;
   /** Beside the heading: the Review tab's one-line status legend. */
   legend?: ReactNode;
+  /** The reply's proposals: pending or kept open (amber) and confirmations (green) are coloured in the reply. */
+  proposals?: readonly Proposal[];
+  /** Opens a proposal on the Client reply tab. */
+  onOpenProposal?: (id: string) => void;
 }) {
   const api = useOptionalHighlight();
   const active = api?.active ?? null;
-  const spans = toneSpans([...sentences, ...replySentences], items);
+  const all = [...sentences, ...replySentences];
+  const spans = [...toneSpans(all, items), ...replyToneSpans(all, proposals, items)];
   const lit = active?.spans ?? [];
   const [expanded, setExpanded] = useState(false);
   const [overflows, setOverflows] = useState(false);
@@ -88,13 +101,24 @@ export function ClientMessage({
 
   function pick(span: ToneSpan) {
     if (!api) return;
-    const key = `item:${span.itemId}`;
-    if (active?.key !== key) api.toggle({ key, spans: [{ start: span.start, end: span.end }], targets: [span.itemId], origin: "message" });
-    document.getElementById(itemRowId(span.itemId))?.scrollIntoView({ block: "center", behavior: smooth() ? "smooth" : "auto" });
+    const link = span.link ?? { kind: "item", id: span.itemId };
+    if (link.kind === "proposal") return onOpenProposal?.(link.id);
+    // A replaced quote: the line that replaced it lights up and scrolls into view here.
+    if (link.kind === "line") return api.toggle({ key: `line:${span.itemId}`, spans: [link.span], targets: [] });
+    const key = `item:${link.id}`;
+    if (active?.key !== key) api.toggle({ key, spans: [{ start: span.start, end: span.end }], targets: [link.id], origin: "message" });
+    document.getElementById(itemRowId(link.id))?.scrollIntoView({ block: "center", behavior: smooth() ? "smooth" : "auto" });
+  }
+
+  function describe(span: ToneSpan, text: string) {
+    const link = span.link;
+    if (link?.kind === "line") return `Replaced by ${link.sentenceId}: “${text}”. Show the replacing line`;
+    if (link?.kind === "proposal") return `${TONE_NAME[span.tone]}: “${text}”. Open its proposal on the Client reply tab`;
+    return `${TONE_NAME[span.tone]}: “${text}”. Show its item`;
   }
 
   // The first highlighted words are the ones scrolled into view.
-  const firstLitId = [...sentences, ...replySentences].find((s) => lit.some((x) => x.start < s.end && x.end > s.start))?.id;
+  const firstLitId = all.find((s) => lit.some((x) => x.start < s.end && x.end > s.start))?.id;
   const sentence = (s: Sentence) => {
     const own = isFreelancerLine(s);
     // "You" lines: context only, grey, never coloured.
@@ -116,7 +140,15 @@ export function ClientMessage({
             );
           }
           const span = spans.find((x) => x.itemId === seg.itemId)!;
-          const cls = `scroll-my-24 rounded-sm text-ink box-decoration-clone ${TONE_CLASS[seg.tone]} ${glow}`;
+          const replaced = span.link?.kind === "line" ? span.link : null;
+          const cls = `scroll-my-24 rounded-sm box-decoration-clone ${replaced ? "" : "text-ink"} ${TONE_CLASS[seg.tone]} ${glow}`;
+          // "replaced by R1" once, after the quote's last piece; inline-block so the strike doesn't run through it.
+          const tag =
+            replaced && segments[i + 1]?.itemId !== seg.itemId ? (
+              <span data-replaced-by={replaced.sentenceId} className="ml-1 inline-block rounded bg-field px-1 font-mono text-[11px] leading-5 text-muted">
+                replaced by {replaced.sentenceId}
+              </span>
+            ) : null;
           return api ? (
             // A span, not a <button>: Chrome lays a button out as inline-block, so a long quote wouldn't wrap with the text.
             <span
@@ -127,7 +159,8 @@ export function ClientMessage({
               data-source-trigger
               data-span-item={seg.itemId}
               data-tone={seg.tone}
-              aria-label={`${TONE_NAME[seg.tone]}: “${seg.text}”. Show its item`}
+              data-link={span.link?.kind}
+              aria-label={describe(span, seg.text)}
               className={`cursor-pointer ${cls}`}
               onClick={() => pick(span)}
               onKeyDown={(e) => {
@@ -137,10 +170,12 @@ export function ClientMessage({
               }}
             >
               {seg.text}
+              {tag}
             </span>
           ) : (
             <mark key={i} data-span-item={seg.itemId} data-tone={seg.tone} className={cls}>
               {seg.text}
+              {tag}
             </mark>
           );
         })}{" "}

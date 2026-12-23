@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { proposalCardId } from "@/components/ClientMessage";
 import { SourceButton } from "@/components/SourceHighlight";
 import { btnMuted, btnPrimary, btnSecondary, monoLabel, Pill, type Tone } from "@/components/ui";
 import { decisionName, formatIsoDate, primaryReason, reasonLabel, reasonLabels } from "@/lib/copy";
@@ -142,7 +143,7 @@ function ProposalCard({
 
   if (p.state === "confirms") {
     return (
-      <li className="flex flex-col gap-1 rounded-xl border border-ok-bg bg-white px-5 py-3 text-sm">
+      <li id={proposalCardId(p.id)} tabIndex={-1} className="flex flex-col gap-1 rounded-xl border border-ok-bg bg-white px-5 py-3 text-sm">
         <span className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono text-xs font-medium tracking-wide text-muted">{topic.toUpperCase()} · ALREADY SETTLED</span>
           <Pill tone="confirmed">Confirms existing decision</Pill>
@@ -165,6 +166,8 @@ function ProposalCard({
       <li
         data-resolved-row
         className="flex flex-col gap-1 rounded-xl border border-line bg-white px-5 py-3 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3"
+        id={proposalCardId(p.id)}
+        tabIndex={-1}
       >
         <span className="font-mono text-xs font-medium tracking-wide text-muted">{topic.toUpperCase()}</span>
         <span className="min-w-0 break-words text-body sm:flex-1">
@@ -186,6 +189,8 @@ function ProposalCard({
 
   return (
     <li
+      id={proposalCardId(p.id)}
+      tabIndex={-1}
       data-tour="proposal-card"
       className={`flex min-w-0 flex-col gap-3 rounded-xl border bg-white px-5 py-4 ${
         conflicts.length ? "border-out-line" : p.status === "Clear" ? "border-line" : "border-unclear-line"

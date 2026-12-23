@@ -847,7 +847,7 @@ describe("client reply (2E)", () => {
       result: effective, doc: buildBriefDoc(effective, EMPTY_EDITS), dispatch: () => {},
       reply: { replies: rejected, replyOpen: false, onReplyOpenChange: () => {}, onMatchReply: async () => {}, onReplyAction: () => {} },
     });
-    const row = html.match(/<li data-resolved-row="true" class="([^"]+)">(.*?)<\/li>/);
+    const row = html.match(/<li data-resolved-row="true" class="([^"]+)"[^>]*>(.*?)<\/li>/);
     expect(row).not.toBeNull();
     const classes = row![1].split(" ");
     expect(classes).toEqual(expect.arrayContaining(["flex", "flex-col", "sm:flex-row", "sm:items-center"]));

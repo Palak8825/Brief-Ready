@@ -10,6 +10,7 @@ import { InputScreen } from "@/components/InputScreen";
 import { hideTourStep, showHint, showTourStep } from "@/components/tour";
 import { ReplyScreen } from "@/components/ReplyScreen";
 import { ReviewScreen } from "@/components/ReviewScreen";
+import { proposalCardId } from "@/components/ClientMessage";
 import { StepBar } from "@/components/StepBar";
 import { activeStep, goToStep, type Step } from "@/lib/steps";
 import { createAutoTourGate, HINT_TEXT, NOTOUR_PARAM, recordTourEnd, takeHint, tourSelector, type Hint } from "@/lib/tour";
@@ -460,6 +461,21 @@ export default function BriefApp() {
       reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     });
 
+  // Reply words on the Review tab: open the Client reply tab at that proposal (unfolding "Reviewed" if it is there).
+  const openProposal = (id: string) => {
+    showView("reply");
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const card = document.getElementById(proposalCardId(id));
+        if (!card) return;
+        const fold = card.closest("details");
+        if (fold) fold.open = true;
+        card.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        card.focus({ preventScroll: true });
+      }),
+    );
+  };
+
   return (
     <div className="flex flex-1 flex-col">
       <AppHeader project={headerTitle(currentId, briefTitle, doc)} view={view} onView={showView} onNewRequest={startOver} onHowItWorks={requestTour} pendingReplies={pending} briefCount={briefCount} />
@@ -485,6 +501,8 @@ export default function BriefApp() {
               replySentences={replies.sentences}
               onMessageCopied={messageWasCopied}
               onChooseYou={chooseYou}
+              proposals={replies.proposals}
+              onOpenProposal={openProposal}
             />
           )}
           {view === "reply" && (

@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { CopyButton } from "@/components/CopyButton";
 import { ClientMessage, itemRowId, TONE_CLASS } from "@/components/ClientMessage";
+import type { Proposal } from "@/lib/reply";
 import { SourceButton, SourceProvider, useIsTarget, useOptionalHighlight } from "@/components/SourceHighlight";
 import { SpeakerChoice } from "@/components/SpeakerChoice";
 import { AddForm, btnMuted, EditableText, EditTag, InfoTip, monoLabel, Pill, type Tone } from "@/components/ui";
@@ -658,6 +659,8 @@ export function ReviewScreen({
   replySentences = [],
   onMessageCopied,
   onChooseYou,
+  proposals,
+  onOpenProposal,
 }: {
   result: AnalyzeResponse;
   doc: BriefDoc;
@@ -668,6 +671,10 @@ export function ReviewScreen({
   onMessageCopied?: () => void;
   /** A chat's "Which one is you?" choice: analyses again with that speaker as the freelancer. */
   onChooseYou?: (name: string) => Promise<void>;
+  /** The reply's proposals, coloured in the client's message (pending or kept open, confirmations). */
+  proposals?: readonly Proposal[];
+  /** Opens a proposal on the Client reply tab. */
+  onOpenProposal?: (id: string) => void;
 }) {
   const count = (status: BriefItem["status"]) => result.items.filter((i) => i.status === status).length;
   const missing = result.checklist.filter((r) => r.state === "Missing").length;
@@ -716,7 +723,15 @@ export function ReviewScreen({
 
         {/* The client's message on top, full width; then the sorted items and the questions side by side (stacked on phones). */}
         {result.chat && !result.chat.auto && onChooseYou && <SpeakerChoice chat={result.chat} onChoose={onChooseYou} />}
-        <ClientMessage sentences={result.sentences} replySentences={replySentences} items={result.items} missing={neverMentioned} legend={<StatusLegend />} />
+        <ClientMessage
+          sentences={result.sentences}
+          replySentences={replySentences}
+          items={result.items}
+          missing={neverMentioned}
+          legend={<StatusLegend />}
+          proposals={proposals}
+          onOpenProposal={onOpenProposal}
+        />
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-7">
           <Trace result={result} />
           <Questions doc={doc} result={result} dispatch={dispatch} onMessageCopied={onMessageCopied} />
