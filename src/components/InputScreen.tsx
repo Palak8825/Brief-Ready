@@ -103,7 +103,7 @@ function BriefPreview() {
         className="preview-in flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-line-soft pt-3 text-sm text-muted"
         style={delay(PREVIEW_ROWS.length * ROW_STEP_MS)}
       >
-        <span>Every item cites the client’s exact words.</span>
+        <span>Every evidence-backed item cites the client’s exact words.</span>
         {PREVIEW_QUESTIONS !== null && (
           <span className="font-medium text-ink">{PREVIEW_QUESTIONS} questions drafted for the client</span>
         )}

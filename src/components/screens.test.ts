@@ -221,7 +221,7 @@ describe("example flow", () => {
     expect(p).toMatch(/^<figure[^>]*aria-hidden="true"/);
     expect(p).not.toMatch(/<(button|a|input|textarea)\b|tabindex/i);
     expect(textOf(p)).toMatch(
-      /Confirmed\s+“…order cakes online for pickup”\s+S2\s+Unclear\s+Launch date · Vague: “ASAP”\s+S1\s+Later\s+Blog · “Maybe a blog later”\s+S3\s+Out of scope\s+Online payments\s+S4\s+Every item cites the client’s exact words\.\s+6 questions drafted for the client/,
+      /Confirmed\s+“…order cakes online for pickup”\s+S2\s+Unclear\s+Launch date · Vague: “ASAP”\s+S1\s+Later\s+Blog · “Maybe a blog later”\s+S3\s+Out of scope\s+Online payments\s+S4\s+Every evidence-backed item cites the client’s exact words\.\s+6 questions drafted for the client/,
     );
     const text = textOf(html);
     // DOM order is the phone order: headline, request box, preview; the steps come after (below the fold).

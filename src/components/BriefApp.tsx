@@ -463,10 +463,10 @@ export default function BriefApp() {
   return (
     <div className="flex flex-1 flex-col">
       <AppHeader project={headerTitle(currentId, briefTitle, doc)} view={view} onView={showView} onNewRequest={startOver} onHowItWorks={requestTour} pendingReplies={pending} briefCount={briefCount} />
-      <div className="mx-auto flex w-full max-w-[1360px] flex-col px-[3%] pb-16 break-words">
+      <div className="mx-auto flex w-full max-w-[1360px] flex-col px-[3%] pb-16 break-words print:p-0">
         {saveNotice}
         {restoredNotice}
-        <div className="flex flex-col gap-8 pt-6">
+        <div className="flex flex-col gap-8 pt-6 print:gap-0 print:pt-0">
           {/* The step bar leads every tab; each step opens its own tab. */}
           {view === "review" && currentId && bannerDismissed !== currentId && showExampleBanner(browserStorage(), currentId) && (
             <ExampleBanner

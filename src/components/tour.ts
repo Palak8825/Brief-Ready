@@ -63,6 +63,7 @@ function toDriveStep(step: TourStep): DriveStep {
     popover: {
       title: step.title,
       description: step.description,
+      ...(step.anchor ? step.placement : undefined),
       ...(narrow() && { side: "bottom", align: "center" }),
     },
   };
