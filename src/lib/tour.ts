@@ -110,9 +110,10 @@ export interface TourStep {
 export const tourSelector = (anchor: string) => `[data-tour="${anchor}"]`;
 
 /**
- * The six Review steps, top down. The card step highlights the whole first
- * Confirmed card (the popover sits beside it, never over the quote) and names
- * its real sentence; the reply step invites the sample on the example.
+ * The six Review steps, top down, for its layout: scores, then the highlighted
+ * client message, the one-line legend beside its heading, the first Confirmed
+ * row (naming its real sentence), the questions, then the Client reply tab
+ * (inviting the sample reply on the example).
  */
 export function tourSteps({ isExample, confirmedSentenceId }: { isExample: boolean; confirmedSentenceId?: string }): TourStep[] {
   const chip = confirmedSentenceId ?? "S2";
@@ -120,28 +121,28 @@ export function tourSteps({ isExample, confirmedSentenceId }: { isExample: boole
     {
       anchor: "scores",
       title: "Addressed and Settled",
-      description: "Addressed = decisions the client mentioned. Settled = decisions clear enough to build.",
+      description: "Addressed = decisions the client mentioned. Settled = decisions clear enough to build. The pills count each status.",
     },
     {
       anchor: "source",
       title: "The client’s message",
-      description: "The client’s message, split into sentences S1, S2… Every item points back to one of them.",
+      description: "The client’s words are highlighted by status. Click any item to see its exact words light up; click highlighted words to jump to their item.",
     },
     {
       anchor: "legend",
-      title: "What the statuses mean",
+      title: "What the highlights mean",
       description:
-        "Confirmed = said clearly. Unclear = vague or hedged. Missing = needed but never mentioned. Out of scope = ruled out.",
+        "Green underline = Confirmed, said clearly. Amber wavy = Unclear, vague or hedged. Rose dashed = Out of scope, ruled out. Missing = needed but never mentioned, listed under the message.",
     },
     {
-      anchor: "confirmed-card",
+      anchor: "confirmed-row",
       title: "Exact words",
-      description: `Each item quotes the client’s exact words. Click ${chip} to see where it came from.`,
+      description: `Each row quotes the client’s exact words and names its sentence. Click ${chip} and those words light up in the message.`,
     },
     {
       anchor: "questions",
       title: "Client questions",
-      description: "Questions drafted for every gap. Tick the ones you want, then press Copy client message.",
+      description: "A question for each gap, beside the items. Tick the ones you want, then press Copy client message.",
     },
     {
       anchor: "tab-reply",

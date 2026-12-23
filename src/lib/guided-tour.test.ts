@@ -47,7 +47,7 @@ describe("one guided tour across the tabs", () => {
       "review:scores",
       "review:source",
       "review:legend",
-      "review:confirmed-card",
+      "review:confirmed-row",
       "review:questions",
       "review:tab-reply",
       "reply:sample-reply",

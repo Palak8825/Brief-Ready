@@ -122,14 +122,14 @@ describe("skipping the tour at any step ends every automatic overlay, across rel
 describe("tour steps", () => {
   it("six steps top down: scores, source, legend (beside the message), first Confirmed row, questions, then 'Next: the Client reply tab'", () => {
     const steps = tourSteps({ isExample: false, confirmedSentenceId: "S2" });
-    expect(steps.map((s) => s.anchor)).toEqual(["scores", "source", "legend", "confirmed-card", "questions", "tab-reply"]);
+    expect(steps.map((s) => s.anchor)).toEqual(["scores", "source", "legend", "confirmed-row", "questions", "tab-reply"]);
     expect(steps[5].title).toBe("Next: the Client reply tab");
     expect(steps.map((s) => s.description)).toEqual([
-      "Addressed = decisions the client mentioned. Settled = decisions clear enough to build.",
-      "The client’s message, split into sentences S1, S2… Every item points back to one of them.",
-      "Confirmed = said clearly. Unclear = vague or hedged. Missing = needed but never mentioned. Out of scope = ruled out.",
-      "Each item quotes the client’s exact words. Click S2 to see where it came from.",
-      "Questions drafted for every gap. Tick the ones you want, then press Copy client message.",
+      "Addressed = decisions the client mentioned. Settled = decisions clear enough to build. The pills count each status.",
+      "The client’s words are highlighted by status. Click any item to see its exact words light up; click highlighted words to jump to their item.",
+      "Green underline = Confirmed, said clearly. Amber wavy = Unclear, vague or hedged. Rose dashed = Out of scope, ruled out. Missing = needed but never mentioned, listed under the message.",
+      "Each row quotes the client’s exact words and names its sentence. Click S2 and those words light up in the message.",
+      "A question for each gap, beside the items. Tick the ones you want, then press Copy client message.",
       "When the client answers, open this tab and paste the reply. BriefReady proposes updates; nothing changes until you accept.",
     ]);
     expect(tourSelector("legend")).toBe('[data-tour="legend"]');
@@ -137,7 +137,7 @@ describe("tour steps", () => {
 
   it("names the real sentence of the first Confirmed item, and invites the sample reply on the example", () => {
     const steps = tourSteps({ isExample: true, confirmedSentenceId: "S4" });
-    expect(steps[3].description).toContain("Click S4 to see where it came from.");
+    expect(steps[3].description).toContain("Click S4 and those words light up in the message.");
     expect(steps[5].description).toMatch(/nothing changes until you accept\. Try the sample reply there\.$/);
   });
 
